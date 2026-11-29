@@ -1,0 +1,1 @@
+L'Importazione intelligente mantiene la ricetta nella sua lingua invece di passare all'italiano. La traduzione delle ricette torna a seguire correttamente le regole su ID e nomi dei piatti. Claude (Anthropic) usa ora Claude Haiku 5.5 come modello predefinito, con più spazio per le ricette lunghe e costi minori sulle richieste ripetute.

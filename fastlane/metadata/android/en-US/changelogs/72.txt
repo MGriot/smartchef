@@ -1,0 +1,1 @@
+Smart Import keeps a recipe in its own language instead of drifting into Italian. Recipe translation follows its rules about IDs and dish names properly again. Claude (Anthropic) now uses Claude Haiku 5.5 by default, with more room for long recipes and lower cost on repeated requests.
