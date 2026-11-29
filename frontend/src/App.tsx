@@ -285,6 +285,10 @@ export default function App() {
         // lib/inlineImageMigration.ts for why that matters so much more on
         // Android than on desktop.
         import('./lib/inlineImageMigration').then(({ migrateInlineImagesIfNeeded }) => migrateInlineImagesIfNeeded());
+        // Image links become stored files, so they show on every device
+        // (a link that loads on Windows can stay blank on Android) and
+        // travel through image sync. See lib/remoteImages.ts.
+        import('./lib/remoteImages').then(({ localizeRemoteImagesSoon }) => localizeRemoteImagesSoon(5000));
       });
     } else {
       startOfflineSyncWatcher();

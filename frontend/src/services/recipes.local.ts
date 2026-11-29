@@ -875,6 +875,9 @@ async function insertIngredientTranslations(client: LocalClient, recipeIngredien
  *  better than freezing the editor. */
 export function syncRecipeInBackground(id: string): void {
   void syncRecipe(id);
+  // A pasted image link is downloaded into local storage so every device
+  // can show it (lib/remoteImages.ts).
+  void import('../lib/remoteImages').then(({ localizeRemoteImagesSoon }) => localizeRemoteImagesSoon());
 }
 
 export async function createRecipe(d: RecipeInput, creatorName: string | null): Promise<{ id: string }> {

@@ -273,6 +273,7 @@ async function upsertIngredientTags(ingredientId: string, tagIds?: string[]) {
  *  see that function for why a save must not await the git queue. */
 function syncIngredientInBackground(id: string): void {
   void syncIngredient(id);
+  void import('../lib/remoteImages').then(({ localizeRemoteImagesSoon }) => localizeRemoteImagesSoon());
 }
 
 export async function createIngredient(d: IngredientInput): Promise<{ id: string }> {
@@ -1101,6 +1102,7 @@ export async function createTool(d: ToolInput): Promise<{ id: string }> {
   );
   await upsertToolTranslations(id, d.translations);
   await syncTool(id);
+  void import('../lib/remoteImages').then(({ localizeRemoteImagesSoon }) => localizeRemoteImagesSoon());
   return { id };
 }
 
@@ -1111,6 +1113,7 @@ export async function updateTool(id: string, d: ToolInput): Promise<void> {
   );
   await upsertToolTranslations(id, d.translations);
   await syncTool(id);
+  void import('../lib/remoteImages').then(({ localizeRemoteImagesSoon }) => localizeRemoteImagesSoon());
 }
 
 // Diverges from the real backend route on purpose: that route still does a

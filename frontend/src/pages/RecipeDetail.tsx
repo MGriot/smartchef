@@ -833,6 +833,13 @@ const RecipeDetail: React.FC = () => {
     setCompletedSteps(new Set());
     setMode('cook');
   };
+  // Kitchen mode is a different page, not a different layout of the same
+  // one: it must open at its first step, not at whatever depth the recipe
+  // was scrolled to when the button was tapped (the window is the scroller,
+  // so the position used to carry straight over).
+  useEffect(() => {
+    if (mode === 'cook') window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+  }, [mode]);
 
   /* ── Save recipe (edit mode) ────────────────────────────────────── */
   // Captured under a different name so handleSave below can shadow `draft`
@@ -3153,6 +3160,19 @@ const RecipeDetail: React.FC = () => {
   const primaryIngredients = sortedIngredients.filter(ing => ing.substituteFor == null);
   const sortedSteps = [...recipe.steps].sort((a, b) => a.stepNumber - b.stepNumber);
 
+  // Floating bar only: from `lg` up the Kitchen mode button sits beside the
+  // method's heading, in view without a menu.
+  const cookButton = (inBar: boolean) => inBar ? (
+    <button
+      onClick={startCooking}
+      className={`${BAR_BUTTON} flex items-center text-primary hover:text-primary/80 transition-colors`}
+      aria-label={t('recipeDetail.kitchenMode')}
+      title={t('recipeDetail.kitchenMode')}
+    >
+      <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>skillet</span>
+    </button>
+  ) : null;
+
   const editButton = (inBar: boolean) => (
     <button
       onClick={() => setMode('edit')}
@@ -3277,6 +3297,7 @@ const RecipeDetail: React.FC = () => {
       {exportHeaderButton(inBar)}
       {mergeButton(inBar)}
       {deleteButton(inBar)}
+      {cookButton(inBar)}
       {editButton(inBar)}
     </>
   );
