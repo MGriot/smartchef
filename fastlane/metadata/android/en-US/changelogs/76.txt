@@ -1,0 +1,1 @@
+AI features now handle every recipe field: Smart Import reads step notes and alternative ingredients, Merge with AI keeps them, Check fixes typos in notes, and translation covers amounts in words such as q.b.
