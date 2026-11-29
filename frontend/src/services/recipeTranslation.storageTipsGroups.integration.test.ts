@@ -108,7 +108,7 @@ describe('translating storage, tips and group headers', () => {
   it('an invented tip is not kept for a recipe that has none', async () => {
     const { createRecipe } = await import('./recipes.local');
     const { id } = await createRecipe({ title: 'Pane', servings: 1, steps: [{ stepNumber: 1, description: 'Cuoci' }] } as never, 'Matteo');
-    providerAnswer = () => JSON.stringify({ title: 'Bread', description: null, storageInstructions: 'Keep dry', tips: 'Use good flour', steps: [], ingredientNotes: [], ingredientGroups: [] });
+    providerAnswer = () => JSON.stringify({ title: 'Bread', description: null, storageInstructions: 'Conservare al fresco', tips: 'Farina buona', steps: [], ingredientNotes: [], ingredientGroups: [] });
     expect((await route(`/api/recipes/${id}/translate/en`, 'POST')).status).toBe(200);
     const recipe: any = await (await import('./recipes.local')).getRecipe(id, 'en');
     expect(recipe.translated_storage_instructions).toBeNull();
