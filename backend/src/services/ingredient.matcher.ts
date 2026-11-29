@@ -45,38 +45,54 @@ export function similarity(a: string, b: string): number {
 // ── Unit Matching ──────────────────────────────────────────────────────
 
 const UNIT_ALIASES: Record<string, string[]> = {
-  g: ["grammo","grammi","gr","g"],
-  kg: ["chilogrammo","chilogrammi","kilo","kg"],
-  ml: ["millilitro","millilitri","ml"],
-  l: ["litro","litri","lt"],
-  tbsp: ["cucchiaio","cucchiai","tbsp","cucchiaio da tavola"],
-  tsp: ["cucchiaino","cucchiaini","tsp"],
-  cup: ["tazza","tazze","cup"],
-  pz: ["pezzo","pezzi","pz","n.","numero","unità"],
-  "q.b.": ["quanto basta","qb","q.b.","a piacere","a gusto"],
+  g: ["grammo","grammi","gr","g","gram","grams","gramm"],
+  kg: ["chilogrammo","chilogrammi","kilo","kg","kilogram","kilograms"],
+  ml: ["millilitro","millilitri","ml","milliliter","milliliters","millilitre","millilitres"],
+  l: ["litro","litri","lt","liter","liters","litre","litres"],
+  tbsp: ["cucchiaio","cucchiai","tbsp","cucchiaio da tavola","tablespoon","tablespoons","tbs","el"],
+  tsp: ["cucchiaino","cucchiaini","tsp","teaspoon","teaspoons","tl"],
+  cup: ["tazza","tazze","cup","cups"],
+  pz: ["pezzo","pezzi","pz","n.","numero","unità","piece","pieces","pcs"],
+  "q.b.": ["quanto basta","qb","q.b.","a piacere","a gusto","to taste"],
 };
 
-export async function matchUnit(unitText?: string): Promise<UUID | null> {
-  if (!unitText) return null;
+/** Same as the frontend twin (lib/fuzzyMatch.ts): only aliases of 4+
+ *  characters are looked for inside a longer wording, longest first. As
+ *  substrings the short ones matched everything ("kg" contains "g",
+ *  "cucchiaino" contains "cucchiai"). */
+const SUBSTRING_ALIASES: Array<[string, string]> = Object.entries(UNIT_ALIASES)
+  .flatMap(([symbol, aliases]) => aliases.map((a) => [symbol, normalize(a)] as [string, string]))
+  .filter(([, a]) => a.length >= 4)
+  .sort((a, b) => b[1].length - a[1].length);
 
+/** Exact before fuzzy: the unit's own symbol or name, then a whole alias,
+ *  then an alias inside a longer wording. */
+export async function matchUnit(unitText?: string): Promise<UUID | null> {
+  if (!unitText || !unitText.trim()) return null;
   const norm = normalize(unitText);
 
-  // Prova match diretto con alias
+  const direct = await queryOne<{ id: UUID }>(
+    "SELECT id FROM units WHERE LOWER(symbol)=LOWER($1) OR LOWER(name)=LOWER($1)",
+    [unitText.trim()]
+  );
+  if (direct) return direct.id;
+
+  const bySymbol = async (symbol: string) =>
+    (await queryOne<{ id: UUID }>("SELECT id FROM units WHERE symbol=$1", [symbol]))?.id ?? null;
+
   for (const [symbol, aliases] of Object.entries(UNIT_ALIASES)) {
-    if (aliases.some((a) => normalize(a) === norm || norm.includes(normalize(a)))) {
-      const row = await queryOne<{ id: UUID }>(
-        "SELECT id FROM units WHERE symbol=$1", [symbol]
-      );
-      if (row) return row.id;
+    if (aliases.some((a) => normalize(a) === norm)) {
+      const id = await bySymbol(symbol);
+      if (id) return id;
     }
   }
-
-  // Prova match diretto nel DB
-  const dbUnit = await queryOne<{ id: UUID }>(
-    "SELECT id FROM units WHERE LOWER(symbol)=LOWER($1) OR LOWER(name)=LOWER($1)",
-    [unitText]
-  );
-  return dbUnit?.id ?? null;
+  for (const [symbol, alias] of SUBSTRING_ALIASES) {
+    if (` ${norm} `.includes(` ${alias}`) || norm.startsWith(alias)) {
+      const id = await bySymbol(symbol);
+      if (id) return id;
+    }
+  }
+  return null;
 }
 
 // ── Ingredient Matching ────────────────────────────────────────────────
