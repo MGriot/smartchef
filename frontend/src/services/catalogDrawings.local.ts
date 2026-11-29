@@ -59,7 +59,7 @@ export function drawingPrompt(kind: DrawingKind, name: string, description?: str
     : 'A soft, loose watercolor painting on textured white paper: wet-on-wet washes, gentle natural colors, delicate ' +
       'ink-free edges, a blurred warm background and a soft shadow underneath, centered, square framing.';
   return (
-    `Paint ${subject}${description ? ` (${description.slice(0, 200)})` : ''}. ${style} ` +
+    `Create a picture of ${subject}${description ? ` (${description.slice(0, 200)})` : ''}. ${style} ` +
     'One subject only, centered and filling most of the square. No text, no letters, no labels, no watermark, no border.'
   );
 }

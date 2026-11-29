@@ -207,7 +207,6 @@ Il JSON deve avere questa struttura:
   ],
   "steps": [
     {
-      "stepNumber": "number",
       "title": "string | null",
       "description": "string",
       "durationMin": "number | null",
@@ -236,6 +235,8 @@ Il JSON deve avere questa struttura:
 }
 
 Regole:
+- I valori nello schema sopra (es. "number | null", "easy | medium | hard | expert | null") descrivono il TIPO del campo: non scriverli mai come testo. Metti un numero vero, una delle parole elencate, oppure null
+- steps è nell'ordine della ricetta: la posizione nell'array è il numero del passaggio
 - restTimeMin è il tempo di attesa/riposo (lievitazione, marinatura, raffreddamento) separato dal tempo di preparazione attiva
 - timeKind (negli step) dice che tipo di tempo è il durationMin di QUEL passaggio: "prep" = lavoro attivo (tagliare, impastare, montare), "cook" = cottura (forno, fornello, frittura, bollitura), "rest" = attesa senza lavoro (riposo, lievitazione, marinatura, raffreddamento). null se il passaggio non ha durationMin. È una classificazione del passaggio, non una stima
 - prepTimeMin, cookTimeMin e restTimeMin vanno compilati quando la ricetta li dichiara. Se non li dichiara lasciali null e NON sommarli tu: vengono calcolati dalle durate degli step. Per questo compila durationMin e timeKind in OGNI passaggio il cui testo indica una durata
@@ -949,7 +950,7 @@ const MEDIA_INSTRUCTION: Record<MediaKind | 'imageMulti', string> = {
   // Kept beside the singular form rather than built by string surgery: the
   // two say genuinely different things, and the multi-page one has to be
   // explicit that these are ONE recipe or the model returns two.
-  imageMulti: "Estrai UNA SOLA ricetta dalle immagini allegate: sono pagine o scatti successivi della stessa ricetta, in ordine. Uniscile — la lista degli ingredienti puo trovarsi su un'immagine e i passaggi su un'altra. Non restituire piu ricette e non ripetere un ingrediente che compare su due immagini.",
+  imageMulti: "Estrai UNA SOLA ricetta dalle immagini allegate: sono pagine o scatti successivi della stessa ricetta, in ordine. Uniscile — la lista degli ingredienti può trovarsi su un'immagine e i passaggi su un'altra. Non restituire più ricette e non ripetere un ingrediente che compare su due immagini.",
   document: 'Estrai la ricetta dal documento allegato.',
   audio: "Ascolta l'audio allegato: è qualcuno che racconta o detta una ricetta. Trascrivila mentalmente e restituisci la ricetta strutturata. Gli ingredienti e le quantità possono essere detti in modo informale (\"un paio di cucchiai\") — in quel caso usa quantityText.",
   video: "Guarda il video allegato: è una preparazione di cucina. Usa sia il parlato sia ciò che si vede (ingredienti inquadrati, testo sovrimpresso) per ricostruire la ricetta. Se una quantità non viene mai detta né mostrata, lascia quantity a null invece di inventarla.",
