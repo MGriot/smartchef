@@ -1,0 +1,1 @@
+Tradurre una ricetta con l'AI non rompe più i collegamenti dei passaggi a ingredienti, strumenti e tecniche. Se l'AI perde un collegamento, quel passaggio mantiene il testo originale.

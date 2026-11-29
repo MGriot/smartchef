@@ -1,0 +1,1 @@
+Translating a recipe with AI no longer breaks the links in its steps to ingredients, tools and techniques. If the AI loses a link, that step keeps its original text instead.
