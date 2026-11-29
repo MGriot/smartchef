@@ -1,0 +1,1 @@
+Controlla con l'AI ora vede i gruppi di ingredienti e quelli facoltativi: non corregge più una quantità divisa tra gruppi, corregge i refusi nei titoli dei gruppi e lascia stare gli ingredienti facoltativi.
