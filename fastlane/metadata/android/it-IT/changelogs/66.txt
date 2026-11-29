@@ -1,0 +1,1 @@
+Le immagini aggiunte tramite link ora vengono salvate nella tua libreria, così si vedono su tutti i dispositivi e anche offline. La modalità cucina parte dal primo passaggio e si apre anche dal menu flottante.
