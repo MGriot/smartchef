@@ -134,19 +134,17 @@ Regole:
 
 /** Providers that get the ingredient list too.
  *
- *  Ollama is excluded on purpose, and not to save money. Neither callOllama
- *  sets `options.num_ctx`, so a request runs against Ollama's default
- *  context window (2048 on most builds, 4096 on newer ones) — and the base
- *  prompt plus a 6 000-character recipe already fills most of it. Ollama
- *  does not error when a request overflows; it drops the oldest tokens and
- *  answers from what is left, so a ~2 000-token ingredient list would buy
- *  worse extraction while looking like it worked. Tools and techniques
- *  together are ~320 tokens, which fits — and they are where the
- *  duplication this feature exists to stop actually hurts (see the
+ *  Ollama is excluded on purpose, and not to save money. Both callOllama
+ *  now size `options.num_ctx` to the request (ollamaContextWindow), so the
+ *  list would no longer overflow silently — but every extra token is
+ *  prefill time on a CPU-only machine already close to its timeout, and a
+ *  small local model picks worse from a ~2 000-token list. Tools and
+ *  techniques together are ~320 tokens, which is cheap — and they are where
+ *  the duplication this feature exists to stop actually hurts (see the
  *  "Bollitura next to Boil" note in services/techniques.local.ts).
  *
- *  If you ever want ingredients here: set num_ctx explicitly on the Ollama
- *  call first, then cap the list at roughly 120. */
+ *  If you ever want ingredients here: measure the parse time on CPU first,
+ *  then cap the list at roughly 120. */
 const CATALOG_INGREDIENTS_PROVIDERS = ["anthropic", "gemini", "openai"];
 
 /** One catalog entry as the model sees it: `Butter (Burro)` when the
@@ -616,6 +614,15 @@ function assertMediaSupported(provider: string, media: LLMParseMedia): void {
   }
 }
 
+/** Same sizing as the standalone twin's ollamaContextWindow(): ~3 chars per
+ *  token (pessimistic for Italian and JSON), 2048 tokens per image, plus the
+ *  answer and a margin, rounded up to 8k / 16k / 32k. */
+export function ollamaContextWindow(promptChars: number, imageCount: number, numPredict: number): number {
+  const needed = Math.ceil(promptChars / 3) + imageCount * 2048 + numPredict + 512;
+  for (const size of [8192, 16384, 32768]) if (needed <= size) return size;
+  return 32768;
+}
+
 /**
  * Chiama Ollama con un system prompt arbitrario — usato sia per il parsing
  * ricette (SYSTEM_PROMPT_BASE) sia per la traduzione contenuti ricetta.
@@ -634,6 +641,7 @@ async function callOllama(
   const userMessage: Record<string, unknown> = { role: "user", content };
   if (media?.length) userMessage.images = media.map((m) => m.data);
   const model = media?.length ? OLLAMA_VISION_MODEL : OLLAMA_MODEL;
+  const numPredict = 1500;
   const response = await fetch(`${ollamaUrl}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -644,6 +652,7 @@ async function callOllama(
         { role: "system", content: systemPrompt },
         userMessage,
       ],
+      format: "json",
       options: {
         temperature: 0.1, // bassa temperatura per output strutturato
         // Misurato ~4.4 tok/s su questa CPU (nessuna GPU) con il contenuto
@@ -651,7 +660,10 @@ async function callOllama(
         // molti ingredienti; alzato a 1500 (~340s di generazione, entro il
         // timeout sotto) — repairTruncatedJson() sopra fa comunque da rete
         // di sicurezza se anche questo non bastasse.
-        num_predict: 1500,
+        num_predict: numPredict,
+        // Sized to the request: Ollama's default window (2048-4096) silently
+        // drops the OLDEST tokens — the system prompt — on overflow.
+        num_ctx: ollamaContextWindow(systemPrompt.length + content.length, media?.length ?? 0, numPredict),
       },
     }),
     signal: AbortSignal.timeout(600_000), // 10 min: margine ampio sopra il caso peggiore osservato
@@ -1081,6 +1093,7 @@ export async function translateIngredientNames(
         },
         { role: "user", content: JSON.stringify(names) },
       ],
+      format: "json",
       options: { temperature: 0.1, num_predict: 500 },
     }),
     // Measured too tight at 60s for a 25-name batch on CPU-only inference —
@@ -1145,6 +1158,7 @@ export async function translateUiStrings(
         },
         { role: "user", content: JSON.stringify(strings) },
       ],
+      format: "json",
       options: { temperature: 0.1, num_predict: 1500 },
     }),
     signal: AbortSignal.timeout(180_000),

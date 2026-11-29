@@ -112,8 +112,45 @@ export interface ProviderCallOptions {
    *  the call is then the newest user turn. Used by the AI merge's chat. */
   history?: ChatTurn[];
   /** Room for the answer. The default fits a parsed recipe; a rewritten
-   *  recipe that also explains itself needs more. */
+   *  recipe that also explains itself needs more. Anthropic and Ollama
+   *  only: Gemini and OpenAI default to the model's own maximum, and on
+   *  their thinking models the reasoning counts against the same budget —
+   *  so sending this would only ever shrink the room for the answer. */
   maxTokens?: number;
+  /** Ask the provider for a JSON-only answer (Gemini responseMimeType,
+   *  OpenAI response_format, Ollama format). On by default because every
+   *  caller today parses JSON; parseJsonObject()'s brace-matching and
+   *  truncation repair stay as the safety net for Anthropic, which has no
+   *  equivalent switch without a full schema. */
+  json?: boolean;
+}
+
+/** A low temperature makes extraction answer the same way twice — but only
+ *  where the model welcomes it. OpenAI's reasoning models (o-series, gpt-5)
+ *  reject any temperature but 1, and Google advises keeping Gemini 3 at its
+ *  default 1.0 (lower values can loop). So only the older non-reasoning
+ *  families get one; a model this does not recognise keeps its default. */
+export function extractionTemperature(provider: LlmProvider, model: string): number | undefined {
+  if (provider === 'openai' && /^gpt-4/i.test(model)) return 0.2;
+  if (provider === 'gemini' && /^gemini-(1|2)\./i.test(model)) return 0.2;
+  return undefined;
+}
+
+/** Ollama's context window for one request. Ollama does not error when a
+ *  request overflows its default window (2048–4096 tokens depending on the
+ *  build) — it drops the OLDEST tokens, which is the system prompt, and
+ *  answers from what is left. Smart Import's prompt alone is ~2 300 tokens
+ *  and a page adds up to ~1 700, so the default was already too small.
+ *
+ *  Sized from the request rather than fixed: a bigger window costs memory
+ *  for the whole call, and a tidy batch needs far less than a recipe with
+ *  three photos. ~3 characters per token is deliberately pessimistic (Italian
+ *  and JSON tokenise worse than English prose); each image is counted at
+ *  2048 tokens, about what llama3.2-vision spends on one. */
+export function ollamaContextWindow(promptChars: number, imageCount: number, numPredict: number): number {
+  const needed = Math.ceil(promptChars / 3) + imageCount * 2048 + numPredict + 512;
+  for (const size of [8192, 16384, 32768]) if (needed <= size) return size;
+  return 32768;
 }
 
 /** One turn of a conversation with the model. */
@@ -234,19 +271,17 @@ Regole:
 
 /** Providers that get the ingredient list too.
  *
- *  Ollama is excluded on purpose, and not to save money. Neither callOllama
- *  sets `options.num_ctx`, so a request runs against Ollama's default
- *  context window (2048 on most builds, 4096 on newer ones) — and the base
- *  prompt plus a 6 000-character recipe already fills most of it. Ollama
- *  does not error when a request overflows; it drops the oldest tokens and
- *  answers from what is left, so a ~2 000-token ingredient list would buy
- *  worse extraction while looking like it worked. Tools and techniques
- *  together are ~320 tokens, which fits — and they are where the
- *  duplication this feature exists to stop actually hurts (see the
+ *  Ollama is excluded on purpose, and not to save money. Both callOllama
+ *  now size `options.num_ctx` to the request (ollamaContextWindow), so the
+ *  list would no longer overflow silently — but every extra token is
+ *  prefill time on a CPU-only machine already close to its timeout, and a
+ *  small local model picks worse from a ~2 000-token list. Tools and
+ *  techniques together are ~320 tokens, which is cheap — and they are where
+ *  the duplication this feature exists to stop actually hurts (see the
  *  "Bollitura next to Boil" note in services/techniques.local.ts).
  *
- *  If you ever want ingredients here: set num_ctx explicitly on the Ollama
- *  call first, then cap the list at roughly 120. */
+ *  If you ever want ingredients here: measure the parse time on CPU first,
+ *  then cap the list at roughly 120. */
 const CATALOG_INGREDIENTS_PROVIDERS = ["anthropic", "gemini", "openai"];
 
 /** One catalog entry as the model sees it: `Butter (Burro)` when the
@@ -527,6 +562,7 @@ async function callGemini(content: string, apiKey: string, systemPrompt: string,
         ...(opts.history ?? []).map((turn) => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.content }] })),
         { role: 'user', parts },
       ],
+      ...generationConfigFor(model, opts),
     },
     timeoutMs,
   );
@@ -534,6 +570,14 @@ async function callGemini(content: string, apiKey: string, systemPrompt: string,
   const data = json as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
   // A long answer can arrive as several text parts.
   return (data?.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? '').join('');
+}
+
+function generationConfigFor(model: string, opts: ProviderCallOptions): { generationConfig?: Record<string, unknown> } {
+  const config: Record<string, unknown> = {};
+  if (opts.json !== false) config.responseMimeType = 'application/json';
+  const temperature = extractionTemperature('gemini', model);
+  if (temperature !== undefined) config.temperature = temperature;
+  return Object.keys(config).length ? { generationConfig: config } : {};
 }
 
 async function callOpenAI(content: string, apiKey: string, systemPrompt: string, model: string, media: ParseMedia[] | undefined, timeoutMs: number, opts: ProviderCallOptions = {}): Promise<string> {
@@ -555,6 +599,11 @@ async function callOpenAI(content: string, apiKey: string, systemPrompt: string,
         ...(opts.history ?? []),
         { role: 'user', content: userContent },
       ],
+      // json_object requires the word "JSON" somewhere in the messages;
+      // every system prompt that reaches here says "Respond EXCLUSIVELY with
+      // JSON" (or "con un oggetto JSON").
+      ...(opts.json !== false ? { response_format: { type: 'json_object' } } : {}),
+      ...(extractionTemperature('openai', model) !== undefined ? { temperature: extractionTemperature('openai', model) } : {}),
     },
     timeoutMs,
   );
@@ -572,6 +621,11 @@ async function callOllama(content: string, ollamaUrl: string, systemPrompt: stri
   // than assuming the request shape is enough.
   const userMessage: Record<string, unknown> = { role: 'user', content };
   if (media?.length) userMessage.images = media.map((m) => m.data);
+  // 1500, not the cloud providers' 4096: on a CPU-only machine (~4 tok/s)
+  // 4096 generated tokens would outrun OLLAMA_TIMEOUT_MS, turning a long
+  // recipe's repairable truncation into a timeout with nothing at all.
+  const numPredict = opts.maxTokens ?? 1500;
+  const promptChars = systemPrompt.length + content.length + (opts.history ?? []).reduce((n, t) => n + t.content.length, 0);
   const { statusCode, text, json } = await nativeHttpPostJson(
     `${base}/api/chat`,
     {},
@@ -583,9 +637,11 @@ async function callOllama(content: string, ollamaUrl: string, systemPrompt: stri
         ...(opts.history ?? []),
         userMessage,
       ],
+      ...(opts.json !== false ? { format: 'json' } : {}),
       options: {
         temperature: 0.1,
-        num_predict: opts.maxTokens ?? 1500,
+        num_predict: numPredict,
+        num_ctx: ollamaContextWindow(promptChars, media?.length ?? 0, numPredict),
       },
     },
     Math.max(timeoutMs, OLLAMA_TIMEOUT_MS),
