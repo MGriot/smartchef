@@ -89,6 +89,20 @@ describe('JSON-only answers', () => {
     expect(body.temperature).toBeUndefined();
   });
 
+  it('Claude: current Haiku by default, room to think, and a cached system prompt', async () => {
+    prefs = { 'smartchef.llm.provider': 'anthropic', 'smartchef.llm.anthropicKey': 'k' };
+    const body = await send({ maxTokens: 8192 }, 'Respond with JSON.');
+    expect(body.model).toBe('claude-haiku-5-5');
+    expect(body.max_tokens).toBe(16000);
+    expect(body.system).toEqual([{ type: 'text', text: 'Respond with JSON.', cache_control: { type: 'ephemeral' } }]);
+    expect(body.thinking).toBeUndefined();
+  });
+
+  it('Claude: a caller asking for more than the floor gets it', async () => {
+    prefs = { 'smartchef.llm.provider': 'anthropic', 'smartchef.llm.anthropicKey': 'k' };
+    expect((await send({ maxTokens: 32000 })).max_tokens).toBe(32000);
+  });
+
   it('json: false turns it off', async () => {
     prefs = { 'smartchef.llm.provider': 'gemini', 'smartchef.llm.geminiKey': 'k' };
     const gemini = await send({ json: false });

@@ -33,7 +33,7 @@ const CLOUD_TIMEOUT_MS = 60_000;
 // lightweight structured-extraction task, not something needing frontier
 // reasoning, and the default matters since this is real per-call spend
 // once a user opts in to a cloud provider.
-const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-haiku-4-5-20251001";
+const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-haiku-5-5";
 // gemini-2.0-flash was retired mid-2026 (HTTP 404, "no longer available
 // ... use models/gemini-3.6-flash"). Override with GEMINI_MODEL.
 const GEMINI_MODEL = process.env.GEMINI_MODEL ?? "gemini-3.6-flash";
@@ -77,8 +77,10 @@ export async function callAnthropic(
     },
     body: JSON.stringify({
       model: ANTHROPIC_MODEL,
-      max_tokens: 4096,
-      system: systemPrompt,
+      // Current Claude models think by default, from this same budget —
+      // same floor and the same cached system block as the standalone twin.
+      max_tokens: 16000,
+      system: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: userContent }],
       // No temperature/top_p/top_k — current Claude models return HTTP 400
       // on any non-default sampling param. No thinking config — adaptive

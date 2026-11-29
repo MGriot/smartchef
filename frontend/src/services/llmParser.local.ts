@@ -46,7 +46,9 @@ import { fetchPageHtml, extractSocialCaption, extractPageImage, absoluteImageUrl
 // (llm.providers.ts). Recipe parsing is structured extraction, not
 // frontier reasoning, and unlike the backend these are per-user spend the
 // moment someone pastes a key — so the default matters.
-const ANTHROPIC_MODEL = 'claude-haiku-4-5-20251001';
+const ANTHROPIC_MODEL = 'claude-haiku-5-5';
+/** Room for Claude's thinking plus the answer; see callAnthropic(). */
+const ANTHROPIC_MAX_TOKENS = 16000;
 // gemini-2.0-flash was retired mid-2026 and now answers HTTP 404 with
 // "no longer available ... use models/gemini-3.6-flash" — Google's own
 // response names the successor, which is where this value comes from.
@@ -74,7 +76,7 @@ const OLLAMA_VISION_MODEL = 'llama3.2-vision:11b';
  *  the first; the second is what keeps a 503 from stopping the work, since
  *  "high demand" is per-model rather than per-account. */
 const MODEL_DEFAULTS: Record<LlmProvider, { model: string; fallback: string | null }> = {
-  anthropic: { model: ANTHROPIC_MODEL, fallback: 'claude-sonnet-5' },
+  anthropic: { model: ANTHROPIC_MODEL, fallback: 'claude-sonnet-5-5' },
   gemini: { model: GEMINI_MODEL, fallback: 'gemini-2.5-flash' },
   openai: { model: OPENAI_MODEL, fallback: 'gpt-4o' },
   ollama: { model: OLLAMA_MODEL, fallback: null },
@@ -238,6 +240,7 @@ Il JSON deve avere questa struttura:
 Regole:
 - I valori nello schema sopra (es. "number | null", "easy | medium | hard | expert | null") descrivono il TIPO del campo: non scriverli mai come testo. Metti un numero vero, una delle parole elencate, oppure null
 - steps è nell'ordine della ricetta: la posizione nell'array è il numero del passaggio
+- LINGUA: title, description, name e notes degli ingredienti, quantityText, groupName, title e description degli step, storageInstructions, tips e yield.unit restano nella lingua della ricetta originale (quella di "language"), anche se queste istruzioni sono in italiano: non tradurli mai. Fanno eccezione solo tools e techniques, sempre in inglese, e unit, che segue la sua regola
 - restTimeMin è il tempo di attesa/riposo (lievitazione, marinatura, raffreddamento) separato dal tempo di preparazione attiva
 - timeKind (negli step) dice che tipo di tempo è il durationMin di QUEL passaggio: "prep" = lavoro attivo (tagliare, impastare, montare), "cook" = cottura (forno, fornello, frittura, bollitura), "rest" = attesa senza lavoro (riposo, lievitazione, marinatura, raffreddamento). null se il passaggio non ha durationMin. È una classificazione del passaggio, non una stima
 - prepTimeMin, cookTimeMin e restTimeMin vanno compilati quando la ricetta li dichiara. Se non li dichiara lasciali null e NON sommarli tu: vengono calcolati dalle durate degli step. Per questo compila durationMin e timeKind in OGNI passaggio il cui testo indica una durata
@@ -534,8 +537,16 @@ async function callAnthropic(content: string, apiKey: string, systemPrompt: stri
       // A recipe with a dozen steps, each listing its ingredients, tools,
       // techniques and quoted mentions, runs well past 1500 tokens; the cut-off
       // tail steps then lost their links without a word.
-      max_tokens: opts.maxTokens ?? 4096,
-      system: systemPrompt,
+      // Current Claude models think before answering by default, and that
+      // thinking is spent from this same budget, so the floor is generous:
+      // 4096 left a long recipe cut off after the model had thought it
+      // through. It is a ceiling, not a charge.
+      max_tokens: Math.max(opts.maxTokens ?? 0, ANTHROPIC_MAX_TOKENS),
+      // The system prompt is the same for every recipe, tidy batch and
+      // translation, so it is cached: repeat calls within five minutes read
+      // it at a tenth of the price. A prompt below the model's minimum
+      // cacheable length is simply not cached; nothing fails.
+      system: [{ type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }],
       messages: [...(opts.history ?? []), { role: 'user', content: userContent }],
       // No temperature/top_p/top_k — current Claude models return HTTP 400
       // on any non-default sampling param.
