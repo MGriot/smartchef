@@ -43,7 +43,7 @@ describe('step-link stand-ins: server copy matches standalone', () => {
     expect(backend.STAND_IN_PROMPT_RULE).toBe(STAND_IN_PROMPT_RULE);
   });
 
-  it('masks the same way', () => {
+  it('hides the ids the same way', () => {
     expect(backend.maskStepRefs(SOURCE)).toEqual(maskStepRefs(SOURCE));
   });
 

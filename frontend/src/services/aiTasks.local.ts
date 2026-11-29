@@ -50,13 +50,13 @@ export async function translateRecipeContent(input: RecipeTranslationInput, targ
     `({title, description, steps: [{id, title, description, notes}], ingredientNotes: [{id, notes}]}), no extra text.`;
 
   // The model sees numbered stand-ins, never a link's id (lib/stepRefTranslation.ts).
-  const masks = new Map(input.steps.map((s) => [s.id, { description: maskStepRefs(s.description), notes: maskStepRefs(s.notes) }]));
+  const stepMasks = new Map(input.steps.map((s) => [s.id, { description: maskStepRefs(s.description), notes: maskStepRefs(s.notes) }]));
   const sent: RecipeTranslationInput = {
     ...input,
     steps: input.steps.map((s) => ({
       ...s,
-      description: masks.get(s.id)!.description.masked,
-      notes: s.notes == null ? null : masks.get(s.id)!.notes.masked,
+      description: stepMasks.get(s.id)!.description.masked,
+      notes: s.notes == null ? null : stepMasks.get(s.id)!.notes.masked,
     })),
   };
 
@@ -77,7 +77,7 @@ export async function translateRecipeContent(input: RecipeTranslationInput, targ
           .filter((s: any) => s && typeof s.id === 'string' && stepById.has(s.id))
           .map((s: any) => {
             const source = stepById.get(s.id)!;
-            const mask = masks.get(s.id)!;
+            const mask = stepMasks.get(s.id)!;
             return {
               id: s.id,
               title: typeof s.title === 'string' ? s.title : null,
