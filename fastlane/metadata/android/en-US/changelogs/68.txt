@@ -1,0 +1,1 @@
+AI features (Smart Import, Check, Merge, Tidy) now ask Gemini, OpenAI and Ollama for JSON-only answers, so fewer replies come back broken. Ollama now gets a context window large enough for the whole import prompt instead of silently dropping its instructions.

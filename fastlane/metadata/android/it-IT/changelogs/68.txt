@@ -1,0 +1,1 @@
+Le funzioni AI (Importazione intelligente, Controllo, Unione, Riordino) ora chiedono a Gemini, OpenAI e Ollama risposte solo in JSON, quindi meno risposte arrivano rovinate. Ollama riceve ora una finestra di contesto abbastanza grande per l'intero prompt di importazione, invece di scartarne le istruzioni senza avvisare.
