@@ -1205,6 +1205,72 @@ export type RecipeTranslationOutput = RecipeTranslationInput;
 
 const LANGUAGE_NAMES: Record<string, string> = { en: "English", it: "Italian", fr: "French", es: "Spanish" };
 
+// ── Step links through a translation ────────────────────────────────────
+// Mirrors frontend/src/lib/stepRefTranslation.ts: a step's {{ing|tool|tech:
+// <id>|…}} links are sent as numbered stand-ins ({{1}}, {{2|as=…}}) so the
+// model never sees, and so never garbles, an id; the real tokens are rebuilt
+// from the numbers, and a text whose stand-ins did not come back exactly
+// once each keeps its source wording.
+const STEP_REF_SRC = String.raw`\{\{(ing|tool|tech):([^}|]+)(?:\|([^}]*))?\}\}`;
+const STAND_IN_RE = /\{\{\s*(\d+)\s*(?:\|([^}]*))?\}\}/g;
+
+interface MaskedRef { type: string; id: string; raw: string | undefined }
+
+export function maskStepRefs(text: string | null | undefined): { masked: string; refs: MaskedRef[] } {
+  const refs: MaskedRef[] = [];
+  if (!text) return { masked: text ?? "", refs };
+  const masked = text.replace(new RegExp(STEP_REF_SRC, "g"), (_w, type: string, id: string, raw: string | undefined) => {
+    refs.push({ type, id: id.trim(), raw });
+    return `{{${refs.length}${raw ? `|${raw}` : ""}}}`;
+  });
+  return { masked, refs };
+}
+
+function refParams(raw?: string | null): { alias?: string; amount?: string; free?: string } {
+  const out: { alias?: string; amount?: string; free?: string } = {};
+  if (!raw) return out;
+  const free: string[] = [];
+  for (const chunk of raw.split(";")) {
+    const m = /^\s*(as|q)\s*=([\s\S]*)$/.exec(chunk);
+    if (!m) { if (chunk.trim()) free.push(chunk.trim()); continue; }
+    if (m[1] === "as") out.alias = m[2].trim();
+    else out.amount = m[2].trim();
+  }
+  if (free.length) out.free = free.join("; ");
+  return out;
+}
+
+const refDigits = (s: string | undefined) => (s ?? "").match(/\d+(?:[.,]\d+)?/g)?.join("|") ?? "";
+
+export function unmaskStepRefs(translated: string, refs: MaskedRef[]): string | null {
+  if (new RegExp(STEP_REF_SRC).test(translated)) return null;
+  const seen = new Set<number>();
+  let ok = true;
+  const out = translated.replace(STAND_IN_RE, (_w, n: string, raw: string | undefined) => {
+    const index = Number(n) - 1;
+    const ref = refs[index];
+    if (!ref || seen.has(index)) { ok = false; return ""; }
+    seen.add(index);
+    const source = refParams(ref.raw);
+    const model = refParams(raw);
+    const parts: string[] = [];
+    if (source.alias) parts.push(`as=${model.alias || source.alias}`);
+    if (source.amount !== undefined) {
+      parts.push(`q=${model.amount !== undefined && refDigits(model.amount) === refDigits(source.amount) ? model.amount : source.amount}`);
+    }
+    if (source.free) parts.push(model.free || source.free);
+    return `{{${ref.type}:${ref.id}${parts.length ? `|${parts.join(";")}` : ""}}}`;
+  });
+  if (!ok || seen.size !== refs.length) return null;
+  return out;
+}
+
+const STAND_IN_PROMPT_RULE =
+  'Step descriptions and notes may contain numbered link tokens such as {{1}} or {{2|as=farina;q=200 g}}: each one ' +
+  'is an ingredient, tool or technique the app shows in its place. Keep EVERY token, exactly once, where the ' +
+  'translated sentence needs it, with its number and the "{{", "|" and "}}" unchanged. After the "|", translate only ' +
+  'the words of "as=" and any free text; keep "as=", "q=", ";" and every number exactly as written. Never add a token.';
+
 /**
  * Translates a recipe's title/description/step content/ingredient notes
  * into a target language in one call, using whichever LLM provider the
@@ -1226,10 +1292,21 @@ export async function translateRecipeContent(
     `Translate every text field naturally and idiomatically into ${targetLangName}, preserving culinary meaning ` +
     `and quantities/units exactly as written. The "id" fields are opaque identifiers — copy them through EXACTLY ` +
     `unchanged, never translate or alter them. If a field is null in the input, keep it null in the output. ` +
+    `${STAND_IN_PROMPT_RULE} ` +
     `Respond EXCLUSIVELY with a JSON object matching the exact same shape as the input ` +
     `({title, description, steps: [{id, title, description, notes}], ingredientNotes: [{id, notes}]}), no extra text.`;
 
-  const raw = await callConfiguredProvider(JSON.stringify(input), systemPrompt);
+  const masks = new Map(input.steps.map((st) => [st.id, { description: maskStepRefs(st.description), notes: maskStepRefs(st.notes) }]));
+  const sent: RecipeTranslationInput = {
+    ...input,
+    steps: input.steps.map((st) => ({
+      ...st,
+      description: masks.get(st.id)!.description.masked,
+      notes: st.notes == null ? null : masks.get(st.id)!.notes.masked,
+    })),
+  };
+
+  const raw = await callConfiguredProvider(JSON.stringify(sent), systemPrompt);
   const jsonMatch = raw.match(/\{[\s\S]*\}/);
   if (!jsonMatch) throw new Error("Translation response contained no JSON");
 
@@ -1249,12 +1326,20 @@ export async function translateRecipeContent(
     steps: Array.isArray(parsed.steps)
       ? parsed.steps
           .filter((s: any) => s && typeof s.id === "string" && stepById.has(s.id))
-          .map((s: any) => ({
-            id: s.id,
-            title: typeof s.title === "string" ? s.title : null,
-            description: typeof s.description === "string" && s.description.trim() ? s.description : stepById.get(s.id)!.description,
-            notes: typeof s.notes === "string" ? s.notes : null,
-          }))
+          .map((s: any) => {
+            const source = stepById.get(s.id)!;
+            const mask = masks.get(s.id)!;
+            // Untranslated beats unlinked: a text whose links did not survive
+            // keeps its source wording.
+            return {
+              id: s.id,
+              title: typeof s.title === "string" ? s.title : null,
+              description: typeof s.description === "string" && s.description.trim()
+                ? unmaskStepRefs(s.description, mask.description.refs) ?? source.description
+                : source.description,
+              notes: typeof s.notes === "string" ? (unmaskStepRefs(s.notes, mask.notes.refs) ?? source.notes ?? "") || null : null,
+            };
+          })
       : [],
     ingredientNotes: Array.isArray(parsed.ingredientNotes)
       ? parsed.ingredientNotes

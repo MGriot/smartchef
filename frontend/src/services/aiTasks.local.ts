@@ -14,6 +14,7 @@
 import { callConfiguredProvider, parseJsonObject } from './llmParser.local';
 import { languageLabel } from '../lib/languages';
 import { tidyBatchSize } from '../lib/ingredientTidyRun';
+import { maskStepRefs, unmaskStepRefs, STAND_IN_PROMPT_RULE, type MaskedText } from '../lib/stepRefTranslation';
 
 // ── Recipe translation ──────────────────────────────────────────────────
 
@@ -44,12 +45,29 @@ export async function translateRecipeContent(input: RecipeTranslationInput, targ
     `Translate every text field naturally and idiomatically into ${targetLangName}, preserving culinary meaning ` +
     `and quantities/units exactly as written. The "id" fields are opaque identifiers — copy them through EXACTLY ` +
     `unchanged, never translate or alter them. If a field is null in the input, keep it null in the output. ` +
+    `${STAND_IN_PROMPT_RULE} ` +
     `Respond EXCLUSIVELY with a JSON object matching the exact same shape as the input ` +
     `({title, description, steps: [{id, title, description, notes}], ingredientNotes: [{id, notes}]}), no extra text.`;
 
-  const parsed = parseJsonObject(await callConfiguredProvider(JSON.stringify(input), systemPrompt));
+  // The model sees numbered stand-ins, never a link's id (lib/stepRefTranslation.ts).
+  const masks = new Map(input.steps.map((s) => [s.id, { description: maskStepRefs(s.description), notes: maskStepRefs(s.notes) }]));
+  const sent: RecipeTranslationInput = {
+    ...input,
+    steps: input.steps.map((s) => ({
+      ...s,
+      description: masks.get(s.id)!.description.masked,
+      notes: s.notes == null ? null : masks.get(s.id)!.notes.masked,
+    })),
+  };
+
+  const parsed = parseJsonObject(await callConfiguredProvider(JSON.stringify(sent), systemPrompt));
   const stepById = new Map(input.steps.map((s) => [s.id, s]));
   const noteById = new Map(input.ingredientNotes.map((n) => [n.id, n]));
+
+  /** The translated text with its links rebuilt — or the source text when
+   *  the links did not survive, since untranslated beats unlinked. */
+  const restore = (translated: string, source: string, mask: MaskedText): string =>
+    unmaskStepRefs(translated, mask.refs) ?? source;
 
   return {
     title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : input.title,
@@ -57,12 +75,18 @@ export async function translateRecipeContent(input: RecipeTranslationInput, targ
     steps: Array.isArray(parsed.steps)
       ? parsed.steps
           .filter((s: any) => s && typeof s.id === 'string' && stepById.has(s.id))
-          .map((s: any) => ({
-            id: s.id,
-            title: typeof s.title === 'string' ? s.title : null,
-            description: typeof s.description === 'string' && s.description.trim() ? s.description : stepById.get(s.id)!.description,
-            notes: typeof s.notes === 'string' ? s.notes : null,
-          }))
+          .map((s: any) => {
+            const source = stepById.get(s.id)!;
+            const mask = masks.get(s.id)!;
+            return {
+              id: s.id,
+              title: typeof s.title === 'string' ? s.title : null,
+              description: typeof s.description === 'string' && s.description.trim()
+                ? restore(s.description, source.description, mask.description)
+                : source.description,
+              notes: typeof s.notes === 'string' ? restore(s.notes, source.notes ?? '', mask.notes) || null : null,
+            };
+          })
       : [],
     ingredientNotes: Array.isArray(parsed.ingredientNotes)
       ? parsed.ingredientNotes
