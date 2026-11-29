@@ -629,9 +629,11 @@
         "tips": "Astuces",
         "storage": "Conservation",
         "ingredientName": "Nom de l'ingrédient {{n}}",
+        "ingredientNotes": "Note de l'ingrédient {{n}}",
         "groupName": "Titre du groupe",
         "stepTitle": "Titre de l'étape {{n}}",
-        "stepText": "Texte de l'étape {{n}}"
+        "stepText": "Texte de l'étape {{n}}",
+        "stepNotes": "Note de l'étape {{n}}"
       },
       "link": "Étape {{n}} : « {{from}} » → {{label}}",
       "ingredientAdd": "Ajouter l'ingrédient : {{name}}",
@@ -910,6 +912,7 @@
       "missing": "manquant",
       "panelHint": "Vous rédigez la version en {{lang}}. Chaque champ affiche l'original au-dessus. Quantités, unités, ustensiles et temps sont les mêmes dans toutes les langues : revenez à l'original pour les modifier.",
       "ingredientNotes": "Notes",
+      "quantityText": "Quantité en toutes lettres",
       "groupName": "Titre du groupe",
       "stepText": "Texte",
       "copyOriginal": "Partir de l'original (garde les liens vers les ingrédients)",

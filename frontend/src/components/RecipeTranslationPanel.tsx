@@ -74,8 +74,8 @@ export default function RecipeTranslationPanel<T extends Draft>({
   const setRecipe = (field: TrField, v: string) => onChange(withField(draft, lang, field, v));
   const setStep = (n: number, field: TrField, v: string) =>
     onChange({ ...draft, steps: (draft.steps ?? []).map((s, i) => (i === n ? withField(s, lang, field, v) : s)) });
-  const setIngredient = (n: number, v: string) =>
-    onChange({ ...draft, ingredients: (draft.ingredients ?? []).map((row, i) => (i === n ? withField(row, lang, 'notes', v) : row)) });
+  const setIngredient = (n: number, v: string, field: TrField = 'notes') =>
+    onChange({ ...draft, ingredients: (draft.ingredients ?? []).map((row, i) => (i === n ? withField(row, lang, field, v) : row)) });
   const setGroup = (original: string, v: string) =>
     onChange({ ...draft, ingredients: withGroupName(draft.ingredients ?? [], lang, original, v.replace(/\n/g, ' ')) });
 
@@ -131,6 +131,16 @@ export default function RecipeTranslationPanel<T extends Draft>({
                     <span className="text-xs italic text-zinc-400 dark:text-zinc-500 break-words">{original}</span>
                   )}
                 </div>
+                {(row.quantityText?.trim() || entryFor(row, lang)?.quantityText) && (
+                  <Field
+                    placeholder={langLabel}
+                    label={t('recipeDetail.editLang.quantityText')}
+                    original={row.quantityText}
+                    value={entryFor(row, lang)?.quantityText}
+                    onValue={(v) => setIngredient(n, v, 'quantityText')}
+                    multiline={false}
+                  />
+                )}
                 {hasNotes && (
                   <Field
                     placeholder={langLabel}

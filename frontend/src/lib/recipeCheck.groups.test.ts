@@ -67,3 +67,22 @@ describe('Check with AI — ingredient groups and optional rows', () => {
     expect(r.mismatch?.unused.map((u) => u.label)).not.toContain('Basilico');
   });
 });
+
+describe('Check with AI — notes', () => {
+  it('fixes a typo in an ingredient note and in a step note', () => {
+    const d = draft();
+    d.ingredients![0].notes = 'setacciatta';
+    d.steps![0].notes = 'Non lavorare tropo';
+    const r = interpretCheckResponse({
+      typos: [
+        { target: 'ingredientNotes', i: 0, before: 'setacciatta', after: 'setacciata' },
+        { target: 'stepNotes', i: 0, before: 'tropo', after: 'troppo' },
+      ],
+    }, d, catalog);
+    const fixes = r.changes.filter((c) => c.type === 'textFix');
+    expect(fixes.map((c: any) => c.target)).toEqual(['ingredientNotes', 'stepNotes']);
+    const next = applyCheckChanges(d, fixes);
+    expect(next.ingredients![0].notes).toBe('setacciata');
+    expect(next.steps![0].notes).toBe('Non lavorare troppo');
+  });
+});

@@ -287,6 +287,7 @@ export default function RecipeAiMergeStudio({
                       <span className="min-w-0 flex-1 break-words">
                         {step.title && <span className="font-black">{step.title}. </span>}
                         <span className="whitespace-pre-wrap">{step.text}</span>
+                        {step.notes && <span className="mt-1 block whitespace-pre-wrap text-xs italic text-zinc-500 dark:text-zinc-400">{step.notes}</span>}
                         <span className="mt-1 flex flex-wrap items-center gap-1.5">
                           <Origin from={step.from} pageLabel={pageLabel} />
                           {step.durationMin ? <span className="text-xs font-semibold text-zinc-400 dark:text-zinc-500 tabular-nums">{formatDurationWith(t, step.durationMin)}</span> : null}

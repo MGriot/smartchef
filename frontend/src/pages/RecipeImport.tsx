@@ -32,6 +32,7 @@ import { repairIngredientAmount } from '../lib/ingredientAmount';
 import { formatDurationWith } from '../lib/duration';
 import { checkMediaForProvider } from '../lib/llmMedia';
 import { matchStepIngredients, linkIngredientsInText, normalizeName } from '../lib/stepRefs';
+import { substituteRowOf } from '../lib/importSubstitutes';
 import { linkEntitiesInText, resolveRegions, verifiedMentions, ingredientMentionNames, ingredientsNamedInText } from '../lib/importLinking';
 import { isAreaResult } from '../lib/geocodeTypes';
 
@@ -878,6 +879,7 @@ export default function RecipeImport() {
           // garnish "(facoltativo)" was hidden from the pantry over it.
           isOptional: ing.isOptional === true,
           groupName: ing.groupName || undefined,
+          substituteFor: substituteRowOf(draft.ingredients, i),
         })),
         // Steps arrived with no link to the ingredients at all, so an
         // imported recipe opened in the editor showing every ingredient as
@@ -917,6 +919,7 @@ export default function RecipeImport() {
             title: s.title || undefined,
             description,
             durationMin: s.durationMin || undefined,
+            notes: s.notes || undefined,
             toolIds: stepToolIds,
             techniqueIds: stepTechIds,
             stepIngredients,

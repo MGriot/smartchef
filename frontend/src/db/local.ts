@@ -636,6 +636,7 @@ CREATE TABLE IF NOT EXISTS recipe_ingredient_translations (
   language_code         TEXT NOT NULL,
   notes                 TEXT,
   group_name            TEXT,
+  quantity_text         TEXT,
   updated_at            TEXT DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(recipe_ingredient_id, language_code)
 );
@@ -1182,6 +1183,9 @@ export async function initLocalSchema(): Promise<void> {
     await addColumnIfMissing(db, 'recipe_translations', 'storage_instructions', 'TEXT');
     await addColumnIfMissing(db, 'recipe_translations', 'tips', 'TEXT');
     await addColumnIfMissing(db, 'recipe_ingredient_translations', 'group_name', 'TEXT');
+    // A translated amount in words ("q.b." → "to taste") — see
+    // db/migrations/045_recipe_ingredient_translation_quantity_text.sql.
+    await addColumnIfMissing(db, 'recipe_ingredient_translations', 'quantity_text', 'TEXT');
     await addColumnIfMissing(db, 'ingredients', 'seasonal_months', "TEXT DEFAULT '[]'");
     await addColumnIfMissing(db, 'ingredients', 'synonyms', "TEXT DEFAULT '[]'");
     await addColumnIfMissing(db, 'ingredients', 'parent_ingredient_id', 'TEXT');

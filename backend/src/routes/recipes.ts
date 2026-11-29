@@ -22,6 +22,7 @@ const IngredientNoteTranslationSchema = z.object({
   lang: z.string(),
   notes: z.string().optional().nullable(),
   groupName: z.string().optional().nullable(),
+  quantityText: z.string().optional().nullable(),
 });
 
 const RecipeIngredientSchema = z.object({
@@ -144,10 +145,10 @@ async function insertStepTranslations(client: PoolClient, stepId: string, transl
 async function insertIngredientTranslations(client: PoolClient, recipeIngredientId: string, translations?: Array<z.infer<typeof IngredientNoteTranslationSchema>>) {
   if (!translations) return;
   for (const t of translations) {
-    if (!t.lang || (!t.notes && !t.groupName)) continue;
+    if (!t.lang || (!t.notes && !t.groupName && !t.quantityText)) continue;
     await client.query(
-      `INSERT INTO recipe_ingredient_translations (recipe_ingredient_id, language_code, notes, group_name) VALUES ($1, $2, $3, $4)`,
-      [recipeIngredientId, t.lang, t.notes || null, t.groupName || null]
+      `INSERT INTO recipe_ingredient_translations (recipe_ingredient_id, language_code, notes, group_name, quantity_text) VALUES ($1, $2, $3, $4, $5)`,
+      [recipeIngredientId, t.lang, t.notes || null, t.groupName || null, t.quantityText || null]
     );
   }
 }
@@ -318,6 +319,7 @@ recipeRouter.get("/:id", async (req: Request, res: Response) => {
   let ingredientPluralNameCol = "i.plural_name";
   let ingredientTranslatedNotes = "NULL";
   let ingredientTranslatedGroupName = "NULL";
+  let ingredientTranslatedQuantityText = "NULL";
   if (lang) {
     params.push(lang);
     langJoin = `LEFT JOIN recipe_translations rct ON rct.recipe_id = r.id AND LOWER(rct.language_code) = LOWER($2)`;
@@ -331,6 +333,7 @@ recipeRouter.get("/:id", async (req: Request, res: Response) => {
     ingredientPluralNameCol = "COALESCE(it_lang.plural_translation, i.plural_name)";
     ingredientTranslatedNotes = "rit_lang.notes";
     ingredientTranslatedGroupName = "rit_lang.group_name";
+    ingredientTranslatedQuantityText = "rit_lang.quantity_text";
   }
 
   const recipe = await queryOne(
@@ -371,8 +374,9 @@ recipeRouter.get("/:id", async (req: Request, res: Response) => {
               'substituteFor', ri.substitute_for,
               'translatedNotes', ${ingredientTranslatedNotes},
               'translatedGroupName', ${ingredientTranslatedGroupName},
+              'translatedQuantityText', ${ingredientTranslatedQuantityText},
               'translations', COALESCE(
-                (SELECT json_agg(json_build_object('lang', rit2.language_code, 'notes', rit2.notes, 'groupName', rit2.group_name))
+                (SELECT json_agg(json_build_object('lang', rit2.language_code, 'notes', rit2.notes, 'groupName', rit2.group_name, 'quantityText', rit2.quantity_text))
                  FROM recipe_ingredient_translations rit2 WHERE rit2.recipe_ingredient_id = ri.id),
                 '[]'::json
               )
@@ -539,8 +543,8 @@ recipeRouter.post("/:id/translate/:lang", async (req: Request, res: Response) =>
     "SELECT id, title, description, notes FROM recipe_steps WHERE recipe_id=$1 ORDER BY step_number",
     [id]
   );
-  const ingredientRows = await query<{ id: string; notes: string | null; group_name: string | null }>(
-    "SELECT id, notes, group_name FROM recipe_ingredients WHERE recipe_id=$1 ORDER BY sort_order",
+  const ingredientRows = await query<{ id: string; notes: string | null; group_name: string | null; quantity_text: string | null }>(
+    "SELECT id, notes, group_name, quantity_text FROM recipe_ingredients WHERE recipe_id=$1 ORDER BY sort_order",
     [id]
   );
   const ingredientNotes = ingredientRows
@@ -549,6 +553,8 @@ recipeRouter.post("/:id/translate/:lang", async (req: Request, res: Response) =>
   // A group header repeats on every row of its run: each distinct one is
   // translated once and written back to all of its rows.
   const groupNames = [...new Set(ingredientRows.map((r) => r.group_name?.trim()).filter((g): g is string => !!g))];
+  // An amount in words ("q.b.") is the same: translated once per wording.
+  const quantityTexts = [...new Set(ingredientRows.map((r) => r.quantity_text?.trim()).filter((q): q is string => !!q))];
 
   try {
     const translated = await translateRecipeContent(
@@ -560,6 +566,7 @@ recipeRouter.post("/:id/translate/:lang", async (req: Request, res: Response) =>
         steps,
         ingredientNotes,
         ingredientGroups: groupNames.map((name, i) => ({ id: `g${i + 1}`, name })),
+        quantityTexts: quantityTexts.map((text, i) => ({ id: `q${i + 1}`, text })),
       },
       lang
     );
@@ -569,6 +576,11 @@ recipeRouter.post("/:id/translate/:lang", async (req: Request, res: Response) =>
       if (source) translatedGroup.set(source, g.name);
     }
     const translatedNote = new Map(translated.ingredientNotes.map((n) => [n.id, n.notes]));
+    const translatedQuantity = new Map<string, string>();
+    for (const q of translated.quantityTexts) {
+      const source = quantityTexts[Number(q.id.slice(1)) - 1];
+      if (source) translatedQuantity.set(source, q.text);
+    }
 
     await withTransaction(async (client) => {
       await client.query(
@@ -588,12 +600,13 @@ recipeRouter.post("/:id/translate/:lang", async (req: Request, res: Response) =>
       for (const row of ingredientRows) {
         const notes = translatedNote.get(row.id) ?? null;
         const groupName = (row.group_name && translatedGroup.get(row.group_name.trim())) || null;
-        if (!notes && !groupName) continue;
+        const quantityText = (row.quantity_text && translatedQuantity.get(row.quantity_text.trim())) || null;
+        if (!notes && !groupName && !quantityText) continue;
         await client.query(
-          `INSERT INTO recipe_ingredient_translations (recipe_ingredient_id, language_code, notes, group_name)
-           VALUES ($1, $2, $3, $4)
-           ON CONFLICT (recipe_ingredient_id, language_code) DO UPDATE SET notes=$3, group_name=$4, updated_at=now()`,
-          [row.id, lang, notes, groupName]
+          `INSERT INTO recipe_ingredient_translations (recipe_ingredient_id, language_code, notes, group_name, quantity_text)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (recipe_ingredient_id, language_code) DO UPDATE SET notes=$3, group_name=$4, quantity_text=$5, updated_at=now()`,
+          [row.id, lang, notes, groupName, quantityText]
         );
       }
     });

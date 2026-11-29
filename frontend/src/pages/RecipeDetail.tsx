@@ -75,6 +75,8 @@ interface Ingredient {
   subRecipeOriginalTitle?: string | null;
   quantity: number | null;
   quantityText?: string | null;
+  /** The amount in words in the language being shown ("to taste" for "q.b."). */
+  translatedQuantityText?: string | null;
   unitId: string | null;
   unitSymbol?: string | null;
   densityGPerMl?: number | null;
@@ -367,7 +369,7 @@ const SubIngredientList: React.FC<{
               <div key={i} className="flex justify-between text-sm text-zinc-500 dark:text-zinc-400 py-1">
                 <IngredientNameLink ing={ing} className="">{ing.ingredientName ? pickIngredientName(ing.ingredientName, ing.ingredientPluralName, scaled) : ing.subRecipeTitle}</IngredientNameLink>
                 <span className="text-zinc-400 dark:text-zinc-500 font-medium">
-                  {scaled !== null ? formatQuantity(scaled, ing.unitSymbol) : ''} {ing.unitSymbol || ing.quantityText || ''}
+                  {scaled !== null ? formatQuantity(scaled, ing.unitSymbol) : ''} {ing.unitSymbol || ing.translatedQuantityText || ing.quantityText || ''}
                 </span>
               </div>
             );
@@ -3683,7 +3685,7 @@ const RecipeDetail: React.FC = () => {
                         )}
                       </div>
                       <span className="flex flex-col items-end text-sm text-zinc-500 dark:text-zinc-400 font-semibold tabular-nums">
-                        {formatAmount(ing.quantity, ing.unitSymbol, ing.quantityText)}
+                        {formatAmount(ing.quantity, ing.unitSymbol, ing.translatedQuantityText || ing.quantityText)}
                         {weightHint(ing.quantity, ing.unitSymbol, ing.densityGPerMl) && (
                           <span className="text-[10px] font-medium text-zinc-400 dark:text-zinc-500" title={t('recipeDetail.weightFromDensity')}>
                             {weightHint(ing.quantity, ing.unitSymbol, ing.densityGPerMl)}
@@ -3703,7 +3705,7 @@ const RecipeDetail: React.FC = () => {
                           </IngredientNameLink>
                         </div>
                         <span className="text-sm text-zinc-400 dark:text-zinc-500 font-semibold tabular-nums shrink-0">
-                          {formatAmount(alt.quantity, alt.unitSymbol, alt.quantityText)}
+                          {formatAmount(alt.quantity, alt.unitSymbol, alt.translatedQuantityText || alt.quantityText)}
                         </span>
                       </div>
                     ))}

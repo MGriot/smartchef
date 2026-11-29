@@ -194,6 +194,34 @@ describe('draftToRows', () => {
     });
   });
 
+  it('keeps a step\'s notes, with any markup the model wrote taken out', () => {
+    const draft = interpretUnifiedResponse(answer({
+      ...unified,
+      steps: [{ text: 'Stufate le cipolle.', notes: 'Fuoco basso: {{ing:0}} non deve scurire.', from: ['0.1'] }, { text: 'Gratinate.', from: ['1.0'] }],
+    }), recipes).draft!;
+    expect(draft.steps.map((s) => s.notes)).toEqual(['Fuoco basso: non deve scurire.', null]);
+    const { steps } = draftToRows(draft, recipes, deps());
+    expect(steps.map((s) => s.notes)).toEqual(['Fuoco basso: non deve scurire.', null]);
+  });
+
+  it('keeps an alternative pointing at its ingredient wherever that row now sits', () => {
+    const withAlt: UnifiedSourceRecipe[] = [
+      recipes[0],
+      { ...recipes[1], ingredients: [...recipes[1].ingredients, ing('d3', 'Olio', 40, 'g', { substituteFor: 1 })] },
+    ];
+    expect(buildUnifiedRequest(withAlt, [], 'it').recipes[1].ingredients[3]).toMatchObject({ substituteFor: '1.1' });
+    const draft = interpretUnifiedResponse(answer({
+      ...unified,
+      ingredients: [{ from: '0.0' }, { from: '1.1' }, { from: '1.3' }, { from: '0.1' }],
+    }), withAlt).draft!;
+    const { ingredients } = draftToRows(draft, withAlt, deps());
+    expect(ingredients.map((i) => i.substituteFor)).toEqual([null, null, 1, null]);
+
+    // The butter left out: the alternative is an ordinary row.
+    const without = interpretUnifiedResponse(answer({ ...unified, ingredients: [{ from: '0.0' }, { from: '1.3' }] }), withAlt).draft!;
+    expect(draftToRows(without, withAlt, deps()).ingredients.map((i) => i.substituteFor)).toEqual([null, null]);
+  });
+
   it('does not keep a row that uses one of the merged recipes as a sub-recipe', () => {
     const withSub: UnifiedSourceRecipe[] = [
       { ...recipes[0], ingredients: [ing('k0', 'Zuppa base', 1, null, { ingredientId: null, subRecipeId: 'dup' }), ing('k1', 'Crostini', 4, null, { ingredientId: null, subRecipeId: 'other' })] },

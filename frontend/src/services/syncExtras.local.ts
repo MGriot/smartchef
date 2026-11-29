@@ -199,8 +199,8 @@ export async function readRecipeRowTranslations(recipeId: string): Promise<{
        JOIN recipe_steps s ON s.id = t.step_id WHERE s.recipe_id = $1 ORDER BY t.language_code`,
     [recipeId]
   );
-  const ingredientRows = await query<{ recipe_ingredient_id: string; language_code: string; notes: string | null; group_name: string | null }>(
-    `SELECT t.recipe_ingredient_id, t.language_code, t.notes, t.group_name FROM recipe_ingredient_translations t
+  const ingredientRows = await query<{ recipe_ingredient_id: string; language_code: string; notes: string | null; group_name: string | null; quantity_text: string | null }>(
+    `SELECT t.recipe_ingredient_id, t.language_code, t.notes, t.group_name, t.quantity_text FROM recipe_ingredient_translations t
        JOIN recipe_ingredients ri ON ri.id = t.recipe_ingredient_id WHERE ri.recipe_id = $1 ORDER BY t.language_code`,
     [recipeId]
   );
@@ -213,8 +213,12 @@ export async function readRecipeRowTranslations(recipeId: string): Promise<{
   const ingredients = new Map<string, TranslationEntry[]>();
   for (const r of ingredientRows) {
     const list = ingredients.get(r.recipe_ingredient_id) ?? [];
-    // group_name only when set — same reason as TranslationTable.sparse.
-    list.push(r.group_name == null ? { lang: r.language_code, notes: r.notes } : { lang: r.language_code, notes: r.notes, group_name: r.group_name });
+    // group_name and quantity_text only when set — same reason as TranslationTable.sparse.
+    list.push({
+      lang: r.language_code, notes: r.notes,
+      ...(r.group_name == null ? {} : { group_name: r.group_name }),
+      ...(r.quantity_text == null ? {} : { quantity_text: r.quantity_text }),
+    });
     ingredients.set(r.recipe_ingredient_id, list);
   }
   return { steps, ingredients };
@@ -234,8 +238,8 @@ export async function writeRecipeIngredientTranslations(rowId: string, value: un
   await query(`DELETE FROM recipe_ingredient_translations WHERE recipe_ingredient_id = $1`, [rowId]);
   for (const entry of asEntries(value)) {
     await query(
-      `INSERT INTO recipe_ingredient_translations (id, recipe_ingredient_id, language_code, notes, group_name) VALUES ($1, $2, $3, $4, $5)`,
-      [newId(), rowId, entry.lang, entry.notes ?? null, entry.group_name ?? null]
+      `INSERT INTO recipe_ingredient_translations (id, recipe_ingredient_id, language_code, notes, group_name, quantity_text) VALUES ($1, $2, $3, $4, $5, $6)`,
+      [newId(), rowId, entry.lang, entry.notes ?? null, entry.group_name ?? null, entry.quantity_text ?? null]
     );
   }
 }

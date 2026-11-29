@@ -629,9 +629,11 @@
         "tips": "Consejos",
         "storage": "Conservación",
         "ingredientName": "Nombre del ingrediente {{n}}",
+        "ingredientNotes": "Nota del ingrediente {{n}}",
         "groupName": "Título del grupo",
         "stepTitle": "Título del paso {{n}}",
-        "stepText": "Texto del paso {{n}}"
+        "stepText": "Texto del paso {{n}}",
+        "stepNotes": "Nota del paso {{n}}"
       },
       "link": "Paso {{n}}: «{{from}}» → {{label}}",
       "ingredientAdd": "Añadir ingrediente: {{name}}",
@@ -910,6 +912,7 @@
       "missing": "falta",
       "panelHint": "Estás escribiendo la versión en {{lang}}. Cada campo muestra encima el original. Cantidades, unidades, utensilios y tiempos son iguales en todos los idiomas: vuelve al original para cambiarlos.",
       "ingredientNotes": "Notas",
+      "quantityText": "Cantidad en palabras",
       "groupName": "Título del grupo",
       "stepText": "Texto",
       "copyOriginal": "Partir del original (mantiene los enlaces a ingredientes)",

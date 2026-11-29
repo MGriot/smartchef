@@ -9,6 +9,7 @@ export interface TranslationEntry {
   storageInstructions?: string;
   tips?: string;
   groupName?: string;
+  quantityText?: string;
 }
 
 interface TranslationsEditorProps {

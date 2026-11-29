@@ -113,7 +113,7 @@ export type TimeField = 'prep_time_min' | 'cook_time_min' | 'rest_time_min';
 export const DIFFICULTIES = ['easy', 'medium', 'hard', 'expert'] as const;
 export type Difficulty = typeof DIFFICULTIES[number];
 
-export type TextTarget = 'title' | 'description' | 'tips' | 'storage' | 'ingredientName' | 'groupName' | 'stepTitle' | 'stepText';
+export type TextTarget = 'title' | 'description' | 'tips' | 'storage' | 'ingredientName' | 'ingredientNotes' | 'groupName' | 'stepTitle' | 'stepText' | 'stepNotes';
 
 interface ChangeBase {
   id: string;
@@ -339,7 +339,7 @@ SOURCE PAGES. The request may carry "sourcePages": the text of the web pages thi
 Every proposal (except "typos", "links", "mismatch" and "difficulty", and times added up from steps) MUST carry "evidence": a quote copied CHARACTER FOR CHARACTER from the recipe (title, description, tips, storage, an ingredient line, a step text or title) or from one of its source pages, at most 25 words, that states the fact. Proposals without an exact quote are discarded automatically. Every number you propose must appear in its quote.
 
 Do this, in order:
-1. "typos": spelling and typing mistakes only (misspelt words, doubled letters, missing accents or apostrophes, a missing or extra space, wrong capital letter). {"target": "title"|"description"|"tips"|"storage"|"ingredientName"|"groupName"|"stepTitle"|"stepText", "i": ingredient/step index or null (for "groupName", the index of any row of that group), "before": the mistaken words copied exactly (1 to 4 words), "after": the same words corrected}. NEVER reword, rephrase, translate, change a number or unit, change style, or fix grammar that is merely informal. Keep the author's language and voice. The text stays exactly as it is apart from the mistaken word itself.
+1. "typos": spelling and typing mistakes only (misspelt words, doubled letters, missing accents or apostrophes, a missing or extra space, wrong capital letter). {"target": "title"|"description"|"tips"|"storage"|"ingredientName"|"ingredientNotes"|"groupName"|"stepTitle"|"stepText"|"stepNotes", "i": ingredient/step index or null (for "groupName", the index of any row of that group), "before": the mistaken words copied exactly (1 to 4 words), "after": the same words corrected}. NEVER reword, rephrase, translate, change a number or unit, change style, or fix grammar that is merely informal. Keep the author's language and voice. The text stays exactly as it is apart from the mistaken word itself.
 2. "ingredients": correct an ingredient's quantity ONLY when it is plainly a slip of the pen: the recipe states the whole amount of that very ingredient elsewhere (e.g. a step says "add 200 g of flour" while the list says 20 or nothing). {"i", "quantity": number, "unit": string|null, "evidence"}. Never use a partial amount ("half the sugar", "the rest of the butter", an amount used in just one stage). When the same ingredient is listed in more than one group, each row is that group's share: never correct it from a total or from another group's step. Do not change the unit of a row that already has one. Do not touch rows that are consistent.
 3. "steps": [{"i", "durationMin": number, "evidence": string}] — minutes, ONLY when the step text states a duration ("cook 20 minutes", "rest 1 hour" → 60).
 4. "servings", "prepTimeMin", "cookTimeMin", "restTimeMin": each {"value": number, "evidence": string} or null, when the recipe states it ("serves 4", "bake 30 minutes", "1 hour 30 minutes" → 90). For the three times only, when the recipe states no overall time of that kind, add up the steps instead: {"value": the sum in minutes, "fromSteps": [the indexes "i" of the steps you added]} — the steps' "durationMin", or the durations you propose in "steps" above. Hands-on work (chopping, mixing, kneading, shaping) → prepTimeMin; time on the heat or in the oven → cookTimeMin; waiting (resting, rising, marinating, chilling) → restTimeMin. A step counts in one of the three at most. Never include a step with no stated duration, never estimate one.
@@ -390,7 +390,7 @@ export function resolveUnit(text: string | null | undefined, units: CheckUnit[])
 export const fmt = (qty: number | null | undefined, unit?: string | null) =>
   qty == null ? '—' : `${qty % 1 === 0 ? qty : Number(qty.toFixed(2))}${unit ? ` ${unit}` : ''}`;
 
-const TEXT_TARGETS: TextTarget[] = ['title', 'description', 'tips', 'storage', 'ingredientName', 'groupName', 'stepTitle', 'stepText'];
+const TEXT_TARGETS: TextTarget[] = ['title', 'description', 'tips', 'storage', 'ingredientName', 'ingredientNotes', 'groupName', 'stepTitle', 'stepText', 'stepNotes'];
 
 /** Words that mark an amount as a share of the whole, in the app's languages. */
 const PARTIAL_WORDS = new Set([
@@ -513,6 +513,8 @@ export function interpretCheckResponse(parsed: any, draft: CheckDraft, cat: Chec
       case 'tips': return draft.tips ?? null;
       case 'storage': return draft.storage_instructions ?? null;
       case 'ingredientName': return index != null && ingredients[index] ? (ingredients[index].ingredientName || null) : null;
+      case 'ingredientNotes': return index != null ? ingredients[index]?.notes ?? null : null;
+      case 'stepNotes': return index != null ? steps[index]?.notes ?? null : null;
       case 'groupName': return index != null && ingredients[index] ? (ingredients[index].groupName?.trim() || null) : null;
       case 'stepTitle': return index != null ? steps[index]?.title ?? null : null;
       case 'stepText': return index != null ? steps[index]?.description ?? null : null;
@@ -536,7 +538,7 @@ export function interpretCheckResponse(parsed: any, draft: CheckDraft, cat: Chec
     if (seenFix.has(key)) continue;
     seenFix.add(key);
     // The diff is shown on what the cook reads: tokens resolved to their words.
-    const plain = target === 'stepText' ? plainStepText(raw, ingredients, cat) : raw;
+    const plain = target === 'stepText' || target === 'stepNotes' ? plainStepText(raw, ingredients, cat) : raw;
     const at = plain.indexOf(from);
     if (at < 0) continue;
     const start = Math.max(0, plain.lastIndexOf(' ', Math.max(0, at - 24)));
@@ -795,6 +797,8 @@ export function applyCheckChanges<T extends CheckDraft>(draft: T, changes: Check
         }
         else if (c.target === 'stepTitle' && c.index != null && steps[c.index]) steps[c.index].title = swap(steps[c.index].title);
         else if (c.target === 'stepText' && c.index != null && steps[c.index]) steps[c.index].description = swap(steps[c.index].description);
+        else if (c.target === 'stepNotes' && c.index != null && steps[c.index]) steps[c.index].notes = swap(steps[c.index].notes);
+        else if (c.target === 'ingredientNotes' && c.index != null && ingredients[c.index]) ingredients[c.index].notes = swap(ingredients[c.index].notes);
         break;
       }
       case 'ingredientQty':

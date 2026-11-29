@@ -42,6 +42,9 @@ export interface UnifiedSourceIngredient {
   ingredientId: string | null;
   subRecipeId: string | null;
   subtypeId: string | null;
+  /** The row of the same version this one is an alternative to ("or 100 g
+   *  margarine" under the butter), by its position in that version. */
+  substituteFor?: number | null;
 }
 
 export interface UnifiedSourceStep {
@@ -95,6 +98,8 @@ export interface UnifiedStep {
   text: string;
   durationMin: number | null;
   timeKind: TimeKind | null;
+  /** The cook's tip for this step, kept from a version's step notes. */
+  notes: string | null;
   /** The steps of the versions this one draws on. */
   from: string[];
 }
@@ -166,6 +171,7 @@ export function buildUnifiedRequest(
         notes: ing.notes,
         group: ing.groupName,
         optional: ing.isOptional,
+        ...(ing.substituteFor != null && r.ingredients[ing.substituteFor] ? { substituteFor: refOf(ri, ing.substituteFor) } : {}),
       })),
       steps: r.steps.map((s, i) => ({ ref: refOf(ri, i), title: s.title, text: s.text, durationMin: s.durationMin, notes: s.notes })),
     })),
@@ -194,8 +200,8 @@ DOUBTS
 When the versions differ in a way the text cannot settle (two legitimate variants: one cheese or another, with or without wine, 40 or 60 minutes with no page to arbitrate), do NOT decide in silence. Put the kept version's variant in the recipe and add a doubt: {"question": one clear question, "options": 2 to 4 short answers the user can tap}. Do the same when a source page could not confirm something important. Few and real: a doubt is a question whose answer changes the recipe.
 
 FORMAT OF THE RECIPE
-- "ingredients": each {"from": the "ref" of the existing row it is, "name", "quantity": number or null, "quantityText": string or null (a vague amount such as "q.b."), "unit": string or null, "notes": string or null, "group": string or null (a heading such as "For the sauce", only if a version groups its ingredients), "optional": boolean}. When several versions have the same ingredient, take the kept version's row as "from", or the most complete one; its amount may still come from another version or a page. An ingredient only a source page names: "from": null, with the "name" the page gives it, and only when it plainly belongs to this dish.
-- "steps": each {"title": string or null, "text": plain prose with no markup, naming the ingredients by the words of your ingredient list, "durationMin": minutes or null (only when stated), "timeKind": "prep" | "cook" | "rest" | null (hands-on work, on the heat or in the oven, waiting; null without a duration), "from": the "ref"s of the steps it draws on, [] when it comes from a source page only}.
+- "ingredients": each {"from": the "ref" of the existing row it is, "name", "quantity": number or null, "quantityText": string or null (a vague amount such as "q.b."), "unit": string or null, "notes": string or null, "group": string or null (a heading such as "For the sauce", only if a version groups its ingredients), "optional": boolean}. A row with "substituteFor" is an alternative to the row that ref names ("or 100 g margarine" under the butter): keep both rows, the alternative right after the one it replaces. When several versions have the same ingredient, take the kept version's row as "from", or the most complete one; its amount may still come from another version or a page. An ingredient only a source page names: "from": null, with the "name" the page gives it, and only when it plainly belongs to this dish.
+- "steps": each {"title": string or null, "text": plain prose with no markup, naming the ingredients by the words of your ingredient list, "durationMin": minutes or null (only when stated), "timeKind": "prep" | "cook" | "rest" | null (hands-on work, on the heat or in the oven, waiting; null without a duration), "notes": string or null (the cook's tip for that step: keep the "notes" of the steps it draws on, joined when several have one), "from": the "ref"s of the steps it draws on, [] when it comes from a source page only}.
 - "servings", "prepTimeMin", "cookTimeMin", "restTimeMin": what the versions or pages state, else null (the overall times are then added up from your steps).
 - "difficulty": "easy" | "medium" | "hard" | "expert".
 
@@ -276,6 +282,7 @@ function readDraft(raw: any, recipes: UnifiedSourceRecipe[]): UnifiedDraft | nul
       text,
       durationMin,
       timeKind: durationMin ? timeKindOf({ timeKind: item.timeKind, description: text }) : null,
+      notes: stripRefs(clean(item.notes, 1000) ?? '') || null,
       from,
     });
   }
@@ -352,7 +359,7 @@ export function draftAsModelJson(draft: UnifiedDraft) {
     ingredients: draft.ingredients.map((i) => ({
       from: i.from, name: i.label, quantity: i.quantity, quantityText: i.quantityText, unit: i.unit, notes: i.notes, group: i.groupName, optional: i.isOptional,
     })),
-    steps: draft.steps.map((s) => ({ title: s.title, text: s.text, durationMin: s.durationMin, timeKind: s.timeKind, from: s.from })),
+    steps: draft.steps.map((s) => ({ title: s.title, text: s.text, durationMin: s.durationMin, timeKind: s.timeKind, notes: s.notes, from: s.from })),
   };
 }
 
@@ -400,6 +407,8 @@ export interface UnifiedSaveIngredient {
   notes: string | null;
   isOptional: boolean;
   groupName: string | null;
+  /** The sortOrder of the row this one is an alternative to. */
+  substituteFor: number | null;
 }
 
 export interface UnifiedSaveStep {
@@ -439,6 +448,9 @@ export function draftToRows(draft: UnifiedDraft, recipes: UnifiedSourceRecipe[],
   const ingredients: UnifiedSaveIngredient[] = [];
   const names: string[] = [];
   const leftOut: string[] = [];
+  /** Where each version row ended up, so a substitute can point at its row. */
+  const placed = new Map<string, number>();
+  const substituteOf: Array<string | null> = [];
 
   for (const item of draft.ingredients) {
     const ref = parseRef(item.from);
@@ -471,9 +483,18 @@ export function draftToRows(draft: UnifiedDraft, recipes: UnifiedSourceRecipe[],
       notes: item.notes,
       isOptional: item.isOptional,
       groupName: item.groupName,
+      substituteFor: null,
     });
+    if (item.from) placed.set(item.from, ingredients.length - 1);
+    substituteOf.push(ref && row?.substituteFor != null ? refOf(ref.r, row.substituteFor) : null);
     names.push(item.label);
   }
+  // A version's "or margarine" row keeps pointing at its butter, wherever the
+  // butter now sits, when the draft kept both.
+  ingredients.forEach((row, n) => {
+    const target = substituteOf[n] != null ? placed.get(substituteOf[n]!) : undefined;
+    if (target != null && target !== n) row.substituteFor = target;
+  });
 
   const steps: UnifiedSaveStep[] = draft.steps.map((step, n) => {
     const origins = step.from.map(parseRef).flatMap((r) => (r && recipes[r.r]?.steps[r.i] ? [{ recipe: recipes[r.r], step: recipes[r.r].steps[r.i] }] : []));
@@ -489,7 +510,7 @@ export function draftToRows(draft: UnifiedDraft, recipes: UnifiedSourceRecipe[],
       durationMin: step.durationMin,
       toolIds,
       techniqueIds,
-      notes: null,
+      notes: step.notes,
       imageUrl: origins.find((o) => o.step.imageUrl)?.step.imageUrl ?? null,
       stepIngredients: linked.ingredientPositions.map((at) => ({ ingredientSortOrder: at, amountMode: 'fraction' as const, portion: 1 })),
     };

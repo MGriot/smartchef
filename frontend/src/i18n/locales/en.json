@@ -629,9 +629,11 @@
         "tips": "Tips",
         "storage": "How to store",
         "ingredientName": "Ingredient {{n}} name",
+        "ingredientNotes": "Ingredient {{n}} note",
         "groupName": "Group heading",
         "stepTitle": "Step {{n}} title",
-        "stepText": "Step {{n}} text"
+        "stepText": "Step {{n}} text",
+        "stepNotes": "Step {{n}} note"
       },
       "link": "Step {{n}}: \"{{from}}\" → {{label}}",
       "ingredientAdd": "Add ingredient: {{name}}",
@@ -910,6 +912,7 @@
       "missing": "missing",
       "panelHint": "You are writing the {{lang}} version. Each field shows the original above it. Quantities, units, tools and times are the same in every language: switch back to the original to change them.",
       "ingredientNotes": "Notes",
+      "quantityText": "Amount in words",
       "groupName": "Group heading",
       "stepText": "Text",
       "copyOriginal": "Start from the original (keeps the ingredient links)",

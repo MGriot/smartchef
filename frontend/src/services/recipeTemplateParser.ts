@@ -29,6 +29,10 @@ export interface TemplateParseIngredient {
   notes?: string;
   groupName?: string | null;
   isOptional?: boolean;
+  /** The name of the row this one is an alternative to ("or 80 ml oil"
+   *  under the butter), exactly as that row's `name`. Resolved to a row
+   *  position at save time; a name matching no row is dropped. */
+  substituteFor?: string | null;
 }
 
 export interface TemplateParseStep {
@@ -36,6 +40,8 @@ export interface TemplateParseStep {
   title?: string;
   description: string;
   durationMin?: number;
+  /** A tip the recipe gives apart for this step (the editor's step notes). */
+  notes?: string;
   // Only ever populated by the AI path (adaptAiResult() in RecipeImport.tsx)
   // — the text template has no per-step technique field, so the local
   // parser never sets this.
@@ -249,6 +255,7 @@ function tryParseAsJson(text: string): TemplateParseResult | null {
       notes: typeof i.notes === 'string' ? i.notes : undefined,
       groupName: typeof i.groupName === 'string' ? i.groupName : null,
       isOptional: i.isOptional === true,
+      substituteFor: typeof i.substituteFor === 'string' && i.substituteFor.trim() ? i.substituteFor.trim() : null,
     };
   });
   const steps: TemplateParseStep[] = Array.isArray(obj.steps)
@@ -259,6 +266,7 @@ function tryParseAsJson(text: string): TemplateParseResult | null {
           title: typeof s.title === 'string' ? s.title : undefined,
           description: typeof s.description === 'string' ? s.description : '',
           durationMin: typeof s.durationMin === 'number' ? s.durationMin : undefined,
+          notes: typeof s.notes === 'string' && s.notes.trim() ? s.notes.trim() : undefined,
         };
       })
     : [];

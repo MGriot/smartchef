@@ -113,4 +113,14 @@ describe('storage, tips and group headers', () => {
   it('counts a repeated header once', () => {
     expect(completeness(salad(), 'en')).toEqual({ done: 0, total: 4 });
   });
+
+  it('sends each amount in words once and fills every row that has it', () => {
+    const d = salad();
+    d.ingredients = d.ingredients!.map((i, n) => (n < 2 ? { ...i, quantityText: 'q.b.' } : i));
+    const input = machineTranslationInput(d);
+    expect(input.quantityTexts).toEqual([{ id: 'q1', text: 'q.b.' }]);
+    const out = applyMachineTranslation(d, 'en', { ...input, quantityTexts: [{ id: 'q1', text: 'to taste' }] });
+    expect(out.ingredients!.map((i) => entryFor(i, 'en')?.quantityText)).toEqual(['to taste', 'to taste', undefined]);
+    expect(completeness(d, 'en').total).toBe(6);
+  });
 });

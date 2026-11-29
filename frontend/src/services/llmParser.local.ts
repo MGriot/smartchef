@@ -205,7 +205,8 @@ Il JSON deve avere questa struttura:
       "unit": "string | null",
       "notes": "string | null",
       "groupName": "string | null",
-      "isOptional": "boolean"
+      "isOptional": "boolean",
+      "substituteFor": "string | null"
     }
   ],
   "steps": [
@@ -214,6 +215,7 @@ Il JSON deve avere questa struttura:
       "description": "string",
       "durationMin": "number | null",
       "timeKind": "prep | cook | rest | null",
+      "notes": "string | null",
       "techniques": ["string"],
       "tools": ["string"],
       "ingredients": [
@@ -240,7 +242,7 @@ Il JSON deve avere questa struttura:
 Regole:
 - I valori nello schema sopra (es. "number | null", "easy | medium | hard | expert | null") descrivono il TIPO del campo: non scriverli mai come testo. Metti un numero vero, una delle parole elencate, oppure null
 - steps è nell'ordine della ricetta: la posizione nell'array è il numero del passaggio
-- LINGUA: title, description, name e notes degli ingredienti, quantityText, groupName, title e description degli step, storageInstructions, tips e yield.unit restano nella lingua della ricetta originale (quella di "language"), anche se queste istruzioni sono in italiano: non tradurli mai. Fanno eccezione solo tools e techniques, sempre in inglese, e unit, che segue la sua regola
+- LINGUA: title, description, name e notes degli ingredienti, quantityText, groupName, title, description e notes degli step, storageInstructions, tips e yield.unit restano nella lingua della ricetta originale (quella di "language"), anche se queste istruzioni sono in italiano: non tradurli mai. Fanno eccezione solo tools e techniques, sempre in inglese, e unit, che segue la sua regola
 - restTimeMin è il tempo di attesa/riposo (lievitazione, marinatura, raffreddamento) separato dal tempo di preparazione attiva
 - timeKind (negli step) dice che tipo di tempo è il durationMin di QUEL passaggio: "prep" = lavoro attivo (tagliare, impastare, montare), "cook" = cottura (forno, fornello, frittura, bollitura), "rest" = attesa senza lavoro (riposo, lievitazione, marinatura, raffreddamento). null se il passaggio non ha durationMin. È una classificazione del passaggio, non una stima
 - prepTimeMin, cookTimeMin e restTimeMin vanno compilati quando la ricetta li dichiara. Se non li dichiara lasciali null e NON sommarli tu: vengono calcolati dalle durate degli step. Per questo compila durationMin e timeKind in OGNI passaggio il cui testo indica una durata
@@ -249,6 +251,8 @@ Regole:
 - storageInstructions è come conservare gli avanzi ("Come conservare"), tips sono consigli generali distinti dalla description — entrambi null se non menzionati
 - groupName (negli ingredienti) è un'intestazione breve e opzionale sotto cui questo ingrediente è raggruppato, es. "Per il condimento" — impostalo SOLO quando la ricetta originale raggruppa visivamente gli ingredienti in sezioni etichettate; altrimenti lascialo null. Non inventare raggruppamenti assenti nella fonte
 - isOptional (negli ingredienti) è true quando la ricetta presenta quell'ingrediente come facoltativo o a piacere (es. "facoltativo", "se gradito", "optional", "per guarnire", "q.b. a piacere"); altrimenti false. Non dedurlo dal fatto che una quantità sia vaga
+- substituteFor (negli ingredienti): quando la ricetta offre un'alternativa a un ingrediente (es. "100 g di burro oppure 80 ml di olio"), l'alternativa è una riga a sé, subito dopo, con substituteFor = il name ESATTO della riga che sostituisce; la riga principale e ogni altro ingrediente hanno null. Mai un'alternativa che la ricetta non propone
+- notes (negli step) è un consiglio o un avvertimento che la ricetta dà a parte per QUEL passaggio (es. un riquadro "Consiglio", "Nota:" accanto al passaggio), copiato e non ripetuto in description; null se non c'è. Non spostarci testo che fa parte delle istruzioni
 - techniques (negli step) è l'elenco delle tecniche di cottura riconosciute in quello step, con nomi brevi e IN INGLESE (es. "Sauté", "Braise"), stesso criterio di "tools"
 - tools (negli step) è l'elenco degli strumenti che QUEL passaggio usa, con gli stessi nomi IN INGLESE usati nell'elenco "tools" principale (che deve contenerli tutti). Elenca TUTTI gli strumenti realmente usati in quel passaggio, e solo quelli
 - tags descrive il PIATTO, non gli ingredienti: portata (es. "Primo", "Dolce"), cucina, occasione, stagione, metodo di cottura principale, dieta. MAI il nome di un ingrediente o di un suo componente (niente "Pomodoro", "Manzo", "Basilico"). Al massimo 5, brevi; meglio pochi e pertinenti che molti
@@ -900,6 +904,7 @@ export function parseJsonResponse(raw: string, baseUrl?: string): TemplateParseR
           notes: ing.notes ?? undefined,
           groupName: typeof ing.groupName === 'string' ? ing.groupName : null,
           isOptional: ing.isOptional === true,
+          substituteFor: typeof ing.substituteFor === 'string' && ing.substituteFor.trim() ? ing.substituteFor.trim() : null,
         }))
       : [],
     steps: Array.isArray(parsed.steps)
@@ -908,6 +913,7 @@ export function parseJsonResponse(raw: string, baseUrl?: string): TemplateParseR
           title: step.title ?? undefined,
           description: step.description ?? '',
           durationMin: parseMinutes(step.durationMin),
+          notes: typeof step.notes === 'string' && step.notes.trim() ? step.notes.trim() : undefined,
           techniques: Array.isArray(step.techniques) ? step.techniques.filter((t: unknown) => typeof t === 'string') : [],
           tools: Array.isArray(step.tools) ? step.tools.filter((t: unknown) => typeof t === 'string') : [],
           // Which of the recipe's ingredients this step uses. Kept as the
