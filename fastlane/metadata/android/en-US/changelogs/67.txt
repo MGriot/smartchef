@@ -1,0 +1,1 @@
+You can now sync your library through Dropbox: Account, Sync & sharing, Dropbox. It uses the new sync engine and keeps the library in its own app folder.
