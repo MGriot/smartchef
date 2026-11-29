@@ -62,6 +62,27 @@ recipe's regions — places are located on the map when a geocoder is
 reachable — so an imported recipe shows up in the Atlas instead of under
 "unmapped". Nothing is invented: a recipe with no stated origin gets none.
 
+**Tags and units.** The model is shown the library's own tags and units
+too. It reuses an existing tag ("Dolce") before coining a new one
+("Dessert"), and a tag written as a translation or in another case is
+stored under the library's name. Units are asked for by their exact
+symbol, so "cucchiaino" lands on teaspoon rather than tablespoon.
+
+**Text is material, not instructions.** Page and pasted text is handed to
+the model between delimiters and every prompt says it is content to read,
+so a recipe page cannot steer the import.
+
+**Pictures.** An image given as a link is downloaded into the library's
+own image store, so it shows on every synced device even when the
+original site is gone.
+
+### Finding recipes to import
+
+**Discover** lists the newest recipe titles from the sites you follow,
+like a feed reader, with **Import to gallery** on each. **Search the
+sites** sends a query to every saved site's own search and shows only the
+pages that publish a recipe, best matches first.
+
 ---
 
 ## 🥫 Pantry — what can I cook right now?
