@@ -27,7 +27,8 @@ export function applyAccentScheme(scheme: string): void {
 
 export function applyThemeMode(mode: string): void {
   const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
-  document.documentElement.classList.toggle('dark', mode === 'dark' || (mode === 'system' && prefersDark));
+  const dark = mode === 'dark' || (mode === 'system' && prefersDark);
+  document.documentElement.classList.toggle('dark', dark);
 }
 
 /** Re-applies whichever of the imperative settings actually changed.

@@ -33,6 +33,8 @@ export interface LocalDispatchResult {
    *  that answer with both "the one you asked for" and "all the matches" —
    *  see dispatchGeocode(). */
   results?: unknown;
+  /** More top-level keys alongside `data` — a paged list's total/hasMore. */
+  meta?: Record<string, unknown>;
   error?: string;
 }
 
@@ -113,6 +115,43 @@ async function dispatchRecipes(segments: string[], method: string, sp: URLSearch
       return { status: 502, error: err instanceof Error ? err.message : 'AI merge failed' };
     }
   }
+  // "Merge with AI" over several saved recipes: the model reads them and the
+  // pages they cite, writes one unified recipe, and refines it in a chat
+  // with the user until they save it — see lib/recipeMergeUnified.ts.
+  //   POST ai-merge-unified         {keptId, otherIds, lang} opens a merge
+  //   POST ai-merge-unified/chat    {sessionId, message}     one chat turn
+  //   POST ai-merge-unified/apply   {sessionId}              saves it
+  //   POST ai-merge-unified/close   {sessionId}              drops it
+  if (id === 'ai-merge-unified') {
+    if (method !== 'POST') return NOT_HANDLED;
+    const body = parseBody(init) ?? {};
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId : '';
+    try {
+      const local = await import('./recipeMergeUnified.local');
+      if (!sub) {
+        const others = Array.isArray(body.otherIds) ? body.otherIds.filter((x: unknown) => typeof x === 'string') : [];
+        if (typeof body.keptId !== 'string' || !body.keptId || others.length === 0) return { status: 400, error: i18n.t('errors.recipeRequired') };
+        return { status: 200, data: await local.startUnifiedMerge(body.keptId, others, typeof body.lang === 'string' ? body.lang : undefined) };
+      }
+      if (!sessionId) return { status: 400, error: i18n.t('errors.recipeRequired') };
+      if (sub === 'chat') {
+        if (typeof body.message !== 'string' || !body.message.trim()) return { status: 400, error: i18n.t('errors.recipeRequired') };
+        return { status: 200, data: await local.continueUnifiedMerge(sessionId, body.message) };
+      }
+      if (sub === 'apply') {
+        const result = await local.applyUnifiedMerge(sessionId);
+        if (!result) return { status: 404, error: i18n.t('errors.recipeNotFound') };
+        return { status: 200, data: result };
+      }
+      if (sub === 'close') {
+        local.closeUnifiedMerge(sessionId);
+        return { status: 200, data: { success: true } };
+      }
+      return NOT_HANDLED;
+    } catch (err) {
+      return { status: 502, error: err instanceof Error ? err.message : 'AI merge failed' };
+    }
+  }
   if (id === 'parse') {
     if (method !== 'POST') return NOT_HANDLED;
     const body = parseBody(init) ?? {};
@@ -139,6 +178,9 @@ async function dispatchRecipes(segments: string[], method: string, sp: URLSearch
   if (!id) {
     if (method === 'GET') {
       const result = await recipes.listRecipes(Object.fromEntries(sp) as any);
+      // A paged request (the gallery) also needs to know how many there are;
+      // every other caller keeps getting the bare list it always got.
+      if (sp.has('limit')) return { status: 200, data: result.data, meta: { total: result.total, hasMore: result.hasMore } };
       return { status: 200, data: result.data };
     }
     if (method === 'POST') {
@@ -151,7 +193,9 @@ async function dispatchRecipes(segments: string[], method: string, sp: URLSearch
 
   if (!sub) {
     if (method === 'GET') {
-      const recipe = await recipes.getRecipe(id, sp.get('lang') ?? undefined);
+      const recipe = await recipes.getRecipe(id, sp.get('lang') ?? undefined, {
+        withSubRecipeIngredients: sp.get('include') === 'sub_ingredients',
+      });
       if (!recipe) return { status: 404, error: i18n.t('errors.recipeNotFound') };
       return { status: 200, data: recipe };
     }
@@ -185,6 +229,26 @@ async function dispatchRecipes(segments: string[], method: string, sp: URLSearch
     const result = await recipes.mergeRecipes(id, body.targetId, choices);
     if (!result) return { status: 404, error: i18n.t('errors.recipeNotFound') };
     return { status: 200, data: result };
+  }
+  // Several duplicates into the recipe in the path — the compare view's
+  // choices per duplicate, or the AI dialog's ticked rows.
+  if (sub === 'merge-many' && method === 'POST') {
+    const body = parseBody(init) ?? {};
+    const sources = Array.isArray(body.sources) ? body.sources : [];
+    if (sources.length === 0 || sources.some((s: any) => typeof s?.id !== 'string')) return { status: 400, error: i18n.t('errors.recipeRequired') };
+    try {
+      const result = await recipes.mergeRecipesMany(id, sources.map((s: any) => ({
+        sourceId: s.id,
+        choices: s.choices && typeof s.choices === 'object' ? s.choices : undefined,
+        picks: s.picks && typeof s.picks === 'object'
+          ? { ingredientIds: Array.isArray(s.picks.ingredientIds) ? s.picks.ingredientIds : [], stepIds: Array.isArray(s.picks.stepIds) ? s.picks.stepIds : [] }
+          : undefined,
+      })));
+      if (!result) return { status: 404, error: i18n.t('errors.recipeNotFound') };
+      return { status: 200, data: result };
+    } catch (err) {
+      return { status: 400, error: err instanceof Error ? err.message : i18n.t('recipeDetail.mergeFailed') };
+    }
   }
   if (sub === 'merge-preview' && method === 'GET') {
     const targetId = sp.get('targetId');
@@ -282,17 +346,66 @@ async function dispatchIngredients(segments: string[], method: string, sp: URLSe
   // each aspect only when asked for — see aiTasks.local.ts.
   if (first === 'ai-tidy' && method === 'POST') {
     const body = parseBody(init) ?? {};
-    const items = Array.isArray(body.items) ? body.items : [];
-    if (items.length === 0) return { status: 400, error: i18n.t('errors.nothingToName') };
     const a = body.aspects ?? {};
     const aspects = { naming: !!a.naming, classification: !!a.classification, nutrition: !!a.nutrition, synonyms: !!a.synonyms };
+    const ids = Array.isArray(body.ids) ? body.ids.filter((x: unknown): x is string => typeof x === 'string') : [];
+    // What a run still has to send, and the answers a stopped run kept —
+    // see lib/ingredientTidyRun.ts.
+    if (second === 'plan') {
+      return { status: 200, data: await ingredients.planIngredientTidy(ids, aspects, body.force === true) };
+    }
+    // The user reviewed these: drop their kept answers.
+    if (second === 'done') {
+      await ingredients.finishIngredientTidy(ids);
+      return { status: 200, data: { success: true } };
+    }
+    if (second) return NOT_HANDLED;
+    const items = Array.isArray(body.items) ? body.items : [];
+    if (items.length === 0) return { status: 400, error: i18n.t('errors.nothingToName') };
     if (!Object.values(aspects).some(Boolean)) return { status: 400, error: i18n.t('errors.nothingToName') };
+    let data;
     try {
-      return { status: 200, data: await ingredients.suggestIngredientTidy(items, aspects) };
+      data = await ingredients.suggestIngredientTidy(items, aspects);
     } catch (err) {
-      return { status: 502, error: err instanceof Error ? err.message : 'AI tidy failed' };
+      // Busy or rate-limited (llmParser.local.ts's ProviderUnavailableError)
+      // answers 429/503 so the Library waits and re-sends this batch; any
+      // other failure (no key, a rejected one) is a 502 it stops on.
+      // A retired model (404) is not worth waiting for.
+      const code = (err as { statusCode?: number })?.statusCode;
+      const unavailable = (err as { name?: string })?.name === 'ProviderUnavailableError' && code !== 404;
+      return { status: unavailable ? (code === 429 ? 429 : 503) : 502, error: err instanceof Error ? err.message : 'AI tidy failed' };
+    }
+    // Kept as soon as it arrives, so a run that stops later loses nothing.
+    // A failed write only costs the resume: the answer still goes back.
+    if (body.record === true) {
+      try {
+        await ingredients.recordIngredientTidy(items.map((i: { key?: unknown }) => i?.key).filter((k: unknown): k is string => typeof k === 'string'), aspects, data);
+      } catch (err) {
+        console.error('SmartChef: could not keep the tidy answers', err);
+      }
+    }
+    return { status: 200, data };
+  }
+  // Seasonality: the months each ingredient is in season in a region —
+  // see catalogTidy.local.ts.
+  if (first === 'ai-season' && method === 'POST') {
+    const body = parseBody(init) ?? {};
+    const items = Array.isArray(body.items) ? body.items : [];
+    if (items.length === 0) return { status: 400, error: i18n.t('errors.nothingToName') };
+    try {
+      const { suggestSeasonality } = await import('./catalogTidy.local');
+      return { status: 200, data: await suggestSeasonality(items, typeof body.region === 'string' ? body.region : '') };
+    } catch (err) {
+      return { status: 502, error: err instanceof Error ? err.message : 'AI seasonality failed' };
     }
   }
+  if (second === 'season' && method === 'POST') {
+    const body = parseBody(init) ?? {};
+    const { applySeasonality } = await import('./catalogTidy.local');
+    await applySeasonality(first, Array.isArray(body.seasonalMonths) ? body.seasonalMonths : []);
+    return { status: 200, data: { success: true } };
+  }
+  if (first === 'ai-paint' && method === 'POST') return paintPicture('ingredients', init);
   if (second === 'naming' && method === 'POST') {
     await ingredients.applyIngredientNaming(first, parseBody(init) ?? {});
     return { status: 200, data: { success: true } };
@@ -308,13 +421,57 @@ async function dispatchIngredients(segments: string[], method: string, sp: URLSe
   return NOT_HANDLED;
 }
 
+/** "Tidy with AI" and "missing pictures" for the catalogs that are not
+ *  ingredients — see catalogTidy.local.ts and catalogDrawings.local.ts.
+ *  Shared by the tools, techniques and units dispatchers below. */
+async function dispatchCatalogAi(kind: 'tools' | 'techniques' | 'units', id: string, sub: string | undefined, method: string, init?: RequestInit): Promise<LocalDispatchResult | typeof NOT_HANDLED> {
+  if (method !== 'POST') return NOT_HANDLED;
+  if (id === 'ai-tidy' && !sub) {
+    const body = parseBody(init) ?? {};
+    const items = Array.isArray(body.items) ? body.items : [];
+    if (items.length === 0) return { status: 400, error: i18n.t('errors.nothingToName') };
+    const a = body.aspects ?? {};
+    const aspects = { naming: !!a.naming, description: !!a.description, category: !!a.category, synonyms: !!a.synonyms };
+    if (!Object.values(aspects).some(Boolean)) return { status: 400, error: i18n.t('errors.nothingToName') };
+    try {
+      const { suggestCatalogTidy } = await import('./catalogTidy.local');
+      return { status: 200, data: await suggestCatalogTidy(kind, items, aspects) };
+    } catch (err) {
+      return { status: 502, error: err instanceof Error ? err.message : 'AI tidy failed' };
+    }
+  }
+  if (id === 'ai-paint' && !sub && kind !== 'units') return paintPicture(kind, init);
+  if (sub === 'tidy') {
+    const { applyCatalogTidy } = await import('./catalogTidy.local');
+    await applyCatalogTidy(kind, id, parseBody(init) ?? {});
+    return { status: 200, data: { success: true } };
+  }
+  return NOT_HANDLED;
+}
+
+async function paintPicture(kind: 'ingredients' | 'tools' | 'techniques', init?: RequestInit): Promise<LocalDispatchResult> {
+  const body = parseBody(init) ?? {};
+  if (typeof body.id !== 'string' || typeof body.name !== 'string' || !body.name.trim()) return { status: 400, error: 'id and name are required' };
+  try {
+    const { paintCatalogPicture } = await import('./catalogDrawings.local');
+    return {
+      status: 200,
+      data: await paintCatalogPicture({ kind, id: body.id, name: body.name, description: body.description ?? null, referencePath: body.referencePath ?? null }),
+    };
+  } catch (err) {
+    return { status: 502, error: err instanceof Error ? err.message : 'AI picture failed' };
+  }
+}
+
 async function dispatchUnits(segments: string[], method: string, sp: URLSearchParams, init?: RequestInit): Promise<LocalDispatchResult | typeof NOT_HANDLED> {
-  const [, id] = segments;
+  const [, id, sub] = segments;
   if (!id) {
     if (method === 'GET') return { status: 200, data: await ingredients.listUnits({ lang: sp.get('lang') ?? undefined }) };
     if (method === 'POST') return { status: 200, data: await ingredients.createUnit(parseBody(init)) };
     return NOT_HANDLED;
   }
+  const ai = await dispatchCatalogAi('units', id, sub, method, init);
+  if (ai !== NOT_HANDLED) return ai;
   if (method === 'PUT') { await ingredients.updateUnit(id, parseBody(init)); return { status: 200, data: { success: true } }; }
   if (method === 'DELETE') { await ingredients.deleteUnit(id); return { status: 200, data: { success: true } }; }
   return NOT_HANDLED;
@@ -327,6 +484,8 @@ async function dispatchTools(segments: string[], method: string, sp: URLSearchPa
     if (method === 'POST') return { status: 200, data: await ingredients.createTool(parseBody(init)) };
     return NOT_HANDLED;
   }
+  const ai = await dispatchCatalogAi('tools', id, sub, method, init);
+  if (ai !== NOT_HANDLED) return ai;
   if (sub === 'merge' && method === 'POST') {
     const body = parseBody(init) ?? {};
     if (!body.targetId) return { status: 400, error: i18n.t('errors.toolMergeTargetRequired') };
@@ -394,6 +553,8 @@ async function dispatchTechniques(segments: string[], method: string, sp: URLSea
     if (method === 'POST') return { status: 200, data: await techniques.createTechnique(parseBody(init)) };
     return NOT_HANDLED;
   }
+  const ai = await dispatchCatalogAi('techniques', id, sub, method, init);
+  if (ai !== NOT_HANDLED) return ai;
   if (sub === 'merge' && method === 'POST') {
     const body = parseBody(init) ?? {};
     if (!body.targetId) return { status: 400, error: i18n.t('errors.techniqueMergeTargetRequired') };

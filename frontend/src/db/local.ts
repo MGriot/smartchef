@@ -557,6 +557,8 @@ CREATE TABLE IF NOT EXISTS recipe_translations (
   language_code TEXT NOT NULL,
   title         TEXT,
   description   TEXT,
+  storage_instructions TEXT,
+  tips          TEXT,
   updated_at    TEXT DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(recipe_id, language_code)
 );
@@ -633,6 +635,8 @@ CREATE TABLE IF NOT EXISTS recipe_ingredient_translations (
   recipe_ingredient_id  TEXT NOT NULL REFERENCES recipe_ingredients(id) ON DELETE CASCADE,
   language_code         TEXT NOT NULL,
   notes                 TEXT,
+  group_name            TEXT,
+  quantity_text         TEXT,
   updated_at            TEXT DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(recipe_ingredient_id, language_code)
 );
@@ -913,6 +917,19 @@ CREATE TABLE IF NOT EXISTS settings (
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
+-- "Tidy with AI" bookkeeping, per ingredient and never synced: the hash of
+-- what each aspect looked at when its answer arrived (JSON object, aspect
+-- to hash), so a later run skips what has not changed since, and the
+-- answer itself while it waits for the user to review it, so a run that
+-- stops halfway keeps what already came back. No FK on purpose, the same
+-- as ingredients.category_id above.
+CREATE TABLE IF NOT EXISTS ingredient_ai_reviews (
+  ingredient_id TEXT PRIMARY KEY,
+  hashes        TEXT NOT NULL DEFAULT '{}',
+  suggestion    TEXT,
+  reviewed_at   TEXT
+);
+
 CREATE TABLE IF NOT EXISTS sync_alias (
   entity_type TEXT NOT NULL,
   foreign_id  TEXT NOT NULL,
@@ -1161,6 +1178,14 @@ export async function initLocalSchema(): Promise<void> {
     await addColumnIfMissing(db, 'recipe_steps', 'technique_ids', "TEXT DEFAULT '[]'");
     await addColumnIfMissing(db, 'recipes', 'storage_instructions', 'TEXT');
     await addColumnIfMissing(db, 'recipes', 'tips', 'TEXT');
+    // Translated storage, tips and ingredient group headers — see
+    // db/migrations/044_recipe_translation_storage_tips_groups.sql.
+    await addColumnIfMissing(db, 'recipe_translations', 'storage_instructions', 'TEXT');
+    await addColumnIfMissing(db, 'recipe_translations', 'tips', 'TEXT');
+    await addColumnIfMissing(db, 'recipe_ingredient_translations', 'group_name', 'TEXT');
+    // A translated amount in words ("q.b." → "to taste") — see
+    // db/migrations/045_recipe_ingredient_translation_quantity_text.sql.
+    await addColumnIfMissing(db, 'recipe_ingredient_translations', 'quantity_text', 'TEXT');
     await addColumnIfMissing(db, 'ingredients', 'seasonal_months', "TEXT DEFAULT '[]'");
     await addColumnIfMissing(db, 'ingredients', 'synonyms', "TEXT DEFAULT '[]'");
     await addColumnIfMissing(db, 'ingredients', 'parent_ingredient_id', 'TEXT');
@@ -1202,6 +1227,23 @@ export async function initLocalSchema(): Promise<void> {
     await addColumnIfMissing(db, 'recipes', 'cookbook_id', 'TEXT');
     await migrateChangeLogScopes(db);
     await dropDanglingForeignKeys(db);
+    // Indexes for the reads the gallery and the recipe page make: the sort
+    // orders (no temporary sort tree per gallery page), the reverse lookups
+    // that only had a composite key starting on the other column, the
+    // creator-avatar lookup by name and the tag lookup by lower(name).
+    // One execute for all of them (one bridge call), after the table
+    // rebuilds above and the column additions they depend on (cookbook_id).
+    await db.execute(`
+      CREATE INDEX IF NOT EXISTS idx_recipes_updated_at ON recipes(updated_at);
+      CREATE INDEX IF NOT EXISTS idx_recipes_created_at ON recipes(created_at);
+      CREATE INDEX IF NOT EXISTS idx_recipes_cookbook ON recipes(cookbook_id);
+      CREATE INDEX IF NOT EXISTS idx_collection_recipes_recipe ON collection_recipes(recipe_id);
+      CREATE INDEX IF NOT EXISTS idx_menu_items_recipe ON menu_items(recipe_id);
+      CREATE INDEX IF NOT EXISTS idx_recipe_ingredients_ingredient ON recipe_ingredients(ingredient_id);
+      CREATE INDEX IF NOT EXISTS idx_cook_log_cooked_at ON cook_log(cooked_at);
+      CREATE INDEX IF NOT EXISTS idx_profiles_name ON profiles(name);
+      CREATE INDEX IF NOT EXISTS idx_tags_lower_name ON tags(lower(name));
+    `);
     const seeded = await db.query('SELECT COUNT(*) as count FROM units');
     if ((seeded.values?.[0]?.count ?? 0) === 0) {
       await db.execute(SEED_SQL);

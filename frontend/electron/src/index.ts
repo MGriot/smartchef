@@ -146,6 +146,19 @@ ipcMain.handle('smartchef-prefs-set', (_event, key: string, value: string | null
 
 ipcMain.handle('smartchef-app-version', () => app.getVersion());
 
+// The window has no native caption buttons (setup.ts): the header draws
+// its own and drives the window through these.
+ipcMain.handle('smartchef-window-control', (event, action: string) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return;
+  if (action === 'minimize') win.minimize();
+  else if (action === 'toggle-maximize') {
+    if (win.isMaximized()) win.unmaximize();
+    else win.maximize();
+  } else if (action === 'close') win.close();
+});
+ipcMain.handle('smartchef-window-is-maximized', (event) => BrowserWindow.fromWebContents(event.sender)?.isMaximized() ?? false);
+
 // SmartChef: native folder picker for the git-based sync feature — see
 // frontend/src/lib/gitfs.ts. Desktop has no Storage Access Framework
 // restriction (unlike Android, which uses a fixed Documents/SmartChef

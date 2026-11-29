@@ -38,6 +38,7 @@ const Downloads = lazy(() => import("./pages/Downloads"));
 const Atlas = lazy(() => import("./pages/Atlas"));
 const Pantry = lazy(() => import("./pages/Pantry"));
 const Discover = lazy(() => import("./pages/Discover"));
+const SiteSearch = lazy(() => import("./pages/SiteSearch"));
 
 import { useStore } from "./store/app.store";
 import { apiFetch, isNative, getServerUrl, cacheAccountOffline, isDeviceOnboarded, markDeviceOnboarded, resetDeviceStorageChoice } from './lib/api';
@@ -284,6 +285,10 @@ export default function App() {
         // lib/inlineImageMigration.ts for why that matters so much more on
         // Android than on desktop.
         import('./lib/inlineImageMigration').then(({ migrateInlineImagesIfNeeded }) => migrateInlineImagesIfNeeded());
+        // Image links become stored files, so they show on every device
+        // (a link that loads on Windows can stay blank on Android) and
+        // travel through image sync. See lib/remoteImages.ts.
+        import('./lib/remoteImages').then(({ localizeRemoteImagesSoon }) => localizeRemoteImagesSoon(5000));
       });
     } else {
       startOfflineSyncWatcher();
@@ -366,6 +371,7 @@ export default function App() {
         <Route path="/atlas" element={<Atlas />} />
         <Route path="/pantry" element={<Pantry />} />
         <Route path="/discover" element={<Discover />} />
+        <Route path="/search-sites" element={<SiteSearch />} />
       </Routes>
       </Suspense>
     </BrowserRouter>

@@ -3,8 +3,9 @@ import MarkdownText from '../components/MarkdownText';
 import QuantityInput from '../components/QuantityInput';
 import { formatQuantity, formatQuantityWithUnit } from '../lib/ingredientAmount';
 import { formatDurationWith } from '../lib/duration';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import { totalStepMinutes } from '../lib/recipeTimes';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { pendingRecipe, readRecipe, recipeDetailPath, writeRecipe } from '../lib/recipeCache';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AddToCollectionPicker from '../components/AddToCollectionPicker';
 import { useTranslation } from 'react-i18next';
@@ -12,8 +13,8 @@ import i18n from '../i18n';
 import { useStore } from '../store/app.store';
 import { languageLabel } from '../lib/languages';
 import { useLanguages } from '../hooks/useLanguages';
-import { useFileExport } from '../hooks/useFileExport';
-import { slugForFilename } from '../lib/fileExport';
+import { useRecipeExportActions } from '../hooks/useRecipeExportActions';
+import ActionMenu from '../components/ActionMenu';
 import RenderFaIcon from '../components/RenderFaIcon';
 import Autocomplete from '../components/Autocomplete';
 import StepEditor, { StepIngredientAmount } from '../components/StepEditor';
@@ -43,8 +44,6 @@ import { type MeasurementSystem } from '../lib/unitConvert';
 import { createRecipeScaler } from '../lib/recipeScaling';
 import { difficultyKey, tidyNote } from '../lib/recipeReport';
 import ConverterPanel from '../components/ConverterPanel';
-import ShareLinkModal from '../components/ShareLinkModal';
-import { RecipeCookbookDialog } from '../components/sync/SharedCookbooks';
 import RecipeMergeModal from '../components/RecipeMergeModal';
 import AppLayout from '../components/AppLayout';
 import StarRating from '../components/StarRating';
@@ -53,7 +52,6 @@ import { apiFetch, isNative } from '../lib/api';
 import { tagTextColor } from '../lib/tagColor';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { countryDisplayName, flagEmoji, isCountryCode } from '../lib/countries';
-import { buildCookidooExport, type CookidooExport } from '../lib/cookidooExport';
 import RecipeAiReviewDialog from '../components/RecipeAiReviewDialog';
 import RecipeMergeTextDialog from '../components/RecipeMergeTextDialog';
 import { applyCheckChanges, type CheckChange, type CheckResult, type ResolvedApplyInput } from '../lib/recipeCheck';
@@ -77,6 +75,8 @@ interface Ingredient {
   subRecipeOriginalTitle?: string | null;
   quantity: number | null;
   quantityText?: string | null;
+  /** The amount in words in the language being shown ("to taste" for "q.b."). */
+  translatedQuantityText?: string | null;
   unitId: string | null;
   unitSymbol?: string | null;
   densityGPerMl?: number | null;
@@ -87,6 +87,8 @@ interface Ingredient {
   /** Optional "Per il condimento"/"Per l'impasto" style group header — see
    *  RecipeIngredientInput.groupName in recipes.local.ts. */
   groupName?: string | null;
+  /** That header in the language being shown, when it has been translated. */
+  translatedGroupName?: string | null;
   /** sortOrder of the ingredient this row stands in for — "or margarine,
    *  instead of the butter". See db/migrations/042_recipe_ingredient_substitutes.sql. */
   substituteFor?: number | null;
@@ -157,8 +159,10 @@ interface Recipe {
   translated_description?: string | null;
   /** How to store leftovers ("Come conservare"). */
   storage_instructions: string | null;
+  translated_storage_instructions?: string | null;
   /** General tips/notes distinct from description ("Consigli"). */
   tips: string | null;
+  translated_tips?: string | null;
   difficulty: 'easy' | 'medium' | 'hard' | 'expert';
   servings: number;
   prep_time_min: number;
@@ -276,19 +280,6 @@ function IngredientNameLink({ ing, className, children }: {
 // Recipe actions inside FloatingActionBar: 44px touch targets instead of the
 // header's bare 20px icons.
 const BAR_BUTTON = 'w-11 h-11 justify-center rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800';
-// A header popover hangs down from its icon; one opened from the floating bar
-// has to open upward and span the screen instead, or a 256px menu anchored to
-// an icon near the middle of a 390px screen runs off the left edge.
-const popoverPlacement = (inBar: boolean) =>
-  inBar ? 'fixed left-4 right-4 mx-auto max-w-sm z-50' : 'absolute right-0 top-8 z-50 w-64';
-const POPOVER_ABOVE_BAR: React.CSSProperties = { bottom: 'calc(5.5rem + env(safe-area-inset-bottom))' };
-// FloatingActionBar closes (opacity 0, pointer-events none) on every tap
-// inside it, which includes the tap that opens a popover — so a popover
-// rendered inside the bar was hidden the instant it appeared and only came
-// back when the bar was reopened. From the bar, hang it off <body> instead.
-const popoverLayer = (inBar: boolean, node: React.ReactNode) =>
-  inBar ? createPortal(node, document.body) : node;
-
 // Was a private helper here that stopped at hours, which is how a 15-day
 // maceration came out as "360h". Now lib/duration.ts, shared with every
 // other place a duration is shown.
@@ -337,13 +328,17 @@ const formatDate = (iso: string | null | undefined): string => {
 /* ── Sub-recipe ingredient fetcher ─────────────────────────────────── */
 const SubIngredientList: React.FC<{
   subRecipeId: string; servings: number; baseServings: number; lang?: string;
-}> = ({ subRecipeId, servings, baseServings, lang }) => {
+  /** The nested recipe's ingredients, when the page's own fetch brought them
+   *  (standalone mode does, in one batch for every nested recipe). */
+  preloaded?: Ingredient[];
+}> = ({ subRecipeId, servings, baseServings, lang, preloaded }) => {
   const { t } = useTranslation();
-  const [ingredients, setIngredients] = useState<Ingredient[]>([]);
+  const [ingredients, setIngredients] = useState<Ingredient[]>(preloaded ?? []);
   const [open, setOpen] = useState(true);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!preloaded);
 
   useEffect(() => {
+    if (preloaded) { setIngredients(preloaded); setLoading(false); return; }
     (async () => {
       try {
         const res = await apiFetch(`/api/recipes/${subRecipeId}${lang ? `?lang=${lang}` : ''}`);
@@ -352,7 +347,7 @@ const SubIngredientList: React.FC<{
       } catch { /* ignore */ }
       finally { setLoading(false); }
     })();
-  }, [subRecipeId, lang]);
+  }, [subRecipeId, lang, preloaded]);
 
   if (loading) return <div className="pl-6 py-2 text-xs text-zinc-400 dark:text-zinc-500 animate-pulse">{t('common.loading')}</div>;
   if (!ingredients.length) return null;
@@ -374,7 +369,7 @@ const SubIngredientList: React.FC<{
               <div key={i} className="flex justify-between text-sm text-zinc-500 dark:text-zinc-400 py-1">
                 <IngredientNameLink ing={ing} className="">{ing.ingredientName ? pickIngredientName(ing.ingredientName, ing.ingredientPluralName, scaled) : ing.subRecipeTitle}</IngredientNameLink>
                 <span className="text-zinc-400 dark:text-zinc-500 font-medium">
-                  {scaled !== null ? formatQuantity(scaled, ing.unitSymbol) : ''} {ing.unitSymbol || ing.quantityText || ''}
+                  {scaled !== null ? formatQuantity(scaled, ing.unitSymbol) : ''} {ing.unitSymbol || ing.translatedQuantityText || ing.quantityText || ''}
                 </span>
               </div>
             );
@@ -457,16 +452,14 @@ const RecipeDetail: React.FC = () => {
   const [addedToCart, setAddedToCart] = useState(false);
   const [showCollectionPicker, setShowCollectionPicker] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
-  const { exportFile, sheet: exportSheet } = useFileExport();
-  const [showShareLink, setShowShareLink] = useState(false);
+  // The button a menu was opened from: the header's from `lg` up, the
+  // floating bar's below. Both exist in the tree, one of them hidden.
+  const menuAnchor = useRef<HTMLElement | null>(null);
   const [showMerge, setShowMerge] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
-  const [showCookbook, setShowCookbook] = useState(false);
   useEffect(() => {
     import('../lib/standalone').then(({ isStandaloneMode }) => isStandaloneMode()).then(setIsStandalone);
   }, []);
-  const [cookidooExport, setCookidooExport] = useState<CookidooExport | null>(null);
-  const [copiedSection, setCopiedSection] = useState<string | null>(null);
   const [inAnyCollection, setInAnyCollection] = useState(false);
   const [cookSequence, setCookSequence] = useState<CookSequenceSection[] | null>(null);
   const [nutrition, setNutrition] = useState<RecipeNutritionResult | null>(null);
@@ -531,6 +524,18 @@ const RecipeDetail: React.FC = () => {
   useEffect(() => { setViewLang(null); }, [id]);
   const shownLang = viewLang ?? contentLang;
 
+  // Export and share: the same actions, and dialogs, as a gallery card's menu.
+  const exportActions = useRecipeExportActions({
+    recipeId: id ?? '',
+    title: recipe?.translated_title || recipe?.title || '',
+    servings,
+    lang: shownLang,
+    loadRecipe: () => {
+      if (!recipe) throw new Error(t('recipeDetail.recipeNotFound'));
+      return recipe;
+    },
+  });
+
   // In view mode, library suggestion names (ingredients/tools/techniques)
   // should track the app's UI language (contentLang) — that's the language
   // the reader is browsing in. In edit mode they should instead track the
@@ -542,8 +547,16 @@ const RecipeDetail: React.FC = () => {
   // off contentLang unconditionally regardless of mode.
   const libraryLang = mode === 'edit' ? (draft.language_code || recipe?.language_code || contentLang) : contentLang;
 
-  /* ── Fetch techniques (needed in every mode to resolve {{tech:id}} refs in step text) ── */
+  // The full tool and technique catalogs are only needed to edit, to cook
+  // (sub-recipe sections name library tools), or to name a {{tool:id}} /
+  // {{tech:id}} the steps mention. Reading them for every recipe opened put
+  // two whole-table reads in the SQLite queue AHEAD of the recipe itself.
+  const stepRefsText = useMemo(() => JSON.stringify(recipe?.steps ?? []), [recipe?.steps]);
+  const needsCatalogs = mode !== 'view' || /\{\{(tech|tool):/.test(stepRefsText);
+
+  /* ── Fetch techniques (to resolve {{tech:id}} refs in step text, and to edit) ── */
   useEffect(() => {
+    if (!needsCatalogs) return;
     (async () => {
       try {
         const res = await apiFetch(`/api/techniques${libraryLang ? `?lang=${libraryLang}` : ''}`);
@@ -551,11 +564,12 @@ const RecipeDetail: React.FC = () => {
         setAllTechniques(json.data || []);
       } catch (err) { console.error('Techniques fetch failed:', err); }
     })();
-  }, [libraryLang]);
+  }, [libraryLang, needsCatalogs]);
 
   /* ── Tool names for {{tool:id}} refs: a step can name a library tool the recipe doesn't list ── */
   const [libraryTools, setLibraryTools] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
+    if (!needsCatalogs) return;
     (async () => {
       try {
         const res = await apiFetch(`/api/tools${libraryLang ? `?lang=${libraryLang}` : ''}`);
@@ -563,7 +577,7 @@ const RecipeDetail: React.FC = () => {
         setLibraryTools((json.data || []).map((t: Tool) => ({ id: t.id, name: t.translated_name || t.name })));
       } catch (err) { console.error('Tools fetch failed:', err); }
     })();
-  }, [libraryLang]);
+  }, [libraryLang, needsCatalogs]);
 
   /* ── Fetch library data (for edit mode) ────────────────────────── */
   useEffect(() => {
@@ -590,16 +604,34 @@ const RecipeDetail: React.FC = () => {
 
 
   /* ── Fetch recipe ───────────────────────────────────────────────── */
+  // Kept out of `recipe` (and so out of the draft the editor saves).
+  const [subRecipeIngredients, setSubRecipeIngredients] = useState<Record<string, Ingredient[]> | null>(null);
+  const shownJson = useRef<string | null>(null);
   const fetchRecipe = useCallback(async () => {
     if (!id) return;
-    setLoading(true);
+    const show = (data: Recipe & { sub_recipe_ingredients?: Record<string, Ingredient[]> }) => {
+      const text = JSON.stringify(data);
+      // A refetch that changed nothing must not reset the draft or re-render.
+      if (text === shownJson.current) return;
+      shownJson.current = text;
+      const { sub_recipe_ingredients, ...rest } = data;
+      setSubRecipeIngredients(sub_recipe_ingredients ?? null);
+      setRecipe(rest as Recipe);
+      setServings(rest.servings);
+      setDraft(rest as Recipe);
+    };
+    // The copy from last time (or from the gallery's prefetch) paints now;
+    // the fresh one replaces it when it lands.
+    const cached = readRecipe<Recipe>(id, shownLang);
+    if (cached) show(cached);
+    else setLoading(true);
     try {
-      const res = await apiFetch(`/api/recipes/${id}${shownLang ? `?lang=${shownLang}` : ''}`);
+      await pendingRecipe(id, shownLang);
+      const res = await apiFetch(recipeDetailPath(id, shownLang));
       const json = await res.json();
       if (json.data) {
-        setRecipe(json.data);
-        setServings(json.data.servings);
-        setDraft(json.data);
+        writeRecipe(id, shownLang, json.data);
+        show(json.data);
       }
     } catch (err) {
       console.error('Error fetching recipe:', err);
@@ -699,6 +731,8 @@ const RecipeDetail: React.FC = () => {
      moving the slider doesn't trigger a refetch. ── */
   useEffect(() => {
     if (!id || !recipe) { setNutrition(null); return; }
+    // Standalone answers 501 here (localRouter): one wasted bridge call.
+    if (isStandalone) return;
     (async () => {
       try {
         const res = await apiFetch(`/api/recipes/${id}/nutrition?servings=${recipe.servings}`);
@@ -709,7 +743,7 @@ const RecipeDetail: React.FC = () => {
         setNutrition(null);
       }
     })();
-  }, [id, recipe?.id, recipe?.servings]);
+  }, [id, recipe?.id, recipe?.servings, isStandalone]);
 
   /* ── Scale quantity ─────────────────────────────────────────────── */
   // The scaling itself lives in lib/recipeScaling.ts, shared with the
@@ -805,6 +839,13 @@ const RecipeDetail: React.FC = () => {
     setCompletedSteps(new Set());
     setMode('cook');
   };
+  // Kitchen mode is a different page, not a different layout of the same
+  // one: it must open at its first step, not at whatever depth the recipe
+  // was scrolled to when the button was tapped (the window is the scroller,
+  // so the position used to carry straight over).
+  useEffect(() => {
+    if (mode === 'cook') window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+  }, [mode]);
 
   /* ── Save recipe (edit mode) ────────────────────────────────────── */
   // Captured under a different name so handleSave below can shadow `draft`
@@ -975,7 +1016,10 @@ const RecipeDetail: React.FC = () => {
     );
   }
 
-  const totalTime = (recipe.prep_time_min || 0) + (recipe.cook_time_min || 0) + (recipe.rest_time_min || 0);
+  // A recipe saved with no overall times still has one when its steps carry
+  // durations: their sum, rather than a "—" next to steps that add up.
+  const totalTime = (recipe.prep_time_min || 0) + (recipe.cook_time_min || 0) + (recipe.rest_time_min || 0)
+    || totalStepMinutes(recipe.steps || []);
 
   /* ═════════════════════════════════════════════════════════════════
      COOKING MODE
@@ -1569,10 +1613,13 @@ const RecipeDetail: React.FC = () => {
               servings: draft.servings, prep_time_min: draft.prep_time_min, cook_time_min: draft.cook_time_min,
               rest_time_min: draft.rest_time_min, difficulty: draft.difficulty, yield_amount: draft.yield_amount, yield_unit_id: draft.yield_unit_id,
               tags: draft.tags, regions: draft.regions, ingredients: draft.ingredients, steps: draft.steps,
+              // The references: the service reads their pages for the model.
+              sources: draft.sources,
             },
             catalog: { tools: allTools, techniques: allTechniques, units: allUnits, tagNames },
           }),
-          timeoutMs: 300_000,
+          // Reading the reference pages comes before the model's own time.
+          timeoutMs: 360_000,
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || t('recipeDetail.aiCheck.failed'));
@@ -3119,6 +3166,19 @@ const RecipeDetail: React.FC = () => {
   const primaryIngredients = sortedIngredients.filter(ing => ing.substituteFor == null);
   const sortedSteps = [...recipe.steps].sort((a, b) => a.stepNumber - b.stepNumber);
 
+  // Floating bar only: from `lg` up the Kitchen mode button sits beside the
+  // method's heading, in view without a menu.
+  const cookButton = (inBar: boolean) => inBar ? (
+    <button
+      onClick={startCooking}
+      className={`${BAR_BUTTON} flex items-center text-primary hover:text-primary/80 transition-colors`}
+      aria-label={t('recipeDetail.kitchenMode')}
+      title={t('recipeDetail.kitchenMode')}
+    >
+      <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>skillet</span>
+    </button>
+  ) : null;
+
   const editButton = (inBar: boolean) => (
     <button
       onClick={() => setMode('edit')}
@@ -3185,216 +3245,52 @@ const RecipeDetail: React.FC = () => {
     </button>
   );
 
-  const recipeSlug = slugForFilename(recipe.translated_title || recipe.title);
-
-  /* Through lib/fileExport.ts: the Blob + <a download> this used to be is a
-     silent no-op on Android, where there is no download manager to catch
-     it. Errors land in the same console.error the handlers always had. */
-  const downloadTextFile = (contents: string, filename: string, mime: string) => {
-    exportFile({ fileName: filename, mimeType: mime, data: contents })
-      .catch(err => console.error('Recipe export failed:', err));
-  };
-
-  const handleExportRecipe = async () => {
-    setShowExportMenu(false);
-    try {
-      // Standalone writes the share file another library can import
-      // (services/recipeShare.local.ts); a server keeps its own bundle.
-      const res = await apiFetch(`/api/share/recipes/${id}/${isStandalone ? 'copy' : 'export'}`);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ? JSON.stringify(json.error) : t('errors.exportFailed'));
-      downloadTextFile(JSON.stringify(json.data, null, 2), `${recipeSlug}.smartchef.json`, 'application/json');
-    } catch (err) {
-      console.error('Recipe export failed:', err);
-    }
-  };
-
-  /* ── Cookidoo (Bimby/Thermomix) export ─────────────────────────────────
-     Built entirely from the already-loaded `recipe` rather than through
-     /api/share: that route has no standalone-mode counterpart in
-     localRouter.ts, and this export is text the user pastes by hand, so
-     there's nothing a server round-trip would add. Works offline and in
-     standalone mode as a result. */
-  const handleExportForCookidoo = () => {
-    setShowExportMenu(false);
-    setCookidooExport(buildCookidooExport(recipe, {
-      title: t('recipeDetail.cookidoo.fieldTitle'),
-      prepTime: t('recipeDetail.cookidoo.fieldPrepTime'),
-      totalTime: t('recipeDetail.cookidoo.fieldTotalTime'),
-      servings: t('recipeDetail.cookidoo.fieldServings'),
-      servingsValue: (n: number) => t('recipeDetail.cookidoo.portions', { count: n }),
-      ingredients: t('recipeDetail.cookidoo.fieldIngredients'),
-      steps: t('recipeDetail.cookidoo.fieldSteps'),
-      devices: t('recipeDetail.cookidoo.fieldDevices'),
-      tips: t('recipeDetail.cookidoo.fieldTips'),
-      optional: t('recipeDetail.cookidoo.optional'),
-      hourShort: t('recipeDetail.cookidoo.hourShort'),
-      minuteShort: t('recipeDetail.cookidoo.minuteShort'),
-      storagePrefix: t('recipeDetail.cookidoo.storagePrefix'),
-      techniquesPrefix: t('recipeDetail.cookidoo.techniquesPrefix'),
-    }, { servings }));
-  };
-
-  const copyToClipboard = async (text: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Electron/older webviews can reject the async clipboard API when the
-      // document isn't focused; the legacy path still works there.
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-    }
-    setCopiedSection(key);
-    window.setTimeout(() => setCopiedSection(c => (c === key ? null : c)), 1500);
-  };
-
   const exportHeaderButton = (inBar: boolean) => (
-    <div className="relative">
-      <button
-        onClick={() => setShowExportMenu(v => !v)}
-        className={`${inBar ? BAR_BUTTON : ''} flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400 hover:text-primary transition-colors`}
-        aria-label={t('recipeDetail.exportRecipe')}
-        title={t('recipeDetail.exportRecipe')}
-      >
-        <span className="material-symbols-outlined text-[20px]">ios_share</span>
-      </button>
-      {showExportMenu && popoverLayer(inBar, (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
-          <div className={`${popoverPlacement(inBar)} bg-white dark:bg-zinc-900 rounded-2xl shadow-xl border border-zinc-100 dark:border-zinc-800 p-2`} style={inBar ? POPOVER_ABOVE_BAR : undefined}>
-            <button
-              onClick={() => { setShowExportMenu(false); setShowShareLink(true); }}
-              className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2"
-            >
-              <span className="material-symbols-outlined text-[18px]">link</span>
-              {t('share.menuItem')}
-            </button>
-            {/* A page of its own rather than this one printed: the report
-                (pages/RecipeReport.tsx) lays the whole recipe out for paper
-                and prints on every platform, Android included. */}
-            <button
-              onClick={() => {
-                setShowExportMenu(false);
-                const query = new URLSearchParams({ servings: String(servings) });
-                if (shownLang) query.set('lang', shownLang);
-                navigate(`/recipe/${id}/report?${query.toString()}`);
-              }}
-              className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2"
-            >
-              <span className="material-symbols-outlined text-[18px]">print</span>
-              {t('print.report.menuItem')}
-            </button>
-            <button
-              onClick={handleExportRecipe}
-              className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
-            >
-              {t('recipeDetail.exportAsJson')}
-            </button>
-            {isStandalone && (
-              <button
-                onClick={() => { setShowExportMenu(false); setShowCookbook(true); }}
-                className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2"
-              >
-                <span className="material-symbols-outlined text-[18px]">menu_book</span>
-                {t('account.cookbooks.recipeMenuItem')}
-              </button>
-            )}
-            <button
-              onClick={handleExportForCookidoo}
-              className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
-            >
-              {t('recipeDetail.exportForCookidoo')}
-            </button>
-          </div>
-        </>
-      ))}
-    </div>
-  );
-
-  const cookidooModal = cookidooExport && (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50" onClick={() => setCookidooExport(null)}>
-      <div
-        className="w-full max-w-2xl max-h-[85vh] flex flex-col bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl border border-zinc-100 dark:border-zinc-800"
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4 p-6 pb-4 border-b border-zinc-100 dark:border-zinc-800">
-          <div>
-            <h2 className="text-lg font-black text-zinc-900 dark:text-zinc-100">{t('recipeDetail.cookidoo.title')}</h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">{t('recipeDetail.cookidoo.hint')}</p>
-          </div>
-          <button
-            onClick={() => setCookidooExport(null)}
-            className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors"
-            aria-label={t('common.cancel')}
-          >
-            <span className="material-symbols-outlined text-[22px]">close</span>
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
-          {cookidooExport.sections.map(section => (
-            <div key={section.key}>
-              <div className="flex items-center justify-between gap-3 mb-1.5">
-                <span className="text-[10px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">
-                  {section.label}
-                </span>
-                <button
-                  onClick={() => copyToClipboard(section.text, section.key)}
-                  className="text-xs font-bold text-primary hover:opacity-70 transition-opacity"
-                >
-                  {copiedSection === section.key ? t('recipeDetail.cookidoo.copied') : t('recipeDetail.cookidoo.copy')}
-                </button>
-              </div>
-              <pre className="whitespace-pre-wrap break-words text-sm text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800/50 rounded-xl p-3 font-sans">
-                {section.text}
-              </pre>
-            </div>
-          ))}
-        </div>
-
-        <div className="flex items-center justify-end gap-2 p-4 border-t border-zinc-100 dark:border-zinc-800">
-          <button
-            onClick={() => downloadTextFile(cookidooExport.fullText, `${recipeSlug}.cookidoo.txt`, 'text/plain;charset=utf-8')}
-            className="px-4 py-2.5 rounded-xl text-sm font-bold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
-          >
-            {t('recipeDetail.cookidoo.download')}
-          </button>
-          <button
-            onClick={() => copyToClipboard(cookidooExport.fullText, '__all__')}
-            className="px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-primary hover:opacity-90 transition-opacity"
-          >
-            {copiedSection === '__all__' ? t('recipeDetail.cookidoo.copied') : t('recipeDetail.cookidoo.copyAll')}
-          </button>
-        </div>
-      </div>
-    </div>
+    <button
+      onClick={(e) => { menuAnchor.current = e.currentTarget; setShowExportMenu(v => !v); }}
+      className={`${inBar ? BAR_BUTTON : ''} flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400 hover:text-primary transition-colors`}
+      aria-label={t('recipeDetail.exportRecipe')}
+      title={t('recipeDetail.exportRecipe')}
+      aria-haspopup="menu"
+      aria-expanded={showExportMenu}
+    >
+      <span className="material-symbols-outlined text-[20px]">ios_share</span>
+    </button>
   );
 
   const collectionHeaderButton = (inBar: boolean) => (
-    <div className="relative">
-      <button
-        onClick={() => setShowCollectionPicker(v => !v)}
-        className={`${inBar ? BAR_BUTTON : ''} flex items-center gap-1.5 transition-colors ${inAnyCollection ? 'text-primary' : 'text-zinc-500 dark:text-zinc-400 hover:text-primary'}`}
-        aria-label={t('recipeDetail.addToCollection')}
-        title={t('recipeDetail.addToCollection')}
-      >
-        <span className="material-symbols-outlined text-[20px]">collections_bookmark</span>
-      </button>
-      {showCollectionPicker && popoverLayer(inBar, (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setShowCollectionPicker(false)} />
-          <div className={`${popoverPlacement(inBar)} bg-white dark:bg-zinc-900 rounded-2xl shadow-xl border border-zinc-100 dark:border-zinc-800 p-3 max-h-[70vh] overflow-y-auto`} style={inBar ? POPOVER_ABOVE_BAR : undefined}>
-            <AddToCollectionPicker recipeId={id!} servings={servings} onMembershipChange={setInAnyCollection} />
-          </div>
-        </>
-      ))}
-    </div>
+    <button
+      onClick={(e) => { menuAnchor.current = e.currentTarget; setShowCollectionPicker(v => !v); }}
+      className={`${inBar ? BAR_BUTTON : ''} flex items-center gap-1.5 transition-colors ${inAnyCollection ? 'text-primary' : 'text-zinc-500 dark:text-zinc-400 hover:text-primary'}`}
+      aria-label={t('recipeDetail.addToCollection')}
+      title={t('recipeDetail.addToCollection')}
+      aria-haspopup="menu"
+      aria-expanded={showCollectionPicker}
+    >
+      <span className="material-symbols-outlined text-[20px]">collections_bookmark</span>
+    </button>
+  );
+
+  // Rendered once for both homes of their buttons: portalled and fixed, so
+  // the floating bar fading out on the tap that opens them cannot hide them.
+  const actionMenus = (
+    <>
+      <ActionMenu
+        open={showExportMenu}
+        onClose={() => setShowExportMenu(false)}
+        anchorRef={menuAnchor}
+        label={t('recipeDetail.menu.exportAndShare')}
+        title={t('recipeDetail.menu.exportAndShare')}
+        views={{ main: { sections: [{ items: exportActions.items }] } }}
+      />
+      <ActionMenu
+        open={showCollectionPicker}
+        onClose={() => setShowCollectionPicker(false)}
+        anchorRef={menuAnchor}
+        label={t('recipeDetail.addToCollection')}
+        views={{ main: { content: <AddToCollectionPicker recipeId={id!} servings={servings} onMembershipChange={setInAnyCollection} /> } }}
+      />
+    </>
   );
 
   // One set of actions, two homes: the top bar from `lg` up, a floating
@@ -3407,6 +3303,7 @@ const RecipeDetail: React.FC = () => {
       {exportHeaderButton(inBar)}
       {mergeButton(inBar)}
       {deleteButton(inBar)}
+      {cookButton(inBar)}
       {editButton(inBar)}
     </>
   );
@@ -3414,8 +3311,8 @@ const RecipeDetail: React.FC = () => {
 
   return (
     <AppLayout headerActions={headerActions} hideCreateButton>
-      {cookidooModal}
-      {exportSheet}
+      {actionMenus}
+      {exportActions.dialogs}
 
       {/* ── Printed header ──────────────────────────────────────
           The hero below is white text laid over a photo, which prints as
@@ -3637,19 +3534,6 @@ const RecipeDetail: React.FC = () => {
           onMerged={(targetId) => { setShowMerge(false); navigate(`/recipe/${targetId}`); }}
         />
       )}
-      {id && isStandalone && (
-        <RecipeCookbookDialog open={showCookbook} onClose={() => setShowCookbook(false)} recipeId={id} />
-      )}
-      {id && (
-        <ShareLinkModal
-          open={showShareLink}
-          onClose={() => setShowShareLink(false)}
-          recipeId={id}
-          standalone={isStandalone}
-          onExportFile={handleExportRecipe}
-        />
-      )}
-
       {/* ── Two-column layout ──────────────────────────────────── */}
       <div className="max-w-7xl mx-auto px-6 mt-10 pb-24">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 print:block">
@@ -3770,7 +3654,7 @@ const RecipeDetail: React.FC = () => {
                   <div key={idx}>
                     {showGroupHeader && (
                       <p className="px-3 pt-4 pb-1 text-xs uppercase tracking-wider text-zinc-400 dark:text-zinc-500 font-bold first:pt-0">
-                        {ing.groupName}
+                        {ing.translatedGroupName || ing.groupName}
                       </p>
                     )}
                     <div className={`flex items-center justify-between py-3 px-3 rounded-xl transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900 ${ing.subRecipeId ? 'bg-zinc-50/60 dark:bg-zinc-900/60' : ''}`}>
@@ -3801,7 +3685,7 @@ const RecipeDetail: React.FC = () => {
                         )}
                       </div>
                       <span className="flex flex-col items-end text-sm text-zinc-500 dark:text-zinc-400 font-semibold tabular-nums">
-                        {formatAmount(ing.quantity, ing.unitSymbol, ing.quantityText)}
+                        {formatAmount(ing.quantity, ing.unitSymbol, ing.translatedQuantityText || ing.quantityText)}
                         {weightHint(ing.quantity, ing.unitSymbol, ing.densityGPerMl) && (
                           <span className="text-[10px] font-medium text-zinc-400 dark:text-zinc-500" title={t('recipeDetail.weightFromDensity')}>
                             {weightHint(ing.quantity, ing.unitSymbol, ing.densityGPerMl)}
@@ -3821,7 +3705,7 @@ const RecipeDetail: React.FC = () => {
                           </IngredientNameLink>
                         </div>
                         <span className="text-sm text-zinc-400 dark:text-zinc-500 font-semibold tabular-nums shrink-0">
-                          {formatAmount(alt.quantity, alt.unitSymbol, alt.quantityText)}
+                          {formatAmount(alt.quantity, alt.unitSymbol, alt.translatedQuantityText || alt.quantityText)}
                         </span>
                       </div>
                     ))}
@@ -3831,6 +3715,7 @@ const RecipeDetail: React.FC = () => {
                         servings={servings}
                         baseServings={recipe.servings}
                         lang={shownLang}
+                        preloaded={subRecipeIngredients?.[ing.subRecipeId]}
                       />
                     )}
                   </div>
@@ -3949,7 +3834,7 @@ const RecipeDetail: React.FC = () => {
           {recipe.storage_instructions && (
             <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 shadow-[0_1px_8px_rgba(0,0,0,0.04)] border border-zinc-100 dark:border-zinc-800">
               <h3 className="font-headline font-bold text-lg mb-5">{t('recipeDetail.storageInstructions')}</h3>
-              <MarkdownText text={recipe.storage_instructions} className="text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-400" />
+              <MarkdownText text={recipe.translated_storage_instructions || recipe.storage_instructions} className="text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-400" />
             </div>
           )}
 
@@ -4002,7 +3887,7 @@ const RecipeDetail: React.FC = () => {
             {recipe.tips && (
               <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 shadow-[0_1px_8px_rgba(0,0,0,0.04)] border border-zinc-100 dark:border-zinc-800">
                 <h3 className="font-headline font-bold text-lg mb-5">{t('recipeDetail.tips')}</h3>
-                <MarkdownText text={recipe.tips} className="text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-400" />
+                <MarkdownText text={recipe.translated_tips || recipe.tips} className="text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-400" />
               </div>
             )}
             {recipe.sources && recipe.sources.length > 0 && (

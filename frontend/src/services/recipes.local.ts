@@ -174,7 +174,7 @@ export interface RecipeIngredientInput {
    *  ingredient totals the shopping list, the nutrition figures and the
    *  pantry matcher are built from — see matrioska.local.ts. */
   substituteFor?: number | null;
-  translations?: Array<{ lang: string; notes?: string | null }>;
+  translations?: Array<{ lang: string; notes?: string | null; groupName?: string | null; quantityText?: string | null }>;
 }
 
 export interface RecipeStepInput {
@@ -220,7 +220,7 @@ export interface RecipeInput {
   ingredients?: RecipeIngredientInput[];
   steps?: RecipeStepInput[];
   toolIds?: string[];
-  translations?: Array<{ lang: string; title?: string | null; description?: string | null }>;
+  translations?: Array<{ lang: string; title?: string | null; description?: string | null; storageInstructions?: string | null; tips?: string | null }>;
 }
 
 // ── GET /recipes ───────────────────────────────────────────────────────
@@ -282,6 +282,10 @@ export interface ListRecipesParams {
    *  db/migrations/034_ingredient_seasonality.sql. */
   seasonalOnly?: string;
   seasonalMonth?: string;
+  /** A page of the result: `limit` rows from `offset`. Without `limit` the
+   *  whole list, as every caller but the gallery wants it. */
+  limit?: string;
+  offset?: string;
 }
 
 /** Looks up every distinct tag name at once (2 queries total, however many
@@ -335,27 +339,26 @@ function tagsDisplayFromBatch(tagNames: string[], batch: Map<string, { translate
 
 export async function listRecipes(params: ListRecipesParams) {
   const { q, tag, tags, ingredientCategories, regions, difficulty, component, lang, sort, seasonalOnly, seasonalMonth } = params;
+  const limit = params.limit !== undefined ? Math.max(1, Math.floor(Number(params.limit)) || 0) : undefined;
+  const offset = Math.max(0, Math.floor(Number(params.offset)) || 0);
+  const alphabeticalTranslated = sort === "alphabetical" && !!lang;
+
+  // ── Which recipes, in which order ──────────────────────────────────────
+  // Only the columns the filters and the order need. The tag, region and
+  // season filters run in JS (array membership in JSON text), so a page can
+  // only be cut once they have run: this pass is cheap enough to do over
+  // the whole library, and the heavy one below only reads the page.
   const sqlParams: unknown[] = [];
-  let langJoin = "";
-  let translatedCols = "NULL AS translated_title, NULL AS translated_description";
-  if (lang) {
+  let orderJoin = "";
+  if (alphabeticalTranslated) {
     sqlParams.push(lang);
-    langJoin = `LEFT JOIN recipe_translations rt ON rt.recipe_id = r.id AND rt.language_code = $${sqlParams.length}`;
-    translatedCols = "rt.title AS translated_title, rt.description AS translated_description";
+    orderJoin = `LEFT JOIN recipe_translations rt ON rt.recipe_id = r.id AND rt.language_code = $${sqlParams.length}`;
   }
 
   let sql = `
-    SELECT ${LIST_COLUMNS}, ${translatedCols},
-           (SELECT COUNT(*) FROM recipe_ingredients cri2 WHERE cri2.recipe_id = r.id) AS ingredient_count,
-           r.creator_name AS creator_name,
-           -- Best-effort: creator_name is a plain denormalized string, not a
-           -- profile FK (see the comment at the top of this file), so this
-           -- can only match by name — a scalar subquery (not a JOIN) so two
-           -- profiles sharing a name never duplicate this row. Picks the
-           -- earliest-created match as a deterministic tie-break.
-           (SELECT avatar_url FROM profiles cp WHERE cp.name = r.creator_name AND cp.deleted_at IS NULL ORDER BY cp.created_at LIMIT 1) AS creator_avatar_url
+    SELECT r.id, r.tags, r.regions
     FROM recipes r
-    ${langJoin}
+    ${orderJoin}
     WHERE r.sync_status != 'deleted'
   `;
 
@@ -390,23 +393,24 @@ export async function listRecipes(params: ListRecipesParams) {
     sql += ` AND r.is_component = $${sqlParams.length}`;
   }
 
-  const orderBy = sort === "alphabetical" && lang
+  const orderBy = alphabeticalTranslated
     ? "COALESCE(rt.title, r.title) ASC"
     : SORT_OPTIONS[String(sort)] ?? SORT_OPTIONS["recently-edited"];
-  sql += ` ORDER BY ${orderBy}`;
+  // id breaks ties, so a page boundary between two equal keys is stable.
+  sql += ` ORDER BY ${orderBy}, r.id`;
 
-  let recipes = await query<Record<string, unknown>>(sql, sqlParams);
+  let matches = await query<{ id: string; tags: string | null; regions: string | null }>(sql, sqlParams);
 
   // Array-membership filters have no SQL equivalent here — applied in JS
   // against the already-narrowed row set.
   if (tag) {
-    recipes = recipes.filter(r => (JSON.parse((r.tags as string) ?? '[]') as string[]).includes(tag));
+    matches = matches.filter(r => (JSON.parse(r.tags ?? '[]') as string[]).includes(tag));
   }
   if (tags) {
     const tagList = tags.split(",").map(t => t.trim().toLowerCase()).filter(Boolean);
     if (tagList.length > 0) {
-      recipes = recipes.filter(r => {
-        const rTags = (JSON.parse((r.tags as string) ?? '[]') as string[]).map(t => t.toLowerCase());
+      matches = matches.filter(r => {
+        const rTags = (JSON.parse(r.tags ?? '[]') as string[]).map(t => t.toLowerCase());
         return tagList.some(t => rTags.includes(t));
       });
     }
@@ -414,35 +418,71 @@ export async function listRecipes(params: ListRecipesParams) {
   if (regions) {
     const regionList = regions.split(",").map(r => r.trim()).filter(Boolean);
     if (regionList.length > 0) {
-      recipes = recipes.filter(r => {
-        const rRegions = JSON.parse((r.regions as string) ?? '[]') as string[];
+      matches = matches.filter(r => {
+        const rRegions = JSON.parse(r.regions ?? '[]') as string[];
         return regionList.some(reg => rRegions.includes(reg));
       });
     }
   }
-  if (seasonalOnly === "true" && recipes.length > 0) {
+  if (seasonalOnly === "true" && matches.length > 0) {
     const month = seasonalMonth ? Number(seasonalMonth) : new Date().getMonth() + 1;
-    const ids = recipes.map(r => r.id as string);
-    const rows = await query<{ recipe_id: string; seasonal_months: string }>(
-      `SELECT ri.recipe_id, ing.seasonal_months
-       FROM recipe_ingredients ri
-       JOIN ingredients ing ON ing.id = ri.ingredient_id
-       WHERE ri.recipe_id IN (${inPlaceholders([], ids)})`,
-      ids
-    );
     const seasonalMonthsByRecipe = new Map<string, number[][]>();
-    for (const row of rows) {
-      const months = JSON.parse(row.seasonal_months ?? '[]') as number[];
-      if (months.length === 0) continue; // no seasonality data -- never excludes a recipe
-      const list = seasonalMonthsByRecipe.get(row.recipe_id) ?? [];
-      list.push(months);
-      seasonalMonthsByRecipe.set(row.recipe_id, list);
+    for (const batch of chunk(matches.map(r => r.id))) {
+      const rows = await query<{ recipe_id: string; seasonal_months: string }>(
+        `SELECT ri.recipe_id, ing.seasonal_months
+         FROM recipe_ingredients ri
+         JOIN ingredients ing ON ing.id = ri.ingredient_id
+         WHERE ri.recipe_id IN (${inPlaceholders([], batch)})`,
+        batch
+      );
+      for (const row of rows) {
+        const months = JSON.parse(row.seasonal_months ?? '[]') as number[];
+        if (months.length === 0) continue; // no seasonality data -- never excludes a recipe
+        const list = seasonalMonthsByRecipe.get(row.recipe_id) ?? [];
+        list.push(months);
+        seasonalMonthsByRecipe.set(row.recipe_id, list);
+      }
     }
-    recipes = recipes.filter(r => {
-      const ingredientMonthLists = seasonalMonthsByRecipe.get(r.id as string) ?? [];
+    matches = matches.filter(r => {
+      const ingredientMonthLists = seasonalMonthsByRecipe.get(r.id) ?? [];
       return ingredientMonthLists.every(months => months.includes(month));
     });
   }
+
+  const total = matches.length;
+  const pageIds = (limit !== undefined ? matches.slice(offset, offset + limit) : matches.slice(offset)).map(r => r.id);
+  if (pageIds.length === 0) return { data: [], total, hasMore: false };
+
+  // ── The page itself: the card columns, only for these rows ─────────────
+  const rows: Record<string, unknown>[] = [];
+  for (const batch of chunk(pageIds)) {
+    const p: unknown[] = [];
+    let langJoin = "";
+    let translatedCols = "NULL AS translated_title, NULL AS translated_description";
+    if (lang) {
+      p.push(lang);
+      langJoin = `LEFT JOIN recipe_translations rt ON rt.recipe_id = r.id AND rt.language_code = $${p.length}`;
+      translatedCols = "rt.title AS translated_title, rt.description AS translated_description";
+    }
+    rows.push(...await query<Record<string, unknown>>(
+      `SELECT ${LIST_COLUMNS}, ${translatedCols},
+              (SELECT COUNT(*) FROM recipe_ingredients cri2 WHERE cri2.recipe_id = r.id) AS ingredient_count,
+              r.creator_name AS creator_name,
+              -- Best-effort: creator_name is a plain denormalized string, not a
+              -- profile FK (see the comment at the top of this file), so this
+              -- can only match by name — a scalar subquery (not a JOIN) so two
+              -- profiles sharing a name never duplicate this row. Picks the
+              -- earliest-created match as a deterministic tie-break.
+              (SELECT avatar_url FROM profiles cp WHERE cp.name = r.creator_name AND cp.deleted_at IS NULL ORDER BY cp.created_at LIMIT 1) AS creator_avatar_url
+       FROM recipes r
+       ${langJoin}
+       WHERE r.id IN (${inPlaceholders(p, batch)})`,
+      p
+    ));
+  }
+  // `IN (...)` has no order of its own: put the rows back in the first pass's.
+  const rowById = new Map(rows.map(r => [r.id as string, r] as const));
+  const recipes = pageIds.map(rid => rowById.get(rid)).filter((r): r is Record<string, unknown> => !!r);
 
   const perRecipeTagNames = recipes.map(r => JSON.parse((r.tags as string) ?? '[]') as string[]);
   const tagsBatch = await buildTagsDisplayBatch(perRecipeTagNames.flat(), lang);
@@ -458,7 +498,7 @@ export async function listRecipes(params: ListRecipesParams) {
       sources: JSON.parse((r.sources as string) ?? '[]'),
     };
   });
-  return { data: result, total: result.length };
+  return { data: result, total, hasMore: offset + result.length < total };
 }
 
 // ── GET /recipes/:id ───────────────────────────────────────────────────
@@ -473,47 +513,26 @@ function matchesLang(stored: string, wanted: string): boolean {
   return stored.toLowerCase() === wanted.toLowerCase();
 }
 
-export async function getRecipe(id: string, lang?: string) {
-  if (!UUID_RE.test(id)) return null;
-
-  const params: unknown[] = [id];
-  let langJoin = "";
-  let translatedCols = "NULL AS translated_title, NULL AS translated_description";
-  if (lang) {
-    params.push(lang);
-    langJoin = `LEFT JOIN recipe_translations rct ON rct.recipe_id = r.id AND LOWER(rct.language_code) = LOWER($2)`;
-    translatedCols = "rct.title AS translated_title, rct.description AS translated_description";
+/** The ingredient rows of one or more recipes, with every translation they
+ *  need, in a fixed handful of queries however many recipes are asked for.
+ *  getRecipe() uses it for the recipe itself and, in one more pass, for the
+ *  recipes it uses as ingredients (the "matrioska" rows the page expands). */
+async function loadIngredients(recipeIds: string[], lang?: string): Promise<Map<string, Array<Record<string, unknown>>>> {
+  if (recipeIds.length === 0) return new Map();
+  const ingredientRows: Record<string, unknown>[] = [];
+  for (const batch of chunk(recipeIds)) {
+    const p: unknown[] = [];
+    ingredientRows.push(...await query<Record<string, unknown>>(
+      `SELECT ri.*, i.name AS ingredient_name, i.plural_name AS ingredient_plural_name, i.density_g_per_ml AS ingredient_density, sr.title AS sub_recipe_title, u.symbol AS unit_symbol
+       FROM recipe_ingredients ri
+       LEFT JOIN ingredients i ON i.id = ri.ingredient_id
+       LEFT JOIN recipes sr ON sr.id = ri.sub_recipe_id
+       LEFT JOIN units u ON u.id = ri.unit_id
+       WHERE ri.recipe_id IN (${inPlaceholders(p, batch)})
+       ORDER BY ri.recipe_id, ri.sort_order`,
+      p
+    ));
   }
-
-  const recipe = await queryOne<Record<string, unknown>>(
-    `SELECT r.*, ${translatedCols}, r.creator_name AS creator_name,
-            (SELECT avatar_url FROM profiles cp WHERE cp.name = r.creator_name AND cp.deleted_at IS NULL ORDER BY cp.created_at LIMIT 1) AS creator_avatar_url
-     FROM recipes r
-     ${langJoin}
-     WHERE r.id = $1`,
-    params
-  );
-  if (!recipe) return null;
-
-  const tagNames = JSON.parse((recipe.tags as string) ?? '[]') as string[];
-  const tagsDisplay = tagsDisplayFromBatch(tagNames, await buildTagsDisplayBatch(tagNames, lang));
-
-  const translations = await query<{ language_code: string; title: string | null; description: string | null }>(
-    `SELECT language_code, title, description FROM recipe_translations WHERE recipe_id = $1`,
-    [id]
-  );
-
-  // ── Ingredients ──────────────────────────────────────────────────────
-  const ingredientRows = await query<Record<string, unknown>>(
-    `SELECT ri.*, i.name AS ingredient_name, i.plural_name AS ingredient_plural_name, i.density_g_per_ml AS ingredient_density, sr.title AS sub_recipe_title, u.symbol AS unit_symbol
-     FROM recipe_ingredients ri
-     LEFT JOIN ingredients i ON i.id = ri.ingredient_id
-     LEFT JOIN recipes sr ON sr.id = ri.sub_recipe_id
-     LEFT JOIN units u ON u.id = ri.unit_id
-     WHERE ri.recipe_id = $1
-     ORDER BY ri.sort_order`,
-    [id]
-  );
   // Every translation this recipe needs, read in a fixed handful of queries
   // rather than three per ingredient, two per step and one per tool. Opening
   // a 15-ingredient, 10-step recipe used to cost around seventy sequential
@@ -560,11 +579,11 @@ export async function getRecipe(id: string, lang?: string) {
   // Fetched for every language at once: the same rows serve both the
   // `translations` array the editor round-trips and the single translated
   // note the current language renders.
-  const riTranslationsByRowId = new Map<string, Array<{ language_code: string; notes: string | null }>>();
+  const riTranslationsByRowId = new Map<string, Array<{ language_code: string; notes: string | null; group_name: string | null; quantity_text: string | null }>>();
   for (const batch of chunk(ingredientRows.map(r => r.id as string))) {
     const p: unknown[] = [];
-    const rows = await query<{ recipe_ingredient_id: string; language_code: string; notes: string | null }>(
-      `SELECT recipe_ingredient_id, language_code, notes FROM recipe_ingredient_translations
+    const rows = await query<{ recipe_ingredient_id: string; language_code: string; notes: string | null; group_name: string | null; quantity_text: string | null }>(
+      `SELECT recipe_ingredient_id, language_code, notes, group_name, quantity_text FROM recipe_ingredient_translations
        WHERE recipe_ingredient_id IN (${inPlaceholders(p, batch)})`,
       p
     );
@@ -575,21 +594,28 @@ export async function getRecipe(id: string, lang?: string) {
     }
   }
 
-  const ingredients = [];
+  const byRecipe = new Map<string, Array<Record<string, unknown>>>();
   for (const row of ingredientRows) {
     let ingredientName = row.ingredient_name as string | null;
     let ingredientPluralName = row.ingredient_plural_name as string | null;
     const rowTranslations = riTranslationsByRowId.get(row.id as string) ?? [];
     let translatedNotes: string | null = null;
+    let translatedGroupName: string | null = null;
+    let translatedQuantityText: string | null = null;
     if (lang) {
       if (row.ingredient_id) {
         const it = ingredientTranslationById.get(row.ingredient_id as string);
         ingredientName = it?.translated_name ?? ingredientName;
         ingredientPluralName = it?.plural_translation ?? ingredientPluralName;
       }
-      translatedNotes = rowTranslations.find(t => matchesLang(t.language_code, lang))?.notes ?? null;
+      const rowTranslation = rowTranslations.find(t => matchesLang(t.language_code, lang));
+      translatedNotes = rowTranslation?.notes ?? null;
+      translatedGroupName = rowTranslation?.group_name ?? null;
+      translatedQuantityText = rowTranslation?.quantity_text ?? null;
     }
-    ingredients.push({
+    const list = byRecipe.get(row.recipe_id as string) ?? [];
+    if (!byRecipe.has(row.recipe_id as string)) byRecipe.set(row.recipe_id as string, list);
+    list.push({
       id: row.id,
       sortOrder: row.sort_order,
       ingredientId: row.ingredient_id,
@@ -614,8 +640,60 @@ export async function getRecipe(id: string, lang?: string) {
       groupName: row.group_name as string | null,
       substituteFor: row.substitute_for as number | null,
       translatedNotes,
-      translations: rowTranslations.map(t => ({ lang: t.language_code, notes: t.notes })),
+      translatedGroupName,
+      translatedQuantityText,
+      translations: rowTranslations.map(t => ({
+        lang: t.language_code, notes: t.notes,
+        ...(t.group_name ? { groupName: t.group_name } : {}),
+        ...(t.quantity_text ? { quantityText: t.quantity_text } : {}),
+      })),
     });
+  }
+  return byRecipe;
+}
+
+export async function getRecipe(id: string, lang?: string, options?: { withSubRecipeIngredients?: boolean }) {
+  if (!UUID_RE.test(id)) return null;
+
+  const params: unknown[] = [id];
+  let langJoin = "";
+  let translatedCols = "NULL AS translated_title, NULL AS translated_description, NULL AS translated_storage_instructions, NULL AS translated_tips";
+  if (lang) {
+    params.push(lang);
+    langJoin = `LEFT JOIN recipe_translations rct ON rct.recipe_id = r.id AND LOWER(rct.language_code) = LOWER($2)`;
+    translatedCols = "rct.title AS translated_title, rct.description AS translated_description, rct.storage_instructions AS translated_storage_instructions, rct.tips AS translated_tips";
+  }
+
+  const recipe = await queryOne<Record<string, unknown>>(
+    `SELECT r.*, ${translatedCols}, r.creator_name AS creator_name,
+            (SELECT avatar_url FROM profiles cp WHERE cp.name = r.creator_name AND cp.deleted_at IS NULL ORDER BY cp.created_at LIMIT 1) AS creator_avatar_url
+     FROM recipes r
+     ${langJoin}
+     WHERE r.id = $1`,
+    params
+  );
+  if (!recipe) return null;
+
+  const tagNames = JSON.parse((recipe.tags as string) ?? '[]') as string[];
+  const tagsDisplay = tagsDisplayFromBatch(tagNames, await buildTagsDisplayBatch(tagNames, lang));
+
+  const translations = await query<{ language_code: string; title: string | null; description: string | null; storage_instructions: string | null; tips: string | null }>(
+    `SELECT language_code, title, description, storage_instructions, tips FROM recipe_translations WHERE recipe_id = $1`,
+    [id]
+  );
+
+  // ── Ingredients ──────────────────────────────────────────────────────
+  const ingredients = (await loadIngredients([id], lang)).get(id) ?? [];
+
+  // The page lists a nested recipe's own ingredients under its row. Asked
+  // for explicitly (the detail page does), so exports and the editor's
+  // round-trip never carry it: it used to be one whole getRecipe() per
+  // nested recipe, about eleven reads each, fired by the page itself.
+  let subRecipeIngredients: Record<string, Array<Record<string, unknown>>> | undefined;
+  if (options?.withSubRecipeIngredients) {
+    const nestedIds = [...new Set(ingredients.map(i => i.subRecipeId).filter(Boolean))] as string[];
+    subRecipeIngredients = Object.fromEntries(await loadIngredients(nestedIds, lang));
+    for (const nestedId of nestedIds) subRecipeIngredients[nestedId] ??= [];
   }
 
   // ── Steps ────────────────────────────────────────────────────────────
@@ -734,11 +812,16 @@ export async function getRecipe(id: string, lang?: string) {
     regions: JSON.parse((recipe.regions as string) ?? '[]'),
     region_coords: JSON.parse((recipe.region_coords as string) ?? '{}'),
     sources: JSON.parse((recipe.sources as string) ?? '[]'),
-    translations: translations.map(t => ({ lang: t.language_code, title: t.title, description: t.description })),
+    translations: translations.map(t => ({
+      lang: t.language_code, title: t.title, description: t.description,
+      ...(t.storage_instructions ? { storageInstructions: t.storage_instructions } : {}),
+      ...(t.tips ? { tips: t.tips } : {}),
+    })),
     ingredients,
     steps,
     tools,
     techniques,
+    ...(subRecipeIngredients ? { sub_recipe_ingredients: subRecipeIngredients } : {}),
   };
 }
 
@@ -748,10 +831,10 @@ async function upsertRecipeTranslations(client: LocalClient, recipeId: string, t
   if (!translations) return;
   await client.query("DELETE FROM recipe_translations WHERE recipe_id=$1", [recipeId]);
   for (const t of translations) {
-    if (!t.lang || (!t.title && !t.description)) continue;
+    if (!t.lang || (!t.title && !t.description && !t.storageInstructions && !t.tips)) continue;
     await client.query(
-      `INSERT INTO recipe_translations (id, recipe_id, language_code, title, description) VALUES ($1, $2, $3, $4, $5)`,
-      [newId(), recipeId, t.lang, t.title || null, t.description || null]
+      `INSERT INTO recipe_translations (id, recipe_id, language_code, title, description, storage_instructions, tips) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [newId(), recipeId, t.lang, t.title || null, t.description || null, t.storageInstructions || null, t.tips || null]
     );
   }
 }
@@ -770,10 +853,10 @@ async function insertStepTranslations(client: LocalClient, stepId: string, trans
 async function insertIngredientTranslations(client: LocalClient, recipeIngredientId: string, translations?: RecipeIngredientInput['translations']) {
   if (!translations) return;
   for (const t of translations) {
-    if (!t.lang || !t.notes) continue;
+    if (!t.lang || (!t.notes && !t.groupName && !t.quantityText)) continue;
     await client.query(
-      `INSERT INTO recipe_ingredient_translations (id, recipe_ingredient_id, language_code, notes) VALUES ($1, $2, $3, $4)`,
-      [newId(), recipeIngredientId, t.lang, t.notes]
+      `INSERT INTO recipe_ingredient_translations (id, recipe_ingredient_id, language_code, notes, group_name, quantity_text) VALUES ($1, $2, $3, $4, $5, $6)`,
+      [newId(), recipeIngredientId, t.lang, t.notes || null, t.groupName || null, t.quantityText || null]
     );
   }
 }
@@ -807,6 +890,9 @@ async function insertIngredientTranslations(client: LocalClient, recipeIngredien
  *  better than freezing the editor. */
 export function syncRecipeInBackground(id: string): void {
   void syncRecipe(id);
+  // A pasted image link is downloaded into local storage so every device
+  // can show it (lib/remoteImages.ts).
+  void import('../lib/remoteImages').then(({ localizeRemoteImagesSoon }) => localizeRemoteImagesSoon());
 }
 
 export async function createRecipe(d: RecipeInput, creatorName: string | null): Promise<{ id: string }> {
@@ -1013,8 +1099,10 @@ export interface RecipeMergePreview {
   fields: RecipeMergeField[];
 }
 
-// Bookkeeping, not content: nobody picks a side for these.
-const MERGE_SKIPPED_FIELDS = new Set(['sync_status', 'language_code', 'is_component', 'source_url', 'region_coords']);
+// Bookkeeping, not content: nobody picks a side for these. `sources` is
+// content, but there is no side to pick either: a merge keeps every
+// reference of both recipes (see mergedSources).
+const MERGE_SKIPPED_FIELDS = new Set(['sync_status', 'language_code', 'is_component', 'source_url', 'region_coords', 'sources']);
 
 async function liveRecipeEntity(id: string): Promise<Record<string, unknown> | null> {
   const entity = await buildRecipeEntity(id);
@@ -1034,11 +1122,14 @@ export async function getRecipeMergePreview(sourceId: string, targetId: string):
       const sourceValue = source[fieldName] ?? null;
       const targetValue = target[fieldName] ?? null;
       const equal = fieldValuesEqual(fieldName, sourceValue, targetValue);
-      const canKeepBoth = SET_FIELDS.has(fieldName);
+      // Ingredients and steps can keep both sides too, by appending the
+      // duplicate's rows to the kept recipe's (see combineRows) — the way
+      // to not lose half a recipe. They still default to one side.
+      const canKeepBoth = SET_FIELDS.has(fieldName) || fieldName === 'ingredients' || fieldName === 'steps';
       // What the merge did before there was a choice: the kept recipe's
       // value, unless it has none; sets were already unioned.
       const defaultSide: MergeSide = equal ? 'target'
-        : canKeepBoth ? 'both'
+        : SET_FIELDS.has(fieldName) ? 'both'
         : isEmptyValue(targetValue) && !isEmptyValue(sourceValue) ? 'source' : 'target';
       return { fieldName, sourceValue, targetValue, equal, canKeepBoth, defaultSide };
     });
@@ -1057,10 +1148,16 @@ export async function getRecipeMergePreview(sourceId: string, targetId: string):
 // sub-recipe. Then the duplicate is deleted the way any recipe is, so the
 // deletion syncs.
 
+/** Individual rows of the duplicate to add to the kept recipe — the AI
+ *  merge, where the user ticks each ingredient and step. Rows not listed
+ *  are left behind with the deleted duplicate. */
+export interface MergePicks { ingredientIds: string[]; stepIds: string[] }
+
 export async function mergeRecipes(
   sourceId: string,
   targetId: string,
   choices?: Record<string, MergeSide>,
+  picks?: MergePicks,
 ): Promise<{ recipesUpdated: number } | null> {
   if (sourceId === targetId) throw new Error(i18n.t('errors.mergeIntoSelf'));
   const [source, target] = await Promise.all([
@@ -1069,22 +1166,10 @@ export async function mergeRecipes(
   ]);
   if (!source || !target) return null;
 
-  if (choices) await applyMergeChoices(sourceId, targetId, choices);
+  if (choices || picks) choices = choices ?? {};
+  if (choices) await applyMergeChoices(sourceId, targetId, choices, picks);
 
-  await query(
-    `INSERT INTO collection_recipes (collection_id, recipe_id)
-     SELECT collection_id, $1 FROM collection_recipes WHERE recipe_id=$2 ON CONFLICT DO NOTHING`,
-    [targetId, sourceId]
-  );
-  await query("DELETE FROM collection_recipes WHERE recipe_id=$1", [sourceId]);
-  await query("UPDATE menu_items SET recipe_id=$1 WHERE recipe_id=$2", [targetId, sourceId]);
-  await query("UPDATE cook_log SET recipe_id=$1 WHERE recipe_id=$2", [targetId, sourceId]);
-
-  const parents = await query<{ recipe_id: string }>(
-    "SELECT DISTINCT recipe_id FROM recipe_ingredients WHERE sub_recipe_id=$1 AND recipe_id != $2",
-    [sourceId, targetId]
-  );
-  await query("UPDATE recipe_ingredients SET sub_recipe_id=$1 WHERE sub_recipe_id=$2 AND recipe_id != $1", [targetId, sourceId]);
+  const parents = await moveRecipeLinks(sourceId, targetId);
 
   if (choices) {
     await query(
@@ -1106,10 +1191,88 @@ export async function mergeRecipes(
     );
   }
 
+  // References are never a choice: the kept recipe ends up with its own,
+  // the duplicate's, and the page each of them was imported from.
+  const { mergedSources } = await import('../lib/recipeSources');
+  await query("UPDATE recipes SET sources=$1 WHERE id=$2", [JSON.stringify(mergedSources(target, source)), targetId]);
+
   await deleteRecipe(sourceId);
   await syncRecipe(targetId);
   for (const p of parents) await syncRecipe(p.recipe_id);
   return { recipesUpdated: parents.length + 1 };
+}
+
+/** Everything that refers to the duplicate now refers to the kept recipe:
+ *  collections, planned meals, the cook log, other recipes using it as a
+ *  sub-recipe. Returns those other recipes, which need syncing again. */
+async function moveRecipeLinks(sourceId: string, targetId: string): Promise<Array<{ recipe_id: string }>> {
+  await query(
+    `INSERT INTO collection_recipes (collection_id, recipe_id)
+     SELECT collection_id, $1 FROM collection_recipes WHERE recipe_id=$2 ON CONFLICT DO NOTHING`,
+    [targetId, sourceId]
+  );
+  await query("DELETE FROM collection_recipes WHERE recipe_id=$1", [sourceId]);
+  await query("UPDATE menu_items SET recipe_id=$1 WHERE recipe_id=$2", [targetId, sourceId]);
+  await query("UPDATE cook_log SET recipe_id=$1 WHERE recipe_id=$2", [targetId, sourceId]);
+
+  const parents = await query<{ recipe_id: string }>(
+    "SELECT DISTINCT recipe_id FROM recipe_ingredients WHERE sub_recipe_id=$1 AND recipe_id != $2",
+    [sourceId, targetId]
+  );
+  await query("UPDATE recipe_ingredients SET sub_recipe_id=$1 WHERE sub_recipe_id=$2 AND recipe_id != $1", [targetId, sourceId]);
+  return parents;
+}
+
+// ── POST /recipes/:id/merge-unified ────────────────────────────────────
+// The AI merge: the kept recipe is rewritten as the one recipe the model
+// and the user arrived at (services/recipeMergeUnified.local.ts builds
+// `content` from the reviewed draft), then every copy gives up what refers
+// to it and is deleted, exactly as in the other merges. Nothing is touched
+// unless every recipe exists.
+
+export async function mergeRecipesUnified(
+  targetId: string,
+  otherIds: string[],
+  content: RecipeInput,
+): Promise<{ recipesUpdated: number } | null> {
+  const sourceIds = [...new Set(otherIds)];
+  if (sourceIds.includes(targetId)) throw new Error(i18n.t('errors.mergeIntoSelf'));
+  const live = (id: string) => queryOne<Record<string, any>>("SELECT * FROM recipes WHERE id=$1 AND COALESCE(sync_status,'')!='deleted'", [id]);
+  const target = await live(targetId);
+  if (!target) return null;
+  const sources: Array<Record<string, any>> = [];
+  for (const id of sourceIds) {
+    const row = await live(id);
+    if (!row) throw new Error(i18n.t('errors.recipeNotFound'));
+    sources.push(row);
+  }
+
+  // References are kept whole, as in every merge: the kept recipe's, then
+  // each copy's, with the page each was imported from.
+  const { mergedSources, parseSources } = await import('../lib/recipeSources');
+  let allSources = parseSources(target.sources);
+  let kept: { sources: unknown; source_url: unknown } = { sources: allSources, source_url: target.source_url };
+  for (const source of sources) {
+    allSources = mergedSources(kept, source);
+    kept = { sources: allSources, source_url: null };
+  }
+
+  await updateRecipe(targetId, { ...content, sources: allSources });
+
+  const parents = new Set<string>();
+  let timesCooked = 0;
+  for (const source of sources) {
+    for (const p of await moveRecipeLinks(source.id, targetId)) parents.add(p.recipe_id);
+    timesCooked += Number(source.times_cooked) || 0;
+    await deleteRecipe(source.id);
+  }
+  await query(
+    "UPDATE recipes SET times_cooked = COALESCE(times_cooked, 0) + $1, updated_at = now() WHERE id = $2",
+    [timesCooked, targetId]
+  );
+  await syncRecipe(targetId);
+  for (const id of parents) await syncRecipe(id);
+  return { recipesUpdated: parents.size + 1 };
 }
 
 // Stored as JSON text on the recipes row, unlike toolIds (an array the
@@ -1120,15 +1283,32 @@ const JSON_TEXT_SET_FIELDS = new Set(['tags', 'regions', 'image_urls']);
  *  Steps and ingredients move as rows (writeArrayField upserts by id, so
  *  the source's rows, with their translations, change owner), which is
  *  safe only because the source is deleted straight after. */
-async function applyMergeChoices(sourceId: string, targetId: string, choices: Record<string, MergeSide>): Promise<void> {
+async function applyMergeChoices(sourceId: string, targetId: string, choices: Record<string, MergeSide>, picks?: MergePicks): Promise<void> {
   const [source, target] = await Promise.all([buildRecipeEntity(sourceId), buildRecipeEntity(targetId)]);
   if (!source || !target) return;
   const [{ applyResolvedConflict, getMergeableFieldNames }, { setMembers, SET_FIELDS }] = await Promise.all([
     import('./conflicts.local'), import('../lib/mergeNormalize'),
   ]);
   const allowed = new Set((getMergeableFieldNames('recipe') ?? []).filter((f) => !MERGE_SKIPPED_FIELDS.has(f)));
+  // Appending rows (instead of replacing the list) happens for a "keep
+  // both" on ingredients or steps, and for the AI merge's ticked rows.
+  const combine = !!picks || choices.ingredients === 'both' || choices.steps === 'both';
+  // Where the duplicate's rows sit now, before any of them moves.
+  const sourceIngredients = combine
+    ? await query<{ id: string; sort_order: number; substitute_for: number | null }>(
+        "SELECT id, sort_order, substitute_for FROM recipe_ingredients WHERE recipe_id=$1 ORDER BY sort_order", [sourceId])
+    : [];
+  const sourceSteps = combine
+    ? await query<{ id: string; step_number: number }>("SELECT id, step_number FROM recipe_steps WHERE recipe_id=$1 ORDER BY step_number", [sourceId])
+    : [];
+  const targetEnds = combine
+    ? await queryOne<{ ing: number | null; step: number | null }>(
+        `SELECT (SELECT MAX(sort_order) FROM recipe_ingredients WHERE recipe_id=$1) AS ing,
+                (SELECT MAX(step_number) FROM recipe_steps WHERE recipe_id=$1) AS step`, [targetId])
+    : null;
   for (const [fieldName, side] of Object.entries(choices)) {
     if (!allowed.has(fieldName) || side === 'target') continue;
+    if (combine && (fieldName === 'ingredients' || fieldName === 'steps') && (picks || side === 'both')) continue;
     let chosenValue: unknown = source[fieldName] ?? null;
     if (side === 'both' && SET_FIELDS.has(fieldName)) {
       const members = [...setMembers(target[fieldName]), ...setMembers(source[fieldName])];
@@ -1136,6 +1316,18 @@ async function applyMergeChoices(sourceId: string, targetId: string, choices: Re
       chosenValue = JSON_TEXT_SET_FIELDS.has(fieldName) ? JSON.stringify(union) : union;
     }
     await applyResolvedConflict({ entityType: 'recipe', entityId: targetId, fieldName, chosenValue });
+  }
+
+  if (combine) {
+    await combineRows({
+      source, target, targetId, picks,
+      ingSide: picks ? 'target' : (choices.ingredients ?? 'target'),
+      stepSide: picks ? 'target' : (choices.steps ?? 'target'),
+      sourceIngredients, sourceSteps,
+      targetMaxIngredient: targetEnds?.ing ?? null,
+      targetMaxStep: targetEnds?.step ?? null,
+    });
+    return;
   }
 
   // Steps point at ingredients by position ({{ing:N}}, step_ingredients).
@@ -1156,16 +1348,7 @@ async function applyMergeChoices(sourceId: string, targetId: string, choices: Re
     // recipe said, and the AI check can link them again and raise the
     // mismatch for the user to settle.
     const { STEP_REF_RE, parseRefParams, normalizeName } = await import('../lib/stepRefs');
-    const namesOf = async (entity: Record<string, unknown>): Promise<string[]> => {
-      const out: string[] = [];
-      for (const r of (entity.ingredients as Array<Record<string, unknown>>) ?? []) {
-        const row = r.ingredient_id
-          ? await queryOne<{ name: string }>("SELECT name FROM ingredients WHERE id=$1", [r.ingredient_id as string])
-          : r.sub_recipe_id ? await queryOne<{ name: string }>("SELECT title AS name FROM recipes WHERE id=$1", [r.sub_recipe_id as string]) : null;
-        out[Number(r.sort_order)] = row?.name ?? '';
-      }
-      return out;
-    };
+    const namesOf = ingredientNamesOf;
     const writtenAgainst = await namesOf(stepsSide === 'source' ? source : target);
     const kept = await namesOf(ingredientsSide === 'source' ? source : target);
     const sameList = writtenAgainst.every((n, i) => normalizeName(n) === normalizeName(kept[i] ?? ''));
@@ -1199,6 +1382,159 @@ async function applyMergeChoices(sourceId: string, targetId: string, choices: Re
   }
 }
 
+/** Ingredient names by sort_order, for turning {{ing:N}} back into words. */
+async function ingredientNamesOf(entity: Record<string, unknown>): Promise<string[]> {
+  const out: string[] = [];
+  for (const r of (entity.ingredients as Array<Record<string, unknown>>) ?? []) {
+    const row = r.ingredient_id
+      ? await queryOne<{ name: string }>("SELECT name FROM ingredients WHERE id=$1", [r.ingredient_id as string])
+      : r.sub_recipe_id ? await queryOne<{ name: string }>("SELECT title AS name FROM recipes WHERE id=$1", [r.sub_recipe_id as string]) : null;
+    out[Number(r.sort_order)] = row?.name ?? '';
+  }
+  return out;
+}
+
+/** Appends the duplicate's ingredient and step rows to the kept recipe
+ *  instead of replacing its lists ("keep both", or the AI merge's ticked
+ *  rows). Rows are moved, not copied (the duplicate is deleted right
+ *  after), so their translations come along.
+ *
+ *  Steps name ingredients by position, and positions change here: a moved
+ *  ingredient lands after the kept ones. So every step that came from the
+ *  duplicate has its {{ing:N}} and step_ingredients renumbered; a reference
+ *  to an ingredient that did not make it over turns back into the plain
+ *  word it read as, rather than pointing at the wrong ingredient. The same
+ *  goes for the kept recipe's own steps when its ingredient list was
+ *  replaced wholesale. */
+async function combineRows(a: {
+  source: Record<string, any>;
+  target: Record<string, any>;
+  targetId: string;
+  picks?: MergePicks;
+  ingSide: MergeSide;
+  stepSide: MergeSide;
+  sourceIngredients: Array<{ id: string; sort_order: number; substitute_for: number | null }>;
+  sourceSteps: Array<{ id: string; step_number: number }>;
+  targetMaxIngredient: number | null;
+  targetMaxStep: number | null;
+}): Promise<void> {
+  const { STEP_REF_RE, parseRefParams, buildRef } = await import('../lib/stepRefs');
+
+  // 1 ── Ingredients: old position -> new position (null = not in the result)
+  const ingMap = new Map<number, number | null>();
+  const movedIngredients: typeof a.sourceIngredients = [];
+  if (a.picks) {
+    const picked = new Set(a.picks.ingredientIds);
+    for (const row of a.sourceIngredients) if (picked.has(row.id)) movedIngredients.push(row);
+  } else if (a.ingSide === 'both') {
+    movedIngredients.push(...a.sourceIngredients);
+  }
+  const ingOffset = a.targetMaxIngredient == null ? 0 : a.targetMaxIngredient + 1;
+  for (const row of a.sourceIngredients) {
+    const moved = movedIngredients.indexOf(row);
+    if (moved >= 0) ingMap.set(Number(row.sort_order), a.picks ? ingOffset + moved : Number(row.sort_order) + ingOffset);
+    else ingMap.set(Number(row.sort_order), a.ingSide === 'source' && !a.picks ? Number(row.sort_order) : null);
+  }
+  for (const row of movedIngredients) {
+    const substitute = row.substitute_for == null ? null : ingMap.get(Number(row.substitute_for)) ?? null;
+    await query(
+      "UPDATE recipe_ingredients SET recipe_id=$1, sort_order=$2, substitute_for=$3 WHERE id=$4",
+      [a.targetId, ingMap.get(Number(row.sort_order)), substitute, row.id]
+    );
+  }
+
+  // 2 ── Steps: moved to the end of the kept recipe's
+  const sourceStepIds = new Set(a.sourceSteps.map((s) => s.id));
+  const movedSteps = a.picks
+    ? a.sourceSteps.filter((s) => a.picks!.stepIds.includes(s.id))
+    : a.stepSide === 'both' ? a.sourceSteps : [];
+  if (movedSteps.length) {
+    const firstMoved = Math.min(...movedSteps.map((s) => Number(s.step_number)));
+    const shift = a.targetMaxStep == null ? 0 : a.targetMaxStep - firstMoved + 1;
+    for (const s of movedSteps) {
+      await query("UPDATE recipe_steps SET recipe_id=$1, step_number=$2 WHERE id=$3", [a.targetId, Number(s.step_number) + shift, s.id]);
+    }
+  }
+
+  // 3 ── Renumber the references in every step that now sits in the kept recipe
+  const fromSourceNames = await ingredientNamesOf(a.source);
+  const fromTargetNames = await ingredientNamesOf(a.target);
+  const rewrite = (text: string, map: (n: number) => number | null, names: string[]) =>
+    text.replace(STEP_REF_RE, (whole, type: string, refId: string, raw?: string) => {
+      if (type !== 'ing') return whole;
+      const n = parseInt(refId.trim(), 10);
+      if (!Number.isFinite(n)) return whole;
+      const to = map(n);
+      return to != null ? buildRef('ing', to, parseRefParams(raw)) : (parseRefParams(raw).alias || names[n] || whole);
+    });
+  const steps = await query<{ id: string; description: string | null; step_ingredients: string | null }>(
+    "SELECT id, description, step_ingredients FROM recipe_steps WHERE recipe_id=$1", [a.targetId]
+  );
+  for (const step of steps) {
+    const fromSource = sourceStepIds.has(step.id);
+    const map = fromSource ? (n: number) => ingMap.get(n) ?? null : (n: number) => (a.ingSide === 'source' ? null : n);
+    const names = fromSource ? fromSourceNames : fromTargetNames;
+    const identity = fromSource ? [...ingMap].every(([from, to]) => from === to) : a.ingSide !== 'source';
+    if (identity) continue;
+
+    let refs: Array<{ ingredientSortOrder?: number }> = [];
+    try { refs = JSON.parse(step.step_ingredients || '[]'); } catch { refs = []; }
+    if (!Array.isArray(refs)) refs = [];
+    const remapped = refs.flatMap((r) => {
+      const to = map(Number(r?.ingredientSortOrder));
+      return to == null ? [] : [{ ...r, ingredientSortOrder: to }];
+    });
+    await query(
+      "UPDATE recipe_steps SET description=$1, step_ingredients=$2 WHERE id=$3",
+      [rewrite(step.description ?? '', map, names), JSON.stringify(remapped), step.id]
+    );
+    const translated = await query<{ id: string; description: string | null }>(
+      "SELECT id, description FROM recipe_step_translations WHERE step_id=$1", [step.id]
+    );
+    for (const tr of translated) {
+      if (tr.description && tr.description.includes('{{ing:')) {
+        await query("UPDATE recipe_step_translations SET description=$1 WHERE id=$2", [rewrite(tr.description, map, names), tr.id]);
+      }
+    }
+  }
+}
+
+// ── POST /recipes/:id/merge-many ───────────────────────────────────────
+// Several duplicates folded into one kept recipe, in order. Each duplicate
+// brings its own choices (the compare view's), or its ticked rows (the AI
+// merge). Nothing is touched unless every duplicate exists.
+
+export interface MergeManyItem {
+  sourceId: string;
+  choices?: Record<string, MergeSide>;
+  picks?: MergePicks;
+}
+
+export async function mergeRecipesMany(targetId: string, items: MergeManyItem[]): Promise<{ recipesUpdated: number } | null> {
+  const sourceIds = [...new Set(items.map((i) => i.sourceId))];
+  if (sourceIds.includes(targetId)) throw new Error(i18n.t('errors.mergeIntoSelf'));
+  const live = async (id: string) => !!(await queryOne("SELECT id FROM recipes WHERE id=$1 AND COALESCE(sync_status,'')!='deleted'", [id]));
+  if (!(await live(targetId))) return null;
+  for (const id of sourceIds) if (!(await live(id))) throw new Error(i18n.t('errors.recipeNotFound'));
+
+  let recipesUpdated = 0;
+  for (const item of items) {
+    if (!sourceIds.includes(item.sourceId)) continue;
+    sourceIds.splice(sourceIds.indexOf(item.sourceId), 1);   // a repeated duplicate is merged once
+    let choices = item.choices;
+    if (!choices && item.picks) {
+      // Everything but the lists keeps the compare view's default.
+      const preview = await getRecipeMergePreview(item.sourceId, targetId);
+      choices = Object.fromEntries(
+        (preview?.fields ?? []).filter((f) => !f.equal && f.fieldName !== 'ingredients' && f.fieldName !== 'steps').map((f) => [f.fieldName, f.defaultSide])
+      );
+    }
+    const result = await mergeRecipes(item.sourceId, targetId, choices, item.picks);
+    recipesUpdated += result?.recipesUpdated ?? 0;
+  }
+  return { recipesUpdated };
+}
+
 // ── Portions / cook-sequence ────────────────────────────────────────────
 
 export async function getPortions(id: string, servings: number) {
@@ -1210,13 +1546,13 @@ export async function getCookSequenceFor(id: string, lang?: string) {
 }
 
 // ── POST /recipes/:id/translate/:lang ───────────────────────────────────
-// Port of the backend route: AI-translates title/description/steps/
-// ingredient notes into `lang` with the configured provider and overwrites
+// Port of the backend route: AI-translates title/description/storage/
+// tips/steps/ingredient notes, group headers and amounts in words into `lang` with the configured provider and overwrites
 // any existing translation for that language.
 
 export async function translateRecipe(id: string, lang: string) {
-  const recipe = await queryOne<{ title: string; description: string | null }>(
-    "SELECT title, description FROM recipes WHERE id=$1 AND sync_status != 'deleted'",
+  const recipe = await queryOne<{ title: string; description: string | null; storage_instructions: string | null; tips: string | null }>(
+    "SELECT title, description, storage_instructions, tips FROM recipes WHERE id=$1 AND sync_status != 'deleted'",
     [id]
   );
   if (!recipe) return null;
@@ -1224,23 +1560,52 @@ export async function translateRecipe(id: string, lang: string) {
     "SELECT id, title, description, notes FROM recipe_steps WHERE recipe_id=$1 ORDER BY step_number",
     [id]
   );
-  const ingredientNotes = await query<{ id: string; notes: string }>(
-    "SELECT id, notes FROM recipe_ingredients WHERE recipe_id=$1 AND notes IS NOT NULL AND notes != ''",
+  const ingredientRows = await query<{ id: string; notes: string | null; group_name: string | null; quantity_text: string | null }>(
+    "SELECT id, notes, group_name, quantity_text FROM recipe_ingredients WHERE recipe_id=$1 ORDER BY sort_order",
     [id]
   );
+  const ingredientNotes = ingredientRows
+    .filter((r) => r.notes && r.notes.trim())
+    .map((r) => ({ id: r.id, notes: r.notes as string }));
+  // A group header repeats on every row of its run, so each distinct one
+  // is translated once and written back to all of its rows.
+  const groupNames = [...new Set(ingredientRows.map((r) => r.group_name?.trim()).filter((g): g is string => !!g))];
+  // An amount in words ("q.b.") is the same: translated once per wording.
+  const quantityTexts = [...new Set(ingredientRows.map((r) => r.quantity_text?.trim()).filter((q): q is string => !!q))];
 
   const { translateRecipeContent } = await import('./aiTasks.local');
   const translated = await translateRecipeContent(
-    { title: recipe.title, description: recipe.description, steps, ingredientNotes },
+    {
+      title: recipe.title,
+      description: recipe.description,
+      storageInstructions: recipe.storage_instructions,
+      tips: recipe.tips,
+      steps,
+      ingredientNotes,
+      ingredientGroups: groupNames.map((name, i) => ({ id: `g${i + 1}`, name })),
+      quantityTexts: quantityTexts.map((text, i) => ({ id: `q${i + 1}`, text })),
+    },
     lang
   );
+  const translatedGroup = new Map<string, string>();
+  for (const g of translated.ingredientGroups) {
+    const source = groupNames[Number(g.id.slice(1)) - 1];
+    if (source) translatedGroup.set(source, g.name);
+  }
+  const translatedNote = new Map(translated.ingredientNotes.map((n) => [n.id, n.notes]));
+  const translatedQuantity = new Map<string, string>();
+  for (const q of translated.quantityTexts) {
+    const source = quantityTexts[Number(q.id.slice(1)) - 1];
+    if (source) translatedQuantity.set(source, q.text);
+  }
 
   await withTransaction(async (client) => {
     await client.query(
-      `INSERT INTO recipe_translations (id, recipe_id, language_code, title, description)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (recipe_id, language_code) DO UPDATE SET title=excluded.title, description=excluded.description, updated_at=CURRENT_TIMESTAMP`,
-      [newId(), id, lang, translated.title, translated.description]
+      `INSERT INTO recipe_translations (id, recipe_id, language_code, title, description, storage_instructions, tips)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (recipe_id, language_code) DO UPDATE SET title=excluded.title, description=excluded.description,
+         storage_instructions=excluded.storage_instructions, tips=excluded.tips, updated_at=CURRENT_TIMESTAMP`,
+      [newId(), id, lang, translated.title, translated.description, translated.storageInstructions, translated.tips]
     );
     for (const step of translated.steps) {
       await client.query(
@@ -1250,12 +1615,16 @@ export async function translateRecipe(id: string, lang: string) {
         [newId(), step.id, lang, step.title, step.description, step.notes]
       );
     }
-    for (const note of translated.ingredientNotes) {
+    for (const row of ingredientRows) {
+      const notes = translatedNote.get(row.id) ?? null;
+      const groupName = (row.group_name && translatedGroup.get(row.group_name.trim())) || null;
+      const quantityText = (row.quantity_text && translatedQuantity.get(row.quantity_text.trim())) || null;
+      if (!notes && !groupName && !quantityText) continue;
       await client.query(
-        `INSERT INTO recipe_ingredient_translations (id, recipe_ingredient_id, language_code, notes)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (recipe_ingredient_id, language_code) DO UPDATE SET notes=excluded.notes, updated_at=CURRENT_TIMESTAMP`,
-        [newId(), note.id, lang, note.notes]
+        `INSERT INTO recipe_ingredient_translations (id, recipe_ingredient_id, language_code, notes, group_name, quantity_text)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (recipe_ingredient_id, language_code) DO UPDATE SET notes=excluded.notes, group_name=excluded.group_name, quantity_text=excluded.quantity_text, updated_at=CURRENT_TIMESTAMP`,
+        [newId(), row.id, lang, notes, groupName, quantityText]
       );
     }
   });

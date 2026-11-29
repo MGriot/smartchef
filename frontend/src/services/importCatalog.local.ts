@@ -31,6 +31,17 @@ export interface ImportCatalog {
   ingredients: ImportCatalogEntry[];
   tools: ImportCatalogEntry[];
   techniques: ImportCatalogEntry[];
+  /** Units by SYMBOL (`name` is the symbol, `translatedName` the unit's
+   *  name in the content language, or its base name). The model is told
+   *  to write the symbol back, which the unit matcher resolves exactly —
+   *  instead of the old rule that made it translate every unit into
+   *  Italian whatever language the recipe was in. Optional so a catalog
+   *  built before units were added still renders. */
+  units?: ImportCatalogEntry[];
+  /** The library's recipe tags, so an import reuses "Dolce" rather than
+   *  adding "Dessert" beside it. Sent to every provider: a tag list is a
+   *  few hundred tokens at most. Optional for the same reason as units. */
+  tags?: ImportCatalogEntry[];
 }
 
 /** Why the ingredient list alone is capped: tools and techniques are a
@@ -82,10 +93,31 @@ export async function loadImportCatalog(
     lang ? [lang] : []
   );
 
+  const units = await query<Row>(
+    `SELECT u.symbol AS name,
+            ${lang ? 'COALESCE(tr.name, u.name)' : 'u.name'} AS translated_name
+     FROM units u
+     ${lang ? 'LEFT JOIN unit_translations tr ON tr.unit_id = u.id AND LOWER(tr.language_code) = LOWER($1)' : ''}
+     ORDER BY u.symbol`,
+    lang ? [lang] : []
+  );
+
+  const tags = await query<Row>(
+    `SELECT t.name,
+            ${lang ? 'tr.name AS translated_name' : 'NULL AS translated_name'}
+     FROM tags t
+     ${lang ? 'LEFT JOIN tag_translations tr ON tr.tag_id = t.id AND LOWER(tr.language_code) = LOWER($1)' : ''}
+     WHERE t.deleted_at IS NULL
+     ORDER BY t.sort_order, t.name`,
+    lang ? [lang] : []
+  );
+
   return {
     ingredients: ingredients.map(toEntry),
     tools: tools.map(toEntry),
     techniques: techniques.map(toEntry),
+    units: units.map(toEntry),
+    tags: tags.map(toEntry),
   };
 }
 

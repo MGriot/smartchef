@@ -1,0 +1,1 @@
+Check with AI now sees ingredient groups and optional ingredients: it no longer corrects an amount split across groups, fixes typos in group headings, and leaves optional ingredients alone.

@@ -33,11 +33,21 @@ const CLOUD_TIMEOUT_MS = 60_000;
 // lightweight structured-extraction task, not something needing frontier
 // reasoning, and the default matters since this is real per-call spend
 // once a user opts in to a cloud provider.
-const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-haiku-4-5-20251001";
+const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-haiku-5-5";
 // gemini-2.0-flash was retired mid-2026 (HTTP 404, "no longer available
 // ... use models/gemini-3.6-flash"). Override with GEMINI_MODEL.
 const GEMINI_MODEL = process.env.GEMINI_MODEL ?? "gemini-3.6-flash";
 const OPENAI_MODEL = process.env.OPENAI_MODEL ?? "gpt-4o-mini";
+
+/** Same rule as the standalone twin's extractionTemperature(): a low
+ *  temperature only for the older non-reasoning families. OpenAI's reasoning
+ *  models reject any temperature but 1, and Google advises keeping Gemini 3
+ *  at its default. */
+export function extractionTemperature(provider: "gemini" | "openai", model: string): number | undefined {
+  if (provider === "openai" && /^gpt-4/i.test(model)) return 0.2;
+  if (provider === "gemini" && /^gemini-(1|2)\./i.test(model)) return 0.2;
+  return undefined;
+}
 
 export async function callAnthropic(
   content: string,
@@ -67,8 +77,10 @@ export async function callAnthropic(
     },
     body: JSON.stringify({
       model: ANTHROPIC_MODEL,
-      max_tokens: 4096,
-      system: systemPrompt,
+      // Current Claude models think by default, from this same budget —
+      // same floor and the same cached system block as the standalone twin.
+      max_tokens: 16000,
+      system: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: userContent }],
       // No temperature/top_p/top_k — current Claude models return HTTP 400
       // on any non-default sampling param. No thinking config — adaptive
@@ -111,6 +123,13 @@ export async function callGemini(
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: "user", parts }],
+        // JSON-only answers: every prompt sent here asks for a JSON object.
+        // No maxOutputTokens — the default is the model's maximum, and on a
+        // thinking model the reasoning spends the same budget.
+        generationConfig: {
+          responseMimeType: "application/json",
+          ...(extractionTemperature("gemini", GEMINI_MODEL) !== undefined ? { temperature: extractionTemperature("gemini", GEMINI_MODEL) } : {}),
+        },
       }),
       signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
     }
@@ -121,7 +140,9 @@ export async function callGemini(
   const data = await response.json() as {
     candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
   };
-  return data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  // A long answer can arrive as several text parts (the standalone twin
+  // already joins them).
+  return (data.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? "").join("");
 }
 
 export async function callOpenAI(
@@ -150,6 +171,10 @@ export async function callOpenAI(
         { role: "system", content: systemPrompt },
         { role: "user", content: userContent },
       ],
+      // json_object needs the word "JSON" in the messages; every system
+      // prompt sent here has it.
+      response_format: { type: "json_object" },
+      ...(extractionTemperature("openai", OPENAI_MODEL) !== undefined ? { temperature: extractionTemperature("openai", OPENAI_MODEL) } : {}),
     }),
     signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
   });

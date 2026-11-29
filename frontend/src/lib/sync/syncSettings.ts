@@ -21,9 +21,13 @@
 import { Preferences } from '@capacitor/preferences';
 import type { ConflictPolicy } from '../structuredMerge';
 
-/** 'webdav' exists only for sync v2 (lib/changeLog/webdavStore.ts): picking
- *  it moves the device onto the v2 engine. */
-export type SyncMode = 'folder' | 'git-remote' | 'webdav';
+/** 'webdav' and 'dropbox' exist only for sync v2 (lib/changeLog/
+ *  webdavStore.ts, dropboxStore.ts): picking one moves the device onto the
+ *  v2 engine. */
+export type SyncMode = 'folder' | 'git-remote' | 'webdav' | 'dropbox';
+
+/** The modes only sync v2 can sync through. */
+export const isV2OnlyMode = (mode: SyncMode): boolean => mode === 'webdav' || mode === 'dropbox';
 
 const MODE_KEY = 'smartchef.sync.mode';
 const GIT_REMOTE_URL_KEY = 'smartchef.sync.gitRemote.url';
@@ -106,7 +110,7 @@ export async function setConflictPolicy(policy: ConflictPolicy, scope: SettingSc
 
 export async function getSyncMode(): Promise<SyncMode> {
   const { value } = await Preferences.get({ key: MODE_KEY });
-  return value === 'git-remote' || value === 'webdav' ? value : 'folder';
+  return value === 'git-remote' || value === 'webdav' || value === 'dropbox' ? value : 'folder';
 }
 
 export async function setSyncMode(mode: SyncMode): Promise<void> {
@@ -180,6 +184,41 @@ export async function setWebDavConfig(config: { url: string; username: string; p
   await Preferences.set({ key: WEBDAV_URL_KEY, value: config.url });
   await Preferences.set({ key: WEBDAV_USERNAME_KEY, value: config.username });
   if (config.password !== undefined) await Preferences.set({ key: WEBDAV_PASSWORD_KEY, value: config.password });
+}
+
+// Dropbox (sync v2 only). The refresh token is the sign-in; it is kept at
+// the same bar as the WebDAV app password above. The app key is public (an
+// OAuth client id): one is built in when the build sets
+// VITE_DROPBOX_APP_KEY, and a device can use its own registered app instead.
+const DROPBOX_REFRESH_TOKEN_KEY = 'smartchef.sync.dropbox.refreshToken';
+const DROPBOX_APP_KEY_KEY = 'smartchef.sync.dropbox.appKey';
+
+export const BUILT_IN_DROPBOX_APP_KEY: string = (import.meta.env?.VITE_DROPBOX_APP_KEY as string | undefined) ?? '';
+
+export interface DropboxSettings { appKey: string; refreshToken: string }
+
+/** The app key this device signs in with: its own, else the built-in one. */
+export async function getDropboxAppKey(): Promise<string> {
+  const { value } = await Preferences.get({ key: DROPBOX_APP_KEY_KEY });
+  return value || BUILT_IN_DROPBOX_APP_KEY;
+}
+
+/** null until this device has signed in to Dropbox. */
+export async function getDropboxConfig(): Promise<DropboxSettings | null> {
+  const [{ value: refreshToken }, appKey] = await Promise.all([Preferences.get({ key: DROPBOX_REFRESH_TOKEN_KEY }), getDropboxAppKey()]);
+  return refreshToken && appKey ? { appKey, refreshToken } : null;
+}
+
+/** A refresh token is only valid with the app key it was issued to, so the
+ *  two are saved together. */
+export async function setDropboxConfig(config: DropboxSettings): Promise<void> {
+  if (config.appKey === BUILT_IN_DROPBOX_APP_KEY) await Preferences.remove({ key: DROPBOX_APP_KEY_KEY });
+  else await Preferences.set({ key: DROPBOX_APP_KEY_KEY, value: config.appKey });
+  await Preferences.set({ key: DROPBOX_REFRESH_TOKEN_KEY, value: config.refreshToken });
+}
+
+export async function clearDropboxConfig(): Promise<void> {
+  await Preferences.remove({ key: DROPBOX_REFRESH_TOKEN_KEY });
 }
 
 export interface GitRemoteConfig {

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import AutoTextarea from './AutoTextarea';
 import MarkdownHint from './MarkdownHint';
 import RenderStepText, { type StepTextIngredientCtx, type StepTextTechniqueCtx, type StepTextToolCtx } from './RenderStepText';
-import { entryFor, withField, type TrField, type TranslatableDraft } from '../lib/recipeTranslationDraft';
+import { entryFor, groupStartsAt, withField, withGroupName, type TrField, type TranslatableDraft } from '../lib/recipeTranslationDraft';
 
 type Draft = TranslatableDraft & {
   ingredients?: Array<NonNullable<TranslatableDraft['ingredients']>[number] & { ingredientName?: string | null; subRecipeTitle?: string | null }>;
@@ -74,8 +74,10 @@ export default function RecipeTranslationPanel<T extends Draft>({
   const setRecipe = (field: TrField, v: string) => onChange(withField(draft, lang, field, v));
   const setStep = (n: number, field: TrField, v: string) =>
     onChange({ ...draft, steps: (draft.steps ?? []).map((s, i) => (i === n ? withField(s, lang, field, v) : s)) });
-  const setIngredient = (n: number, v: string) =>
-    onChange({ ...draft, ingredients: (draft.ingredients ?? []).map((row, i) => (i === n ? withField(row, lang, 'notes', v) : row)) });
+  const setIngredient = (n: number, v: string, field: TrField = 'notes') =>
+    onChange({ ...draft, ingredients: (draft.ingredients ?? []).map((row, i) => (i === n ? withField(row, lang, field, v) : row)) });
+  const setGroup = (original: string, v: string) =>
+    onChange({ ...draft, ingredients: withGroupName(draft.ingredients ?? [], lang, original, v.replace(/\n/g, ' ')) });
 
   const recipeTr = entryFor(draft, lang);
   const ingredientRows = draft.ingredients ?? [];
@@ -87,6 +89,12 @@ export default function RecipeTranslationPanel<T extends Draft>({
       <section className={card}>
         <Field placeholder={langLabel} label={t('recipeDetail.recipeTitle')} original={draft.title} value={recipeTr?.title} onValue={(v) => setRecipe('title', v.replace(/\n/g, ' '))} multiline={false} />
         <Field placeholder={langLabel} label={t('recipeDetail.description')} original={draft.description} value={recipeTr?.description} onValue={(v) => setRecipe('description', v)} markdown />
+        {(draft.storage_instructions?.trim() || recipeTr?.storageInstructions) && (
+          <Field placeholder={langLabel} label={t('recipeDetail.storageInstructions')} original={draft.storage_instructions} value={recipeTr?.storageInstructions} onValue={(v) => setRecipe('storageInstructions', v)} markdown />
+        )}
+        {(draft.tips?.trim() || recipeTr?.tips) && (
+          <Field placeholder={langLabel} label={t('recipeDetail.tips')} original={draft.tips} value={recipeTr?.tips} onValue={(v) => setRecipe('tips', v)} markdown />
+        )}
       </section>
 
       {ingredientRows.length > 0 && (
@@ -100,8 +108,19 @@ export default function RecipeTranslationPanel<T extends Draft>({
             const original = name?.original || rowLabel(row) || `#${n + 1}`;
             const translated = name?.translated;
             const hasNotes = !!(row.notes?.trim() || entryFor(row, lang)?.notes);
+            const groupName = row.groupName?.trim();
             return (
               <div key={n} className="space-y-3 border-t border-zinc-100 dark:border-zinc-800 pt-4">
+                {groupName && groupStartsAt(ingredientRows, n) && (
+                  <Field
+                    placeholder={langLabel}
+                    label={t('recipeDetail.editLang.groupName')}
+                    original={groupName}
+                    value={entryFor(row, lang)?.groupName}
+                    onValue={(v) => setGroup(groupName, v)}
+                    multiline={false}
+                  />
+                )}
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                   {name?.amount && <span className="text-xs font-semibold tabular-nums text-zinc-500 dark:text-zinc-400">{name.amount}</span>}
                   <span className="font-semibold text-sm break-words">{translated || original}</span>
@@ -112,6 +131,16 @@ export default function RecipeTranslationPanel<T extends Draft>({
                     <span className="text-xs italic text-zinc-400 dark:text-zinc-500 break-words">{original}</span>
                   )}
                 </div>
+                {(row.quantityText?.trim() || entryFor(row, lang)?.quantityText) && (
+                  <Field
+                    placeholder={langLabel}
+                    label={t('recipeDetail.editLang.quantityText')}
+                    original={row.quantityText}
+                    value={entryFor(row, lang)?.quantityText}
+                    onValue={(v) => setIngredient(n, v, 'quantityText')}
+                    multiline={false}
+                  />
+                )}
                 {hasNotes && (
                   <Field
                     placeholder={langLabel}

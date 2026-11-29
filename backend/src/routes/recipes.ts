@@ -21,6 +21,8 @@ export const recipeRouter = Router();
 const IngredientNoteTranslationSchema = z.object({
   lang: z.string(),
   notes: z.string().optional().nullable(),
+  groupName: z.string().optional().nullable(),
+  quantityText: z.string().optional().nullable(),
 });
 
 const RecipeIngredientSchema = z.object({
@@ -55,6 +57,8 @@ const TranslationSchema = z.object({
   title: z.string().optional().nullable(),
   description: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
+  storageInstructions: z.string().optional().nullable(),
+  tips: z.string().optional().nullable(),
 });
 
 const StepIngredientRefSchema = z.object({
@@ -119,10 +123,10 @@ async function upsertRecipeTranslations(client: PoolClient, recipeId: string, tr
   if (!translations) return;
   await client.query("DELETE FROM recipe_translations WHERE recipe_id=$1", [recipeId]);
   for (const t of translations) {
-    if (!t.lang || (!t.title && !t.description)) continue;
+    if (!t.lang || (!t.title && !t.description && !t.storageInstructions && !t.tips)) continue;
     await client.query(
-      `INSERT INTO recipe_translations (recipe_id, language_code, title, description) VALUES ($1, $2, $3, $4)`,
-      [recipeId, t.lang, t.title || null, t.description || null]
+      `INSERT INTO recipe_translations (recipe_id, language_code, title, description, storage_instructions, tips) VALUES ($1, $2, $3, $4, $5, $6)`,
+      [recipeId, t.lang, t.title || null, t.description || null, t.storageInstructions || null, t.tips || null]
     );
   }
 }
@@ -141,10 +145,10 @@ async function insertStepTranslations(client: PoolClient, stepId: string, transl
 async function insertIngredientTranslations(client: PoolClient, recipeIngredientId: string, translations?: Array<z.infer<typeof IngredientNoteTranslationSchema>>) {
   if (!translations) return;
   for (const t of translations) {
-    if (!t.lang || !t.notes) continue;
+    if (!t.lang || (!t.notes && !t.groupName && !t.quantityText)) continue;
     await client.query(
-      `INSERT INTO recipe_ingredient_translations (recipe_ingredient_id, language_code, notes) VALUES ($1, $2, $3)`,
-      [recipeIngredientId, t.lang, t.notes]
+      `INSERT INTO recipe_ingredient_translations (recipe_ingredient_id, language_code, notes, group_name, quantity_text) VALUES ($1, $2, $3, $4, $5)`,
+      [recipeIngredientId, t.lang, t.notes || null, t.groupName || null, t.quantityText || null]
     );
   }
 }
@@ -264,7 +268,30 @@ recipeRouter.get("/", async (req: Request, res: Response) => {
   const orderBy = sort === "alphabetical" && langParamIndex
     ? "COALESCE(rt.title, r.title) ASC"
     : SORT_OPTIONS[String(sort)] ?? SORT_OPTIONS["recently-edited"];
-  sql += ` GROUP BY r.id, acc.name, acc.avatar_url${lang ? ", rt.title, rt.description" : ""} ORDER BY ${orderBy}`;
+  sql += ` GROUP BY r.id, acc.name, acc.avatar_url${lang ? ", rt.title, rt.description" : ""} ORDER BY ${orderBy}, r.id`;
+
+  // A page (the gallery asks for one): `limit` rows from `offset`, with the
+  // full count from a window over the grouped rows, so it costs no second
+  // query. Without `limit`, the whole list as before.
+  const limit = req.query.limit !== undefined ? Math.max(1, Math.floor(Number(req.query.limit)) || 1) : undefined;
+  const offset = Math.max(0, Math.floor(Number(req.query.offset)) || 0);
+  if (limit !== undefined) {
+    const pageParams = [...params, limit, offset];
+    const paged = `SELECT page.*, COUNT(*) OVER () AS total_count FROM (${sql}) page LIMIT $${pageParams.length - 1} OFFSET $${pageParams.length}`;
+    const rows = await query<Record<string, unknown>>(paged, pageParams);
+    let total = rows.length > 0 ? Number(rows[0].total_count) : 0;
+    if (rows.length === 0 && offset > 0) {
+      // Past the end: the window had no row to ride on.
+      const counted = await query<{ n: string }>(`SELECT COUNT(*) AS n FROM (${sql}) page`, params);
+      total = Number(counted[0]?.n ?? 0);
+    }
+    const data = rows.map((row) => {
+      const { total_count: _count, ...rest } = row;
+      return rest;
+    });
+    res.json({ data, total, hasMore: offset + data.length < total });
+    return;
+  }
 
   const recipes = await query(sql, params);
   res.json({ data: recipes, total: recipes.length });
@@ -291,10 +318,13 @@ recipeRouter.get("/:id", async (req: Request, res: Response) => {
   let ingredientNameCol = "i.name";
   let ingredientPluralNameCol = "i.plural_name";
   let ingredientTranslatedNotes = "NULL";
+  let ingredientTranslatedGroupName = "NULL";
+  let ingredientTranslatedQuantityText = "NULL";
   if (lang) {
     params.push(lang);
     langJoin = `LEFT JOIN recipe_translations rct ON rct.recipe_id = r.id AND LOWER(rct.language_code) = LOWER($2)`;
-    translatedCols = "rct.title AS translated_title, rct.description AS translated_description";
+    translatedCols = "rct.title AS translated_title, rct.description AS translated_description, " +
+      "rct.storage_instructions AS translated_storage_instructions, rct.tips AS translated_tips";
     stepTranslatedTitle = "rst.title";
     stepTranslatedDescription = "rst.description";
     stepTranslatedNotes = "rst.notes";
@@ -302,6 +332,8 @@ recipeRouter.get("/:id", async (req: Request, res: Response) => {
     ingredientNameCol = "COALESCE(it_lang.translated_name, i.name)";
     ingredientPluralNameCol = "COALESCE(it_lang.plural_translation, i.plural_name)";
     ingredientTranslatedNotes = "rit_lang.notes";
+    ingredientTranslatedGroupName = "rit_lang.group_name";
+    ingredientTranslatedQuantityText = "rit_lang.quantity_text";
   }
 
   const recipe = await queryOne(
@@ -319,7 +351,8 @@ recipeRouter.get("/:id", async (req: Request, res: Response) => {
               ), '[]'::json
             ) AS tags_display,
             COALESCE(
-              (SELECT json_agg(json_build_object('lang', rt2.language_code, 'title', rt2.title, 'description', rt2.description))
+              (SELECT json_agg(json_build_object('lang', rt2.language_code, 'title', rt2.title, 'description', rt2.description,
+                 'storageInstructions', rt2.storage_instructions, 'tips', rt2.tips))
                FROM recipe_translations rt2 WHERE rt2.recipe_id = r.id),
               '[]'::json
             ) AS translations,
@@ -340,8 +373,10 @@ recipeRouter.get("/:id", async (req: Request, res: Response) => {
               'groupName', ri.group_name,
               'substituteFor', ri.substitute_for,
               'translatedNotes', ${ingredientTranslatedNotes},
+              'translatedGroupName', ${ingredientTranslatedGroupName},
+              'translatedQuantityText', ${ingredientTranslatedQuantityText},
               'translations', COALESCE(
-                (SELECT json_agg(json_build_object('lang', rit2.language_code, 'notes', rit2.notes))
+                (SELECT json_agg(json_build_object('lang', rit2.language_code, 'notes', rit2.notes, 'groupName', rit2.group_name, 'quantityText', rit2.quantity_text))
                  FROM recipe_ingredient_translations rit2 WHERE rit2.recipe_ingredient_id = ri.id),
                 '[]'::json
               )
@@ -384,7 +419,7 @@ recipeRouter.get("/:id", async (req: Request, res: Response) => {
      ${lang ? "LEFT JOIN tool_translations tt ON tt.tool_id = t.id AND LOWER(tt.language_code) = LOWER($2)" : ""}
      ${langJoin}
      WHERE r.id = $1
-     GROUP BY r.id, acc.name, acc.avatar_url${lang ? ", rct.title, rct.description" : ""}`,
+     GROUP BY r.id, acc.name, acc.avatar_url${lang ? ", rct.title, rct.description, rct.storage_instructions, rct.tips" : ""}`,
     params
   );
 
@@ -485,8 +520,8 @@ recipeRouter.get("/:id/collections", async (req: Request, res: Response) => {
 });
 
 // ── POST /recipes/:id/translate/:lang ───────────────────────────────────
-// AI-translates title/description/step content/ingredient notes into the
-// given language using whichever LLM provider the account has configured.
+// AI-translates title/description/storage/tips/step content/ingredient
+// notes and group headers into the given language using whichever LLM provider the account has configured.
 // Always overwrites any existing translation for that language (no manual-
 // edit preservation) — recipes are shared/attribution-only, so any logged-in
 // user can trigger this on any recipe, same as editing one.
@@ -498,8 +533,8 @@ recipeRouter.post("/:id/translate/:lang", async (req: Request, res: Response) =>
     return res.status(400).json({ error: `Unsupported language: ${lang}` });
   }
 
-  const recipe = await queryOne<{ title: string; description: string | null }>(
-    "SELECT title, description FROM recipes WHERE id=$1 AND sync_status != 'deleted'",
+  const recipe = await queryOne<{ title: string; description: string | null; storage_instructions: string | null; tips: string | null }>(
+    "SELECT title, description, storage_instructions, tips FROM recipes WHERE id=$1 AND sync_status != 'deleted'",
     [id]
   );
   if (!recipe) return res.status(404).json({ error: "Ricetta non trovata" });
@@ -508,23 +543,51 @@ recipeRouter.post("/:id/translate/:lang", async (req: Request, res: Response) =>
     "SELECT id, title, description, notes FROM recipe_steps WHERE recipe_id=$1 ORDER BY step_number",
     [id]
   );
-  const ingredientNotes = await query<{ id: string; notes: string }>(
-    "SELECT id, notes FROM recipe_ingredients WHERE recipe_id=$1 AND notes IS NOT NULL AND notes != ''",
+  const ingredientRows = await query<{ id: string; notes: string | null; group_name: string | null; quantity_text: string | null }>(
+    "SELECT id, notes, group_name, quantity_text FROM recipe_ingredients WHERE recipe_id=$1 ORDER BY sort_order",
     [id]
   );
+  const ingredientNotes = ingredientRows
+    .filter((r) => r.notes && r.notes.trim())
+    .map((r) => ({ id: r.id, notes: r.notes as string }));
+  // A group header repeats on every row of its run: each distinct one is
+  // translated once and written back to all of its rows.
+  const groupNames = [...new Set(ingredientRows.map((r) => r.group_name?.trim()).filter((g): g is string => !!g))];
+  // An amount in words ("q.b.") is the same: translated once per wording.
+  const quantityTexts = [...new Set(ingredientRows.map((r) => r.quantity_text?.trim()).filter((q): q is string => !!q))];
 
   try {
     const translated = await translateRecipeContent(
-      { title: recipe.title, description: recipe.description, steps, ingredientNotes },
+      {
+        title: recipe.title,
+        description: recipe.description,
+        storageInstructions: recipe.storage_instructions,
+        tips: recipe.tips,
+        steps,
+        ingredientNotes,
+        ingredientGroups: groupNames.map((name, i) => ({ id: `g${i + 1}`, name })),
+        quantityTexts: quantityTexts.map((text, i) => ({ id: `q${i + 1}`, text })),
+      },
       lang
     );
+    const translatedGroup = new Map<string, string>();
+    for (const g of translated.ingredientGroups) {
+      const source = groupNames[Number(g.id.slice(1)) - 1];
+      if (source) translatedGroup.set(source, g.name);
+    }
+    const translatedNote = new Map(translated.ingredientNotes.map((n) => [n.id, n.notes]));
+    const translatedQuantity = new Map<string, string>();
+    for (const q of translated.quantityTexts) {
+      const source = quantityTexts[Number(q.id.slice(1)) - 1];
+      if (source) translatedQuantity.set(source, q.text);
+    }
 
     await withTransaction(async (client) => {
       await client.query(
-        `INSERT INTO recipe_translations (recipe_id, language_code, title, description)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (recipe_id, language_code) DO UPDATE SET title=$3, description=$4, updated_at=now()`,
-        [id, lang, translated.title, translated.description]
+        `INSERT INTO recipe_translations (recipe_id, language_code, title, description, storage_instructions, tips)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (recipe_id, language_code) DO UPDATE SET title=$3, description=$4, storage_instructions=$5, tips=$6, updated_at=now()`,
+        [id, lang, translated.title, translated.description, translated.storageInstructions, translated.tips]
       );
       for (const step of translated.steps) {
         await client.query(
@@ -534,12 +597,16 @@ recipeRouter.post("/:id/translate/:lang", async (req: Request, res: Response) =>
           [step.id, lang, step.title, step.description, step.notes]
         );
       }
-      for (const note of translated.ingredientNotes) {
+      for (const row of ingredientRows) {
+        const notes = translatedNote.get(row.id) ?? null;
+        const groupName = (row.group_name && translatedGroup.get(row.group_name.trim())) || null;
+        const quantityText = (row.quantity_text && translatedQuantity.get(row.quantity_text.trim())) || null;
+        if (!notes && !groupName && !quantityText) continue;
         await client.query(
-          `INSERT INTO recipe_ingredient_translations (recipe_ingredient_id, language_code, notes)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (recipe_ingredient_id, language_code) DO UPDATE SET notes=$3, updated_at=now()`,
-          [note.id, lang, note.notes]
+          `INSERT INTO recipe_ingredient_translations (recipe_ingredient_id, language_code, notes, group_name, quantity_text)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (recipe_ingredient_id, language_code) DO UPDATE SET notes=$3, group_name=$4, quantity_text=$5, updated_at=now()`,
+          [row.id, lang, notes, groupName, quantityText]
         );
       }
     });

@@ -6,7 +6,7 @@ import {
 } from '@capacitor-community/electron';
 import chokidar from 'chokidar';
 import type { MenuItemConstructorOptions } from 'electron';
-import { app, BrowserWindow, Menu, MenuItem, nativeImage, shell, Tray, session } from 'electron';
+import { app, BrowserWindow, Menu, MenuItem, nativeImage, nativeTheme, shell, Tray, session } from 'electron';
 import electronIsDev from 'electron-is-dev';
 import electronServe from 'electron-serve';
 import windowStateKeeper from 'electron-window-state';
@@ -114,6 +114,14 @@ export class ElectronCapacitorApp {
       y: this.mainWindowState.y,
       width: this.mainWindowState.width,
       height: this.mainWindowState.height,
+      // No native frame, caption buttons or File/View bar: the app's own
+      // header is the title bar (it drags the window, a double-click
+      // maximises) and draws its own minimise / maximise / close
+      // (src/components/WindowControls.tsx, over the
+      // `smartchef-window-*` IPC in index.ts). 'hidden' rather than
+      // frame:false keeps Windows' resize edges, snapping and shadow.
+      titleBarStyle: 'hidden',
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#09090b' : '#fafaf5',
       webPreferences: {
         nodeIntegration: true,
         contextIsolation: true,
@@ -124,9 +132,15 @@ export class ElectronCapacitorApp {
     });
     this.mainWindowState.manage(this.MainWindow);
 
-    if (this.CapacitorFileConfig.backgroundColor) {
+    if (this.CapacitorFileConfig.electron?.backgroundColor) {
       this.MainWindow.setBackgroundColor(this.CapacitorFileConfig.electron.backgroundColor);
     }
+
+    // The renderer's maximise button shows "restore" while maximised,
+    // whichever way the window got there (button, double-click, snap, Win+Up).
+    const sendMaximized = () => this.MainWindow?.webContents.send('smartchef-window-maximized', this.MainWindow.isMaximized());
+    this.MainWindow.on('maximize', sendMaximized);
+    this.MainWindow.on('unmaximize', sendMaximized);
 
     // If we close the main window with the splashscreen enabled we need to destory the ref.
     this.MainWindow.on('closed', () => {
@@ -163,7 +177,11 @@ export class ElectronCapacitorApp {
     }
 
     // Setup the main manu bar at the top of our window.
+    // The menu stays installed but never shown: its role items are what
+    // give Ctrl+R, Ctrl+Shift+I, Ctrl+= / Ctrl+- / Ctrl+0 and F11 their
+    // accelerators, and setApplicationMenu(null) would take those away too.
     Menu.setApplicationMenu(Menu.buildFromTemplate(this.AppMenuBarMenuTemplate));
+    this.MainWindow.setMenuBarVisibility(false);
 
     // If the splashscreen is enabled, show it first while the main window loads then switch it out for the main window, or just load the main window from the start.
     if (this.CapacitorFileConfig.electron?.splashScreenEnabled) {

@@ -55,12 +55,14 @@ export interface ReportIngredientInput {
   subRecipeTitle?: string | null;
   quantity: number | null;
   quantityText?: string | null;
+  translatedQuantityText?: string | null;
   unitSymbol?: string | null;
   densityGPerMl?: number | null;
   isOptional?: boolean;
   notes?: string | null;
   translatedNotes?: string | null;
   groupName?: string | null;
+  translatedGroupName?: string | null;
   substituteFor?: number | null;
 }
 
@@ -339,19 +341,19 @@ function buildIngredientGroups(
     // Same rule as the page's group headers: a new header only where a
     // named group starts; an unnamed row keeps reading under the last one.
     const startsGroup = !!ing.groupName && ing.groupName !== prevGroupName;
-    if (startsGroup || groups.length === 0) groups.push({ name: startsGroup ? ing.groupName! : null, items: [] });
+    if (startsGroup || groups.length === 0) groups.push({ name: startsGroup ? (ing.translatedGroupName?.trim() || ing.groupName!) : null, items: [] });
     prevGroupName = ing.groupName;
 
     groups[groups.length - 1].items.push({
       name: label(ing),
-      amount: scaler.formatAmount(ing.quantity, ing.unitSymbol, ing.quantityText),
+      amount: scaler.formatAmount(ing.quantity, ing.unitSymbol, ing.translatedQuantityText || ing.quantityText),
       weight: scaler.weightHint(ing.quantity, ing.unitSymbol, ing.densityGPerMl),
       optional: !!ing.isOptional,
       note: nonEmpty(tidyNote(ing.translatedNotes || ing.notes)),
       componentAnchor: ing.subRecipeId && printedComponents.has(ing.subRecipeId) ? anchorFor(ing.subRecipeId) : null,
       substitutes: (substitutesFor.get(ing.sortOrder) ?? []).map(alt => ({
         name: label(alt),
-        amount: scaler.formatAmount(alt.quantity, alt.unitSymbol, alt.quantityText),
+        amount: scaler.formatAmount(alt.quantity, alt.unitSymbol, alt.translatedQuantityText || alt.quantityText),
         note: nonEmpty(tidyNote(alt.translatedNotes || alt.notes)),
       })),
     });
@@ -547,7 +549,7 @@ export function buildRecipeReport(input: ReportInput, options: ReportOptions, fm
       const parentScaler = scalers.get(parent.id)!;
       for (const row of parent.ingredients || []) {
         if (row.subRecipeId !== sub.id) continue;
-        const amount = parentScaler.formatAmount(row.quantity, row.unitSymbol, row.quantityText);
+        const amount = parentScaler.formatAmount(row.quantity, row.unitSymbol, row.translatedQuantityText || row.quantityText);
         const parentTitle = parent.translated_title || parent.title;
         section.usedIn.push(amount
           ? t('print.report.usedInAmount', { recipe: parentTitle, amount })

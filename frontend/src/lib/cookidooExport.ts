@@ -28,11 +28,13 @@ export interface CookidooIngredient {
   subRecipeTitle?: string | null;
   quantity?: number | null;
   quantityText?: string | null;
+  translatedQuantityText?: string | null;
   unitSymbol?: string | null;
   isOptional?: boolean;
   notes?: string | null;
   translatedNotes?: string | null;
   groupName?: string | null;
+  translatedGroupName?: string | null;
 }
 
 export interface CookidooStep {
@@ -136,7 +138,7 @@ function ingredientLine(ing: CookidooIngredient, scale: number, labels: Cookidoo
   // there's no numeric quantity — it can't be scaled, so it passes through.
   const amount = scaled !== null
     ? [formatQuantity(scaled), ing.unitSymbol ?? ''].filter(Boolean).join(' ')
-    : ing.quantityText ?? '';
+    : ing.translatedQuantityText || ing.quantityText || '';
 
   const parts = [amount, name].filter(part => part.trim().length > 0);
   let line = parts.join(' ');
@@ -161,7 +163,7 @@ function buildIngredientsText(recipe: CookidooRecipeInput, scale: number, labels
     if (group !== currentGroup) {
       if (group) {
         if (lines.length > 0) lines.push('');
-        lines.push(group);
+        lines.push(ing.translatedGroupName?.trim() || group);
       }
       currentGroup = group;
     }

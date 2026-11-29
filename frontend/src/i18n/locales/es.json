@@ -3,7 +3,8 @@
     "gallery": "Galería",
     "planner": "Planificador",
     "shoppingList": "Lista de Compras",
-    "import": "Importar",
+    "addRecipe": "Añadir receta",
+    "importRecipe": "Importar receta",
     "ingredients": "Ingredientes",
     "tools": "Utensilios",
     "units": "Unidades",
@@ -16,7 +17,8 @@
     "createRecipe": "Crear Receta",
     "atlas": "Atlas",
     "pantry": "Despensa",
-    "discover": "Descubrir"
+    "discover": "Descubrir",
+    "siteSearch": "Search the sites"
   },
   "atlas": {
     "title": "Atlas",
@@ -178,12 +180,23 @@
       "tidySubtitle": "Nombres y traducciones, categoría y etiquetas, valores nutricionales, sinónimos",
       "tidyIntro": "La IA revisa cada ingrediente y propone correcciones: un nombre base en inglés según la convención del catálogo («Apple» → «Renetta Apple»), el ingrediente general del que es una variedad, un nombre por idioma — corrigiendo los nombres incorrectos que ya existen, no solo añadiendo los que faltan —, la categoría y las etiquetas correctas elegidas de tus propias listas, los valores nutricionales típicos por 100 g y otros nombres con los que se conoce. No cambia nada hasta que revises y apliques.",
       "tidyAnalyse": "Analizar {{count}} ingredientes",
-      "tidyAnalysing": "Analizando… {{done}} / {{total}}",
       "tidyApply": "Aplicar a {{count}} ingredientes",
       "tidyApplying": "Aplicando… {{done}} / {{total}}",
       "tidyNothing": "Todo sigue ya la convención — nada que cambiar.",
       "tidyDuplicate": "Pasaría a ser «{{name}}», que ya existe — usa Combinar para unirlos.",
       "tidyFailed": "La solicitud a la IA ha fallado.",
+      "tidyProgress": "Batch {{batch}} of {{batches}} · {{proposals}} proposals so far",
+      "tidyWaiting": "The AI is busy — sending this batch again in {{seconds}} s ({{attempt}}/{{max}})",
+      "tidyStop": "Stop",
+      "tidyStopping": "Stopping after this batch…",
+      "tidyStopped": "The AI did not answer ({{error}}). {{done}} of {{total}} ingredients are analysed and kept — run it again to resume with the remaining {{left}}.",
+      "tidySkippedCounts": "Skipped: {{complete}} already complete, {{unchanged}} reviewed before and unchanged since.",
+      "tidySavedWaiting": "{{count}} proposals from an earlier run are waiting for your review — they are shown with the new ones.",
+      "tidyNothingToAnalyse": "No ingredient needs the AI right now. Tick “Review everything again” to re-check them all.",
+      "tidyForce": "Review everything again",
+      "tidyForceHint": "Includes ingredients that already look complete or were reviewed before, and discards proposals from an earlier run.",
+      "tidyReview": "Review {{count}} proposals",
+      "tidyPlanning": "Counting the ingredients to analyse…",
       "loadFailed": "No se pudieron cargar los ingredientes ({{status}})",
       "dupButton": "Combinar duplicados",
       "dupTitle": "Combinar ingredientes duplicados",
@@ -193,7 +206,6 @@
       "dupApply": "Combinar {{count}}",
       "dupSameName": "Mismo nombre",
       "dupTranslation": "Es su nombre en {{lang}}",
-      "tidySkipped": "Se omitieron {{count}} ingredientes porque la IA no respondió ({{error}}). Vuelve a ejecutarlo más tarde para completarlos.",
       "tidyNone": "ninguna",
       "tidyAspects": "¿Qué debe revisar la IA?",
       "tidyAspect": {
@@ -422,6 +434,80 @@
       "factor": "Factor de conversión (a la base)",
       "factorHint": "Cuántas unidades base del mismo tipo vale una de esta unidad: 1 para la propia unidad base.",
       "translationsHint": "Un nombre por idioma; el símbolo es el mismo en todas partes."
+    },
+    "ai": {
+      "button": "Tidy with AI",
+      "pictureButton": "Draw pictures",
+      "title": {
+        "tools": "Tidy tools with AI",
+        "techniques": "Tidy techniques with AI",
+        "units": "Tidy units with AI",
+        "seasonality": "Seasonality with AI"
+      },
+      "subtitle": {
+        "tools": "Names and translations, descriptions, groups, synonyms",
+        "techniques": "Names and translations, descriptions, synonyms",
+        "units": "Names and translations",
+        "seasonality": "The months each ingredient is in season"
+      },
+      "intro": {
+        "tools": "The AI reviews every tool and proposes fixes: an English name, a name per language — correcting wrong ones, not only filling the missing ones — a short description, the group it belongs in, and other names it goes by. Nothing changes until you review and apply.",
+        "techniques": "The AI reviews every technique and proposes fixes: an English name, a name per language — correcting wrong ones, not only filling the missing ones — a short description of what it does, and other names it goes by. Nothing changes until you review and apply.",
+        "units": "The AI reviews every unit's name and its name per language, correcting wrong ones and filling the missing ones. Symbols and conversion factors are never touched. Nothing changes until you review and apply.",
+        "seasonality": "The AI proposes the months each ingredient is in season where you cook — fresh produce, herbs, mushrooms, seasonal fish — and corrects months on file that are wrong. Pantry staples get no season. Nothing changes until you review and apply."
+      },
+      "aspects": "What should the AI review?",
+      "aspect": {
+        "naming": "Names and translations",
+        "description": "Description",
+        "category": "Group",
+        "synonyms": "Synonyms",
+        "season": "Season"
+      },
+      "aspectHint": {
+        "naming": "English base name and a name per language — and corrections of wrong ones.",
+        "description": "Fills a missing description; a wrong one is offered as a correction, not ticked.",
+        "category": "Reuses the groups you already have; a new one only when none fits.",
+        "synonyms": "Other names for the same thing, used by search and Smart Import.",
+        "season": "In-season months."
+      },
+      "region": "Where do you cook?",
+      "regionHint": "Seasons depend on the place — a country or a region, e.g. Italy, Northern Italy, California.",
+      "analyse": "Analyse {{count}}",
+      "analysing": "Analysing… {{done}} / {{total}}",
+      "apply": "Apply to {{count}}",
+      "applying": "Applying… {{done}} / {{total}}",
+      "nothing": "Everything already looks right — nothing to change.",
+      "duplicate": "Would become \"{{name}}\", which already exists — use Merge to combine them.",
+      "failed": "The AI request failed.",
+      "skipped": "{{count}} items were skipped because the AI did not answer ({{error}}). Run it again later to cover them.",
+      "none": "none",
+      "notSeasonal": "no season",
+      "rename": "Rename: {{from}} → {{to}}",
+      "fixTranslation": "Fix {{lang}}: {{from}} → {{to}}",
+      "addDescription": "Description: {{to}}",
+      "fixDescription": "Replace description: {{to}}",
+      "category": "Group: {{from}} → {{to}}",
+      "synonyms": "Add synonyms: {{list}}",
+      "months": "Season: {{from}} → {{to}}",
+      "kind": {
+        "name": "Renames",
+        "addTranslations": "New names",
+        "fixTranslations": "Fixed names",
+        "description": "Descriptions",
+        "category": "Groups",
+        "synonyms": "Synonyms",
+        "months": "Seasons"
+      },
+      "pictureTitle": "Draw missing pictures",
+      "pictureSubtitle": "{{count}} without a picture",
+      "pictureIntro": "The AI paints a picture for every item that has none yet, in the style of the reference picture you choose below, so the whole library looks like one set. Each picture is saved as soon as it arrives; you can stop at any time and continue later. Needs a Google Gemini or OpenAI key; each picture is billed by the provider.",
+      "pictureReference": "Style reference",
+      "pictureNoReference": "No picture in the library yet — the AI will paint in a soft watercolor style.",
+      "pictureStart": "Draw {{count}} pictures",
+      "pictureStop": "Stop",
+      "pictureProgress": "Drawing… {{done}} / {{total}}",
+      "pictureDone": "{{count}} pictures drawn, {{failed}} failed."
     }
   },
   "gallery": {
@@ -543,8 +629,11 @@
         "tips": "Consejos",
         "storage": "Conservación",
         "ingredientName": "Nombre del ingrediente {{n}}",
+        "ingredientNotes": "Nota del ingrediente {{n}}",
+        "groupName": "Título del grupo",
         "stepTitle": "Título del paso {{n}}",
-        "stepText": "Texto del paso {{n}}"
+        "stepText": "Texto del paso {{n}}",
+        "stepNotes": "Nota del paso {{n}}"
       },
       "link": "Paso {{n}}: «{{from}}» → {{label}}",
       "ingredientAdd": "Añadir ingrediente: {{name}}",
@@ -766,6 +855,17 @@
     "mergeSubtitle": "\"{{title}}\" es la misma receta que la que eliges. Después comparas las dos campo por campo y eliges qué versión conservar de cada uno; luego esta se elimina, y sus colecciones, comidas planificadas, historial de cocina y usos como subreceta pasan a la receta que conservas.",
     "mergeHint": "La receta que se conserva.",
     "mergeFailed": "No se pudieron combinar las recetas.",
+    "mergeMulti": {
+      "addLabel": "Recipes to merge",
+      "hint": "Add every copy of this recipe, then choose which one to keep.",
+      "keeping": "Keeping",
+      "keepThis": "Keep this",
+      "withAi": "Merge with AI",
+      "next": "Next recipe",
+      "progress": "Recipe {{current}} of {{total}} — pick the version to keep of each field",
+      "removeFromMerge": "Remove from the merge",
+      "sourcesKept": "The references of every recipe are always kept."
+    },
     "mergeCompare": {
       "compare": "Comparar",
       "title": "Comparar y combinar",
@@ -812,10 +912,59 @@
       "missing": "falta",
       "panelHint": "Estás escribiendo la versión en {{lang}}. Cada campo muestra encima el original. Cantidades, unidades, utensilios y tiempos son iguales en todos los idiomas: vuelve al original para cambiarlos.",
       "ingredientNotes": "Notas",
+      "quantityText": "Cantidad en palabras",
+      "groupName": "Título del grupo",
       "stepText": "Texto",
       "copyOriginal": "Partir del original (mantiene los enlaces a ingredientes)",
       "ingredients": "Ingredientes",
       "ingredientNamesHint": "Los nombres vienen de la biblioteca de ingredientes, así que son iguales en todas las recetas: tradúcelos en Biblioteca → Ingredientes."
+    },
+    "aiSources": {
+      "title": "References read by the AI: {{read}} of {{total}}",
+      "unreadable": "could not be read"
+    },
+    "aiMergeUnified": {
+      "title": "Merge with AI",
+      "subtitle": "One recipe from {{count}} versions and their references",
+      "loading": "Reading the recipes and their references…",
+      "loadingHint": "The AI compares the versions and writes a single recipe. This can take a minute.",
+      "draft": "Unified recipe",
+      "ingredients": "Ingredients ({{count}})",
+      "steps": "Steps ({{count}})",
+      "tips": "Tips",
+      "storage": "Storage",
+      "servings": "{{count}} servings",
+      "optional": "optional",
+      "fromPage": "Source",
+      "notInLibraryChip": "Not in library",
+      "notInLibrary": "Not in the ingredient library, so not saved as rows: {{names}}. Add them from the recipe page after the merge.",
+      "versions": "Versions",
+      "keptVersion": "kept recipe",
+      "foldedVersion": "merged and deleted",
+      "keepsNote": "Collections, menus, cook history and every reference move to the kept recipe.",
+      "translationsNote": "The kept recipe's translations will be removed: they need to be made again from the new text.",
+      "reasoning": "The AI's reasoning",
+      "doubts": "Doubts to settle ({{count}})",
+      "doubtsHint": "Tap an answer or write in the chat.",
+      "chat": "Chat",
+      "chatHint": "Ask for changes or explanations: the recipe is rewritten with every answer.",
+      "chatPlaceholder": "Ask for a change…",
+      "send": "Send",
+      "thinking": "Thinking…",
+      "tabRecipe": "Recipe",
+      "tabChat": "Chat",
+      "save": "Save the merged recipe",
+      "saving": "Saving…",
+      "retry": "Retry",
+      "failed": "The AI merge failed",
+      "noRecipe": "The AI returned no usable recipe. Try again.",
+      "sessionLost": "This merge is no longer active. Open it again to start over."
+    },
+    "menu": {
+      "exportAndShare": "Export and share",
+      "sectionRecipe": "Recipe",
+      "sectionShare": "Share",
+      "sectionManage": "Manage"
     }
   },
   "recipeCreate": {
@@ -934,6 +1083,8 @@
     "newNameEnglish": "Nombre en inglés",
     "newName": "Nombre",
     "namingBusy": "Pidiendo a la IA el nombre de catálogo y las traducciones…",
+    "namingFailed": "Nombre con IA fallido: {{reason}}",
+    "namingRetry": "Reintentar",
     "varietyOf": "Variedad de {{name}}",
     "translatedOnCreate": "La IA generará las traducciones al crearlo.",
     "readFileFailed": "No se pudo leer ese archivo.",
@@ -943,7 +1094,9 @@
     "scanPagesChosen_other": "{{count}} páginas elegidas",
     "scanPagesHint": "Se leerán como una sola receta, en el orden en que las elegiste: una lista de ingredientes en una página y los pasos en otra salen como una única importación.",
     "scanMultiImageOnly": "Solo las fotos y los escaneos se pueden combinar en una receta. Importa un PDF, una nota de voz o un vídeo por separado.",
-    "scanOcrLeadHint": "Lectura en este dispositivo: gratuita, sin conexión y exacta con texto bien impreso. El resultado aparece en el cuadro de texto para que lo revises antes de importar."
+    "scanOcrLeadHint": "Lectura en este dispositivo: gratuita, sin conexión y exacta con texto bien impreso. El resultado aparece en el cuadro de texto para que lo revises antes de importar.",
+    "times": "Times",
+    "timesHint": "In minutes. When the recipe states none they are the sum of the step durations: correct them if needed. Total: {{total}}"
   },
   "login": {
     "signingIn": "Iniciando…",
@@ -1091,6 +1244,7 @@
     "probeTimeout": "Se agotó el tiempo tras {{seconds}} s al leer los perfiles de la biblioteca.",
     "noServer": "No hay ningún servidor configurado: conéctate primero a tu servidor SmartChef.",
     "mergeIntoSelf": "No se puede combinar un elemento consigo mismo.",
+    "tooManyRecipesToMerge": "Too many recipes for one AI merge (at most {{count}}).",
     "toolNotFound": "Utensilio no encontrado",
     "providerBusy": "{{provider}} está saturado ahora mismo (HTTP {{status}}) y seguía así tras varios reintentos. Es un problema del proveedor: vuelve a intentarlo en unos minutos.",
     "llmReplyTruncated": "La respuesta del modelo se cortó: los últimos pasos pueden estar incompletos o sin enlaces.",
@@ -1371,9 +1525,17 @@
     "savedAs": "Guardado como {{name}}",
     "failed": "No se pudo exportar el archivo."
   },
+  "window": {
+    "minimise": "Minimizar",
+    "maximise": "Maximizar",
+    "restore": "Restaurar",
+    "close": "Cerrar"
+  },
   "languages": {
     "heading": "Idiomas",
     "subtitle": "Añade un idioma para escribir recetas y traducciones. La interfaz permanece en uno de los cuatro incluidos.",
+    "appLabel": "Idioma",
+    "appHint": "Cambia a la vez la app y el idioma en que se muestran las recetas.",
     "interfaceLabel": "Idioma de la interfaz",
     "interfaceHint": "El idioma en el que está escrita la propia aplicación. Se guarda por persona, así que quienes comparten este dispositivo conservan el suyo. Elegir un idioma desde la cabecera mueve este y el de las recetas a la vez; ajústalo aquí para mantenerlos separados.",
     "contentHeading": "Idiomas de las recetas",
@@ -1392,7 +1554,10 @@
     "hiddenHint": "Los idiomas ocultos solo desaparecen de los selectores. No se ha borrado nada de lo escrito en ellos, y al volver a mostrar uno todo regresa tal cual."
   },
   "account": {
-    "about": { "heading": "Acerca de", "version": "Versión" },
+    "about": {
+      "heading": "Acerca de",
+      "version": "Versión"
+    },
     "sync": {
       "nothingChanged": "Sin cambios — ya está todo al día."
     },
@@ -1557,6 +1722,7 @@
       "subtitle": "Tus dispositivos intercambian cambios a través de un lugar que eliges: una carpeta sincronizada, un servidor WebDAV o un servidor git. No hace falta una cuenta de SmartChef.",
       "subtitleCrossRef": "Para llevar la biblioteca a un servidor SmartChef, consulta \"{{card}}\" en Datos y almacenamiento.",
       "adminOnlyNote": "Solo un perfil administrador puede cambiar dónde se sincroniza esta biblioteca, sus credenciales o sus dispositivos.",
+      "notConfiguredNonAdmin": "La sincronización aún no está configurada en este dispositivo. Pide a un perfil administrador que la active en esta sección.",
       "lastSyncedAt": "Última sincronización {{when}}",
       "neverSynced": "Nunca sincronizado",
       "never": "Nunca",
@@ -1647,6 +1813,23 @@
         "passwordKept": "Guardada — déjala vacía para conservarla",
         "save": "Guardar y sincronizar",
         "saving": "Conectando…"
+      },
+      "dropbox": {
+        "mode": "Dropbox",
+        "modeHint": "Your Dropbox account, in its own app folder. Uses the new sync engine.",
+        "appKey": "Dropbox app key",
+        "appKeyHint": "From the Dropbox App Console: create an app with \"App folder\" access and the files.content.read, files.content.write and files.metadata.read permissions, then copy its App key here.",
+        "needAppKey": "Enter the app key above first.",
+        "step1": "1. Allow SmartChef in Dropbox",
+        "open": "Open Dropbox",
+        "step2": "2. Paste the code Dropbox shows you",
+        "connect": "Connect and sync",
+        "connecting": "Connecting…",
+        "connected": "This device is signed in to Dropbox",
+        "connectedHint": "The library is kept in Apps/SmartChef in your Dropbox. SmartChef can't see anything else there.",
+        "disconnect": "Sign out of Dropbox",
+        "failed": "Could not connect to Dropbox.",
+        "privacyHint": "SmartChef only gets its own app folder. The sign-in stays on this device and in Setup Files you export."
       },
       "encryption": {
         "label": "Cifrado",
@@ -1866,7 +2049,11 @@
       "none": "Sin fuentes. Añade una abajo.",
       "noFeed": "Ese sitio no publica un feed que la app pueda leer.",
       "failed": "No se pudo acceder a esa dirección.",
-      "duplicate": "Ya está en la lista."
+      "duplicate": "Ya está en la lista.",
+      "searchUrl": "Search address",
+      "searchUrlSet": "Search: {{url}}",
+      "searchUrlHint": "For “Search the sites”: the address of the site's results page, with {q} where the words go. Leave empty to have it found automatically.",
+      "searchUrlInvalid": "An http(s) address containing {q} is needed."
     },
     "cookbooks": {
       "heading": "Recetarios compartidos",
@@ -2212,5 +2399,23 @@
     "pageOf": "Página {{page}} de {{total}}",
     "searchingSites": "Buscando en los sitios…",
     "notSearchable": "No se puede buscar en estos sitios, solo entre sus últimas publicaciones: {{names}}."
+  },
+  "siteSearch": {
+    "title": "Search the sites",
+    "subtitle": "One search across the sites you follow in Discover, beyond their feeds: only pages that really hold a recipe are shown.",
+    "toDiscover": "Discover",
+    "fromDiscover": "Search the sites",
+    "placeholder": "Search for a recipe, e.g. pasta, onion soup…",
+    "search": "Search",
+    "intro_one": "Type what you are looking for: the search runs on your {{count}} site.",
+    "intro_other": "Type what you are looking for: the search runs on all your {{count}} sites.",
+    "searching": "Searching the sites… {{done}} of {{total}}",
+    "failed": "Did not answer or block the app's requests: {{names}}.",
+    "unsearchable": "No search found for: {{names}}.",
+    "setSearchUrl": "Give their search address",
+    "empty": "No recipes found for “{{query}}”.",
+    "servings_one": "{{count}} serving",
+    "servings_other": "{{count}} servings",
+    "partial": "Partial matches"
   }
 }

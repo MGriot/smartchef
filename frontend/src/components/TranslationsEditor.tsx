@@ -6,6 +6,10 @@ export interface TranslationEntry {
   title?: string;
   description?: string;
   notes?: string;
+  storageInstructions?: string;
+  tips?: string;
+  groupName?: string;
+  quantityText?: string;
 }
 
 interface TranslationsEditorProps {

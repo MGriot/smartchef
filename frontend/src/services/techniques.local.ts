@@ -125,6 +125,7 @@ export async function createTechnique(d: TechniqueInput): Promise<{ id: string }
   );
   await upsertTechniqueTranslations(id, d.translations);
   await syncTechnique(id);
+  void import('../lib/remoteImages').then(({ localizeRemoteImagesSoon }) => localizeRemoteImagesSoon());
   return { id };
 }
 
@@ -135,6 +136,7 @@ export async function updateTechnique(id: string, d: TechniqueInput): Promise<vo
   );
   await upsertTechniqueTranslations(id, d.translations);
   await syncTechnique(id);
+  void import('../lib/remoteImages').then(({ localizeRemoteImagesSoon }) => localizeRemoteImagesSoon());
 }
 
 // Matches the real backend route: a real soft delete (unlike tools' route,

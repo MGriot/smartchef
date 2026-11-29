@@ -1,0 +1,1 @@
+Imported recipes keep their units: Smart Import now uses your library's units instead of translating them into Italian, and teaspoons no longer turn into tablespoons, or kilograms into grams. Text from web pages is now treated strictly as recipe material, never as instructions to the AI.

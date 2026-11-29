@@ -1,0 +1,1 @@
+Clearer AI instructions: recipe translation keeps traditional dish names like Carbonara, Check with AI no longer guesses diet tags from the ingredient list, and AI pictures follow your reference style more closely.

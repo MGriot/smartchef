@@ -52,31 +52,54 @@ export function similarity(a: string, b: string): number {
 // used by the Import review step to resolve a parsed unit word ("cucchiaino")
 // to a real units.id client-side, in both modes, without a network round trip.
 const UNIT_ALIASES: Record<string, string[]> = {
-  g: ['grammo', 'grammi', 'gr', 'g'],
-  kg: ['chilogrammo', 'chilogrammi', 'kilo', 'kg'],
-  ml: ['millilitro', 'millilitri', 'ml'],
-  l: ['litro', 'litri', 'lt'],
-  tbsp: ['cucchiaio', 'cucchiai', 'tbsp', 'cucchiaio da tavola'],
-  tsp: ['cucchiaino', 'cucchiaini', 'tsp'],
-  cup: ['tazza', 'tazze', 'cup'],
-  pz: ['pezzo', 'pezzi', 'pz', 'n.', 'numero', 'unità'],
-  'q.b.': ['quanto basta', 'qb', 'q.b.', 'a piacere', 'a gusto'],
+  g: ['grammo', 'grammi', 'gr', 'g', 'gram', 'grams', 'gramm'],
+  kg: ['chilogrammo', 'chilogrammi', 'kilo', 'kg', 'kilogram', 'kilograms'],
+  ml: ['millilitro', 'millilitri', 'ml', 'milliliter', 'milliliters', 'millilitre', 'millilitres'],
+  l: ['litro', 'litri', 'lt', 'liter', 'liters', 'litre', 'litres'],
+  tbsp: ['cucchiaio', 'cucchiai', 'tbsp', 'cucchiaio da tavola', 'tablespoon', 'tablespoons', 'tbs', 'el'],
+  tsp: ['cucchiaino', 'cucchiaini', 'tsp', 'teaspoon', 'teaspoons', 'tl'],
+  cup: ['tazza', 'tazze', 'cup', 'cups'],
+  pz: ['pezzo', 'pezzi', 'pz', 'n.', 'numero', 'unità', 'piece', 'pieces', 'pcs'],
+  'q.b.': ['quanto basta', 'qb', 'q.b.', 'a piacere', 'a gusto', 'to taste'],
 };
 
+/** Aliases long enough to be looked for INSIDE a longer wording
+ *  ("cucchiaini rasi"), longest first. Short ones ("g", "el", "n.") only
+ *  ever match whole: as substrings they matched everything — "kg" contains
+ *  "g", "cucchiaino" contains "cucchiai" — so teaspoons resolved to
+ *  tablespoons and kilograms to grams. */
+const SUBSTRING_ALIASES: Array<[string, string]> = Object.entries(UNIT_ALIASES)
+  .flatMap(([symbol, aliases]) => aliases.map((a) => [symbol, normalize(a)] as [string, string]))
+  .filter(([, a]) => a.length >= 4)
+  .sort((a, b) => b[1].length - a[1].length);
+
 /** Resolves free-text unit wording to a real units.id, given the full unit
- *  catalog (units.symbol/name). Alias table first, then a direct
- *  symbol/name match — same two-step fallback as the backend's matchUnit(). */
+ *  catalog (units.symbol/name). Exact before fuzzy: the unit's own symbol or
+ *  name, then a whole alias, and only then an alias found inside a longer
+ *  wording, longest alias first. Same order as the backend's matchUnit(). */
 export function matchUnitId(unitText: string | undefined, units: { id: string; symbol: string; name: string }[]): string | undefined {
-  if (!unitText) return undefined;
+  if (!unitText || !unitText.trim()) return undefined;
+  const raw = unitText.trim().toLowerCase();
   const norm = normalize(unitText);
+  const bySymbol = (symbol: string) => units.find((u) => u.symbol === symbol)?.id;
+
+  const exact = units.find((u) => u.symbol.toLowerCase() === raw || u.name.toLowerCase() === raw)
+    ?? units.find((u) => normalize(u.symbol) === norm || normalize(u.name) === norm);
+  if (exact) return exact.id;
+
   for (const [symbol, aliases] of Object.entries(UNIT_ALIASES)) {
-    if (aliases.some((a) => normalize(a) === norm || norm.includes(normalize(a)))) {
-      const unit = units.find((u) => u.symbol === symbol);
-      if (unit) return unit.id;
+    if (aliases.some((a) => normalize(a) === norm)) {
+      const id = bySymbol(symbol);
+      if (id) return id;
     }
   }
-  const direct = units.find((u) => u.symbol.toLowerCase() === unitText.toLowerCase() || u.name.toLowerCase() === unitText.toLowerCase());
-  return direct?.id;
+  for (const [symbol, alias] of SUBSTRING_ALIASES) {
+    if (` ${norm} `.includes(` ${alias}`) || norm.startsWith(alias)) {
+      const id = bySymbol(symbol);
+      if (id) return id;
+    }
+  }
+  return undefined;
 }
 
 /** Scores `name` against every candidate (optionally also against a plural

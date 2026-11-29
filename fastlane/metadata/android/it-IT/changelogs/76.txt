@@ -1,0 +1,1 @@
+Le funzioni AI gestiscono ora ogni campo della ricetta: l'Importazione intelligente legge le note dei passaggi e gli ingredienti alternativi, Unisci con l'AI li conserva, Controlla corregge i refusi nelle note e la traduzione copre le quantità a parole come q.b.

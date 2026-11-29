@@ -122,12 +122,32 @@ async function useIngredient(id: string, times: number) {
 }
 
 describe('loadImportCatalog()', () => {
-  it('returns empty lists for a fresh install, so the prompt is unchanged', async () => {
+  it('returns empty entity lists for a fresh install', async () => {
     const { initLocalSchema } = await import('../db/local');
     await initLocalSchema();
     const { loadImportCatalog } = await import('./importCatalog.local');
 
-    expect(await loadImportCatalog('it')).toEqual({ ingredients: [], tools: [], techniques: [] });
+    const catalog = await loadImportCatalog('it');
+    expect({ ingredients: catalog.ingredients, tools: catalog.tools, techniques: catalog.techniques })
+      .toEqual({ ingredients: [], tools: [], techniques: [] });
+  });
+
+  // Units travel by symbol so the model can write the symbol back, labelled
+  // in the content language when a translation exists, else by base name.
+  it('lists units by symbol, labelled in the requested language', async () => {
+    await seedLibrary();
+    const { query, queryOne } = await import('../db/local');
+    const unit = await queryOne<{ id: string; symbol: string; name: string }>('SELECT id, symbol, name FROM units LIMIT 1');
+    if (!unit) {
+      await query(`INSERT INTO units (id, name, symbol, unit_type) VALUES ('u-tbsp', 'Tablespoon', 'tbsp', 'volume')`);
+    }
+    const target = unit ?? { id: 'u-tbsp', symbol: 'tbsp', name: 'Tablespoon' };
+    await query(`DELETE FROM unit_translations WHERE unit_id = $1`, [target.id]);
+    await query(`INSERT INTO unit_translations (id, unit_id, language_code, name) VALUES ('ut-1', $1, 'it', 'Cucchiaio')`, [target.id]);
+
+    const { loadImportCatalog } = await import('./importCatalog.local');
+    expect((await loadImportCatalog('it')).units).toContainEqual({ name: target.symbol, translatedName: 'Cucchiaio' });
+    expect((await loadImportCatalog('fr')).units).toContainEqual({ name: target.symbol, translatedName: target.name });
   });
 
   it('labels every list in the requested language', async () => {
@@ -241,15 +261,28 @@ describe('loadImportCatalog()', () => {
     expect((await loadImportCatalog('it')).tools.map((t) => t.name)).toEqual(['Blender', 'Stand Mixer']);
   });
 
-  // Three lists, three queries. If this number climbs, something started
+  // Five lists, five queries. If this number climbs, something started
   // fanning out per row — see the header.
-  it('costs exactly three queries however big the library is', async () => {
+  it('costs exactly five queries however big the library is', async () => {
     await seedLibrary();
     await useIngredient('ing-butter', 4);
     const { loadImportCatalog } = await import('./importCatalog.local');
 
     queryCount = 0;
     await loadImportCatalog('it');
-    expect(queryCount).toBe(3);
+    expect(queryCount).toBe(5);
+  });
+
+  it('lists the live tags with their name in the content language', async () => {
+    await seedLibrary();
+    const { query } = await import('../db/local');
+    await query(`INSERT INTO tags (id, name, sort_order) VALUES ('t1', 'Dolce', 0), ('t2', 'Primo', 1)`);
+    await query(`INSERT INTO tags (id, name, deleted_at) VALUES ('t3', 'Vecchio', CURRENT_TIMESTAMP)`);
+    await query(`INSERT INTO tag_translations (id, tag_id, language_code, name) VALUES ('tt1', 't1', 'en', 'Dessert')`);
+    const { loadImportCatalog } = await import('./importCatalog.local');
+    expect((await loadImportCatalog('en')).tags).toEqual([
+      { name: 'Dolce', translatedName: 'Dessert' },
+      { name: 'Primo', translatedName: null },
+    ]);
   });
 });

@@ -1,0 +1,1 @@
+Smart Import now reuses the tags already in your library instead of adding near-duplicates, such as Dessert next to Dolce.

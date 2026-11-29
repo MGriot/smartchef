@@ -1,0 +1,1 @@
+Images added by link are now saved in your library, so they show on every device and work offline. Kitchen mode opens at the first step, and you can start it from the floating menu.

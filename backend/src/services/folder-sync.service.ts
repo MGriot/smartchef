@@ -78,7 +78,7 @@ interface SnapshotRecipe {
   languageCode: string | null; storageInstructions: string | null; tips: string | null;
   updatedAt: string; deletedAt: string | null;
   ingredients: SnapshotRecipeIngredient[]; steps: SnapshotRecipeStep[]; toolIds: string[];
-  translations: Array<{ lang: string; title?: string | null; description?: string | null }>;
+  translations: Array<{ lang: string; title?: string | null; description?: string | null; storageInstructions?: string | null; tips?: string | null }>;
 }
 
 export interface Snapshot {
@@ -220,7 +220,7 @@ async function loadRecipes(): Promise<SnapshotRecipe[]> {
     }
     const toolRows = await query<{ tool_id: string }>("SELECT tool_id FROM recipe_tools WHERE recipe_id=$1", [r.id]);
     const translations = await query<any>(
-      "SELECT language_code AS lang, title, description FROM recipe_translations WHERE recipe_id=$1", [r.id]
+      "SELECT language_code AS lang, title, description, storage_instructions AS \"storageInstructions\", tips FROM recipe_translations WHERE recipe_id=$1", [r.id]
     );
 
     out.push({
@@ -456,10 +456,10 @@ async function replaceRecipeNestedData(client: PoolClient, r: SnapshotRecipe): P
 
   await client.query("DELETE FROM recipe_translations WHERE recipe_id=$1", [r.id]);
   for (const t of r.translations) {
-    if (!t.lang || (!t.title && !t.description)) continue;
+    if (!t.lang || (!t.title && !t.description && !t.storageInstructions && !t.tips)) continue;
     await client.query(
-      "INSERT INTO recipe_translations (recipe_id, language_code, title, description) VALUES ($1,$2,$3,$4)",
-      [r.id, t.lang, t.title ?? null, t.description ?? null]
+      "INSERT INTO recipe_translations (recipe_id, language_code, title, description, storage_instructions, tips) VALUES ($1,$2,$3,$4,$5,$6)",
+      [r.id, t.lang, t.title ?? null, t.description ?? null, t.storageInstructions ?? null, t.tips ?? null]
     );
   }
 

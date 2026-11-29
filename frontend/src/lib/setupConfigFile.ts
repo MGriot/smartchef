@@ -82,6 +82,9 @@ export interface SetupFilePayload {
     engine?: 'git' | 'v2';
     /** Only in 'webdav' mode. The app password travels like the git token. */
     webdav?: { url: string; username: string; password: string } | null;
+    /** Only in 'dropbox' mode. The refresh token travels like the WebDAV
+     *  app password, protected by the file's passphrase. */
+    dropbox?: { appKey: string; refreshToken: string } | null;
     /** The sync v2 library key, as its recovery code, when there is one. */
     libraryKey?: string | null;
   };
@@ -242,7 +245,7 @@ function parseEnvelope(text: string, magic = SETUP_FILE_MAGIC): SetupFileEnvelop
 function assertPayload(value: unknown): SetupFilePayload {
   const payload = value as Partial<SetupFilePayload>;
   const sync = payload?.sync;
-  if (!sync || (sync.mode !== 'folder' && sync.mode !== 'git-remote' && sync.mode !== 'webdav')) {
+  if (!sync || (sync.mode !== 'folder' && sync.mode !== 'git-remote' && sync.mode !== 'webdav' && sync.mode !== 'dropbox')) {
     throw new SetupFileError('invalid-contents', i18n.t('setupFile.errors.noSettings'));
   }
   // A file whose git-remote block is missing a URL would import as "Git
@@ -253,6 +256,9 @@ function assertPayload(value: unknown): SetupFilePayload {
   }
   if (sync.mode === 'webdav' && !sync.webdav?.url) {
     throw new SetupFileError('invalid-contents', i18n.t('setupFile.errors.noRepoUrl'));
+  }
+  if (sync.mode === 'dropbox' && !sync.dropbox?.refreshToken) {
+    throw new SetupFileError('invalid-contents', i18n.t('setupFile.errors.noSettings'));
   }
   return payload as SetupFilePayload;
 }
@@ -313,6 +319,9 @@ export function describeSetupPayload(payload: SetupFilePayload): string {
   }
   if (mode === 'webdav' && payload.sync.webdav) {
     return `WebDAV — ${payload.sync.webdav.url}, syncing ${every} with the new sync engine.`;
+  }
+  if (mode === 'dropbox' && payload.sync.dropbox) {
+    return `Dropbox, syncing ${every} with the new sync engine.`;
   }
   return `Folder mode, syncing ${every}. You will still need to choose this device's own sync folder.`;
 }
