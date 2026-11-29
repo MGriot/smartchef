@@ -1,0 +1,1 @@
+Le ricette importate mantengono le loro unità: l'Importazione intelligente usa le unità della tua libreria invece di tradurle in italiano, e i cucchiaini non diventano più cucchiai, né i chilogrammi grammi. Il testo delle pagine web è ora trattato solo come materiale della ricetta, mai come istruzioni per l'AI.
