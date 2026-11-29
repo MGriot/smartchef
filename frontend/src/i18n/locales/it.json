@@ -629,6 +629,7 @@
         "tips": "Consigli",
         "storage": "Conservazione",
         "ingredientName": "Nome ingrediente {{n}}",
+        "groupName": "Titolo del gruppo",
         "stepTitle": "Titolo passaggio {{n}}",
         "stepText": "Testo passaggio {{n}}"
       },

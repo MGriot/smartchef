@@ -53,6 +53,8 @@ export function buildFixRequest(side: MismatchSide, draft: CheckDraft, cat: Chec
     recipe: { title: draft.title ?? '', servings: draft.servings ?? null },
     ingredients: ingredients.map((i, n) => ({
       i: n, name: ingredientLabel(i), quantity: i.quantity, quantityText: i.quantityText ?? null, unit: i.unitSymbol ?? null,
+      ...(i.groupName?.trim() ? { group: i.groupName.trim() } : {}),
+      ...(i.isOptional ? { optional: true } : {}),
     })),
     steps: (draft.steps ?? []).map((s, n) => ({ i: n, title: s.title, text: plainStepText(s.description, ingredients, cat) })),
     missing: mismatch.unlisted,

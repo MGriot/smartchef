@@ -629,6 +629,7 @@
         "tips": "Tips",
         "storage": "How to store",
         "ingredientName": "Ingredient {{n}} name",
+        "groupName": "Group heading",
         "stepTitle": "Step {{n}} title",
         "stepText": "Step {{n}} text"
       },
