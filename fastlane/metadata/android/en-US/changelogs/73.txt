@@ -1,0 +1,1 @@
+Translated recipes now translate storage instructions, tips and ingredient group headings too, with AI or by hand in the editor's translation view. They travel with sync and backups.
