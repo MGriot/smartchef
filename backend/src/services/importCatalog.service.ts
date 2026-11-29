@@ -36,6 +36,10 @@ export interface ImportCatalog {
    *  Italian whatever language the recipe was in. Optional so a catalog
    *  built before units were added still renders. */
   units?: ImportCatalogEntry[];
+  /** The library's recipe tags, so an import reuses "Dolce" rather than
+   *  adding "Dessert" beside it. Sent to every provider: a tag list is a
+   *  few hundred tokens at most. Optional for the same reason as units. */
+  tags?: ImportCatalogEntry[];
 }
 
 /** Why the ingredient list alone is capped: tools and techniques are a
@@ -51,7 +55,7 @@ export async function loadImportCatalog(
   lang?: string,
   maxIngredients: number = DEFAULT_MAX_INGREDIENTS
 ): Promise<ImportCatalog> {
-  const [ingredients, tools, techniques, units] = await Promise.all([
+  const [ingredients, tools, techniques, units, tags] = await Promise.all([
     // Usage-ordered, so when the cap does bite it drops the ingredients
     // this library barely uses rather than everything alphabetically after
     // "P" — which is what a plain ORDER BY name LIMIT would do.
@@ -93,6 +97,15 @@ export async function loadImportCatalog(
        ORDER BY u.symbol`,
       lang ? [lang] : []
     ),
+    query<Row>(
+      `SELECT t.name,
+              ${lang ? "tr.name AS translated_name" : "NULL AS translated_name"}
+       FROM tags t
+       ${lang ? "LEFT JOIN tag_translations tr ON tr.tag_id = t.id AND LOWER(tr.language_code) = LOWER($1)" : ""}
+       WHERE t.deleted_at IS NULL
+       ORDER BY t.sort_order, t.name`,
+      lang ? [lang] : []
+    ),
   ]);
 
   return {
@@ -100,6 +113,7 @@ export async function loadImportCatalog(
     tools: tools.map(toEntry),
     techniques: techniques.map(toEntry),
     units: units.map(toEntry),
+    tags: tags.map(toEntry),
   };
 }
 

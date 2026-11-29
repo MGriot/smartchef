@@ -68,3 +68,19 @@ describe('the recipe text is material, not instructions', () => {
     expect(out.match(/<\/?recipe_source>/g)).toEqual(['<recipe_source>', '</recipe_source>']);
   });
 });
+
+describe('tags in the import prompt', () => {
+  it('lists the library tags and asks to reuse them', async () => {
+    const { catalogSection } = await import('./llmParser.local');
+    const section = catalogSection({ ingredients: [], tools: [], techniques: [], tags: [{ name: 'Dolce', translatedName: 'Dessert' }] }, 'ollama');
+    expect(section).toContain('Tag: Dolce (Dessert)');
+    expect(section).toContain('mai un sinonimo o una traduzione');
+  });
+
+  it('a tag written as its translation or in another case becomes the library tag, once', async () => {
+    const { dropUnknownCatalogNames } = await import('./llmParser.local');
+    const catalog = { ingredients: [], tools: [], techniques: [], tags: [{ name: 'Dolce', translatedName: 'Dessert' }, { name: 'Senza glutine', translatedName: 'Gluten-free' }] };
+    const result = dropUnknownCatalogNames({ ingredients: [], warnings: [], tags: ['Dessert', 'dolce', 'gluten free', 'Natale'] }, catalog, 'gemini');
+    expect(result.tags).toEqual(['Dolce', 'Senza glutine', 'Natale']);
+  });
+});

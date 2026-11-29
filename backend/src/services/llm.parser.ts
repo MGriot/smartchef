@@ -193,6 +193,9 @@ export function catalogSection(catalog: ImportCatalog | null, provider: string):
   if (sent.units?.length) {
     lists.push(`Unità: ${sent.units.map(renderCatalogEntry).join(", ")}`);
   }
+  if (sent.tags?.length) {
+    lists.push(`Tag: ${sent.tags.map(renderCatalogEntry).join(", ")}`);
+  }
   if (!lists.length) return "";
 
   return `
@@ -205,7 +208,8 @@ Regole sul catalogo:
 - tools e techniques (negli step): quando la voce esiste a catalogo scrivi ESATTAMENTE il nome di catalogo al posto della dicitura della ricetta; solo se non esiste conia un nome nuovo, breve, generico e in inglese
 - Non forzare gli abbinamenti: se un ingrediente, uno strumento o una tecnica NON è nel catalogo, lascia catalogName a null (o conia un nome nuovo) invece di scegliere la voce "più vicina". "Margarina" non è "Butter", "Padella in ghisa" non è "Teglia"
 - Il campo name degli ingredienti negli step va copiato dal campo name della lista principale, MAI da catalogName
-- unit (negli ingredienti e negli step): le Unità sono scritte come "simbolo (nome)". Quando l'unità della ricetta è una di queste, in qualunque lingua o forma ("tablespoons", "cucchiai", "EL"), scrivi ESATTAMENTE il simbolo, fuori dalle parentesi. Se nessuna corrisponde, scrivi l'unità come la scrive la ricetta`;
+- unit (negli ingredienti e negli step): le Unità sono scritte come "simbolo (nome)". Quando l'unità della ricetta è una di queste, in qualunque lingua o forma ("tablespoons", "cucchiai", "EL"), scrivi ESATTAMENTE il simbolo, fuori dalle parentesi. Se nessuna corrisponde, scrivi l'unità come la scrive la ricetta
+- tags: scegli prima tra i Tag del catalogo che descrivono davvero il piatto, scrivendo ESATTAMENTE il nome fuori dalle parentesi. Conia un tag nuovo solo per un aspetto importante del piatto che nessun Tag del catalogo copre, e mai un sinonimo o una traduzione di un Tag esistente ("Dessert" quando c'è "Dolce")`;
 }
 
 /** The system prompt for one parse: the fixed rules, plus whatever the
@@ -247,8 +251,24 @@ function normalizeCatalogName(s: string): string {
  *  This lives here rather than in the UI because the parse functions are
  *  the only place that holds both the catalog and the response. */
 export function dropUnknownCatalogNames<
-  T extends { ingredients: Array<{ name: string; catalogName?: string | null }>; warnings: string[] }
+  T extends { ingredients: Array<{ name: string; catalogName?: string | null }>; warnings: string[]; tags?: string[] }
 >(result: T, catalog: ImportCatalog | null, provider: string): T {
+  // A tag written in another case, or as the tag's translation, is the
+  // library's tag: it is stored under the library's own name, once.
+  const tagKey = (s: string) => normalizeCatalogName(s).replace(/\s+/g, "");
+  const tagByKey = new Map<string, string>();
+  for (const entry of catalog?.tags ?? []) {
+    tagByKey.set(tagKey(entry.name), entry.name);
+    if (entry.translatedName) tagByKey.set(tagKey(entry.translatedName), entry.name);
+  }
+  if (result.tags?.length && tagByKey.size) {
+    const tags: string[] = [];
+    for (const tag of result.tags) {
+      const name = tagByKey.get(tagKey(tag)) ?? tag;
+      if (!tags.some((t) => t.toLowerCase() === name.toLowerCase())) tags.push(name);
+    }
+    result.tags = tags;
+  }
   // catalogSentTo(), not `catalog` — on a tier that withholds the
   // ingredient list, every claim the model makes about it is a guess, and
   // a guess that happens to name a real row is still a guess. Dropping it

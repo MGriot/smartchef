@@ -261,15 +261,28 @@ describe('loadImportCatalog()', () => {
     expect((await loadImportCatalog('it')).tools.map((t) => t.name)).toEqual(['Blender', 'Stand Mixer']);
   });
 
-  // Four lists, four queries. If this number climbs, something started
+  // Five lists, five queries. If this number climbs, something started
   // fanning out per row — see the header.
-  it('costs exactly four queries however big the library is', async () => {
+  it('costs exactly five queries however big the library is', async () => {
     await seedLibrary();
     await useIngredient('ing-butter', 4);
     const { loadImportCatalog } = await import('./importCatalog.local');
 
     queryCount = 0;
     await loadImportCatalog('it');
-    expect(queryCount).toBe(4);
+    expect(queryCount).toBe(5);
+  });
+
+  it('lists the live tags with their name in the content language', async () => {
+    await seedLibrary();
+    const { query } = await import('../db/local');
+    await query(`INSERT INTO tags (id, name, sort_order) VALUES ('t1', 'Dolce', 0), ('t2', 'Primo', 1)`);
+    await query(`INSERT INTO tags (id, name, deleted_at) VALUES ('t3', 'Vecchio', CURRENT_TIMESTAMP)`);
+    await query(`INSERT INTO tag_translations (id, tag_id, language_code, name) VALUES ('tt1', 't1', 'en', 'Dessert')`);
+    const { loadImportCatalog } = await import('./importCatalog.local');
+    expect((await loadImportCatalog('en')).tags).toEqual([
+      { name: 'Dolce', translatedName: 'Dessert' },
+      { name: 'Primo', translatedName: null },
+    ]);
   });
 });
