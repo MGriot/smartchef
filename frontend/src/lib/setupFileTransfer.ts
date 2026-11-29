@@ -47,15 +47,16 @@ export interface SetupFileDestination {
  *  The sync folder itself is not portable and is left out on purpose — see
  *  the header of setupConfigFile.ts. */
 export async function buildSetupPayload(deviceName?: string | null): Promise<SetupFilePayload> {
-  const [{ getSyncEngine, getWebDavConfig, getLibraryKey }, { formatRecoveryKey }] = await Promise.all([
+  const [{ getSyncEngine, getWebDavConfig, getDropboxConfig, getLibraryKey }, { formatRecoveryKey }] = await Promise.all([
     import('./sync/syncSettings'), import('./changeLog/libraryStore'),
   ]);
-  const [mode, interval, gitRemote, engine, webdav, libraryKey] = await Promise.all([
+  const [mode, interval, gitRemote, engine, webdav, dropbox, libraryKey] = await Promise.all([
     getSyncMode(),
     getSyncInterval(),
     getGitRemoteConfig(),
     getSyncEngine(),
     getWebDavConfig(),
+    getDropboxConfig(),
     getLibraryKey(),
   ]);
   return {
@@ -74,6 +75,7 @@ export async function buildSetupPayload(deviceName?: string | null): Promise<Set
         : null,
       engine,
       webdav: mode === 'webdav' && webdav ? webdav : null,
+      dropbox: mode === 'dropbox' && dropbox ? dropbox : null,
       libraryKey: libraryKey ? formatRecoveryKey(libraryKey) : null,
     },
     cookbooks: await (await import('../services/sharedCookbooks.local')).listCookbooks(),
@@ -138,6 +140,10 @@ export async function applySetupPayload(payload: SetupFilePayload): Promise<Appl
     const { setWebDavConfig } = await import('./sync/syncSettings');
     await setWebDavConfig(payload.sync.webdav);
   }
+  if (payload.sync.dropbox) {
+    const { setDropboxConfig } = await import('./sync/syncSettings');
+    await setDropboxConfig(payload.sync.dropbox);
+  }
   if (Array.isArray(payload.cookbooks) && payload.cookbooks.length > 0) {
     const { joinCookbooks } = await import('../services/sharedCookbooks.local');
     await joinCookbooks(payload.cookbooks);
@@ -150,7 +156,7 @@ export async function applySetupPayload(payload: SetupFilePayload): Promise<Appl
   // The library's other devices sync with v2: this one joins them. A device
   // being set up has nothing of its own to publish yet, so no whole-library
   // seed is needed — every later save is recorded in full the first time.
-  if (payload.sync.engine === 'v2' || mode === 'webdav') {
+  if (payload.sync.engine === 'v2' || mode === 'webdav' || mode === 'dropbox') {
     const [{ setSyncEngine }, { setChangeLogEnabled }] = await Promise.all([
       import('./sync/syncSettings'), import('../services/changeLog.local'),
     ]);

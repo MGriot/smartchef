@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from '../i18n';
 import ConflictsCard from '../components/sync/ConflictResolver';
 import SharedCookbooksCard from '../components/sync/SharedCookbooks';
+import DropboxConnect from '../components/sync/DropboxConnect';
 import Modal, { ModalCancelButton, ModalSubmitButton } from '../components/Modal';
 // Module-level helpers below take `t` as a parameter rather than reaching
 // for a singleton: they are plain functions, not components, so there is no
@@ -29,7 +30,7 @@ import type { StandaloneProfile } from '../lib/standalone';
 import type { MigrationSummary } from '../lib/storageMigration';
 import type { SyncResult, ReplacePreview } from '../lib/sync/gitSync';
 import type { TransferProgress } from '../lib/sync/gitObjectTransport';
-import type { SyncInterval, SyncIntervalUnit, GitRemoteAccessProblem, ConflictPolicy } from '../lib/sync/syncSettings';
+import type { SyncInterval, SyncIntervalUnit, GitRemoteAccessProblem, ConflictPolicy, SyncMode } from '../lib/sync/syncSettings';
 import type { RemoteAccessKind, RemoteAccessResult } from '../lib/sync/remoteAccessProbe';
 import { RemoteAccessNotice } from '../components/RemoteAccessNotice';
 import { checkTokenShape } from '../lib/sync/tokenShape';
@@ -225,7 +226,8 @@ function FolderSyncCard() {
   // just this profile — only an admin profile may change them (mirrors the
   // same admin-only gating server mode already applies to Manage Users).
   const [isAdmin, setIsAdmin] = useState(false);
-  const [syncMode, setSyncModeState] = useState<'folder' | 'git-remote' | 'webdav'>('folder');
+  const [syncMode, setSyncModeState] = useState<SyncMode>('folder');
+  const [dropboxConnected, setDropboxConnected] = useState(false);
   const [webdavUrl, setWebdavUrl] = useState('');
   const [webdavUsername, setWebdavUsername] = useState('');
   const [webdavPassword, setWebdavPassword] = useState('');
@@ -406,7 +408,8 @@ function FolderSyncCard() {
 
       const mode = await getSyncMode();
       setSyncModeState(mode);
-      const { getSyncEngine, getWebDavConfig, getLibraryKey, getEncryptNewLibrary } = await import('../lib/sync/syncSettings');
+      const { getSyncEngine, getWebDavConfig, getDropboxConfig, getLibraryKey, getEncryptNewLibrary } = await import('../lib/sync/syncSettings');
+      setDropboxConnected(!!(await getDropboxConfig()));
       setSyncEngineState(await getSyncEngine());
       setEncryptNewState(await getEncryptNewLibrary());
       const libraryKey = await getLibraryKey();
@@ -681,12 +684,13 @@ function FolderSyncCard() {
     }
   };
 
-  const handleSelectMode = async (mode: 'folder' | 'git-remote' | 'webdav') => {
+  const handleSelectMode = async (mode: SyncMode) => {
     setSyncModeState(mode);
     setError(null);
     setConnectionTestResult(null);
-    // WebDAV is saved with its form (it needs a URL before it can sync).
-    if (mode === 'webdav') return;
+    // WebDAV and Dropbox are saved with their forms (each needs a sign-in
+    // before it can sync).
+    if (mode === 'webdav' || mode === 'dropbox') return;
     const { setSyncMode } = await import('../lib/sync/syncSettings');
     await setSyncMode(mode);
     if (mode === 'folder' && folderPath) await handleSyncNow();
@@ -715,6 +719,28 @@ function FolderSyncCard() {
       setError(err instanceof Error ? err.message : t('account.folderSync.syncFailed'));
     } finally {
       setSavingWebdav(false);
+    }
+  };
+
+  /** Dropbox, like WebDAV, syncs only with sync v2: once signed in, this
+   *  device moves onto v2 when it isn't there yet. */
+  const handleDropboxConnected = async () => {
+    setError(null);
+    setDropboxConnected(true);
+    try {
+      const { setSyncMode, getSyncEngine } = await import('../lib/sync/syncSettings');
+      await setSyncMode('dropbox');
+      if ((await getSyncEngine()) === 'v2') {
+        await handleSyncNow();
+      } else {
+        const runner = await import('../lib/sync/syncV2Runner');
+        const r = await runner.switchToSyncV2();
+        setResult(r);
+        setLastSyncAt(r.lastSyncAt);
+        setSyncEngineState('v2');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('account.folderSync.syncFailed'));
     }
   };
 
@@ -796,7 +822,7 @@ function FolderSyncCard() {
   if (!isAdmin) {
     // A non-admin cannot set sync up, so on a device where nobody has, a
     // "Sync now" button would only ever fail: say who can set it up instead.
-    const configured = syncMode === 'folder' ? !!folderPath : syncMode === 'git-remote' ? !!gitRemoteUrl : !!webdavUrl;
+    const configured = syncMode === 'folder' ? !!folderPath : syncMode === 'git-remote' ? !!gitRemoteUrl : syncMode === 'dropbox' ? dropboxConnected : !!webdavUrl;
     const tone = !configured ? 'idle' : pauseReason || error ? 'warn' : lastSyncAt ? 'ok' : 'idle';
     return (
       <div className="bg-white dark:bg-zinc-900 rounded-3xl sm:rounded-[40px] p-5 sm:p-10 shadow-sm border border-zinc-100 dark:border-zinc-800 space-y-5">
@@ -1036,7 +1062,7 @@ function FolderSyncCard() {
         <SettingsGroup icon="cloud" title={t('account.syncGroups.where.title')} hint={t('account.syncGroups.where.hint')}>
           <div>
             <label className="block text-[10px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest mb-2">{t('account.folderSync.syncMode')}</label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => handleSelectMode('folder')}
@@ -1065,10 +1091,20 @@ function FolderSyncCard() {
                 <p className="text-sm font-black text-zinc-900 dark:text-zinc-100">{t('account.folderSync.webdav.mode')}</p>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{t('account.folderSync.webdav.modeHint')}</p>
               </button>
+              <button
+                type="button"
+                onClick={() => handleSelectMode('dropbox')}
+                className={`text-left p-4 rounded-2xl border transition-colors ${syncMode === 'dropbox' ? 'border-primary bg-primary/5' : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}
+              >
+                <p className="text-sm font-black text-zinc-900 dark:text-zinc-100">{t('account.folderSync.dropbox.mode')}</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{t('account.folderSync.dropbox.modeHint')}</p>
+              </button>
             </div>
           </div>
 
-          {syncMode === 'webdav' ? (
+          {syncMode === 'dropbox' ? (
+            <DropboxConnect onConnected={handleDropboxConnected} onDisconnected={() => setDropboxConnected(false)} />
+          ) : syncMode === 'webdav' ? (
             <div className="space-y-4 bg-zinc-50 dark:bg-zinc-900 rounded-2xl p-5">
               <div>
                 <label className="block text-[10px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest mb-2">{t('account.folderSync.webdav.url')}</label>
@@ -1237,7 +1273,7 @@ function FolderSyncCard() {
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    disabled={switchingEngine || syncing || (engine === 'git' && syncMode === 'webdav')}
+                    disabled={switchingEngine || syncing || (engine === 'git' && (syncMode === 'webdav' || syncMode === 'dropbox'))}
                     onClick={() => void handleSyncEngineChange(engine)}
                     className={`text-left rounded-2xl border-2 p-3 transition-colors disabled:opacity-50 ${active ? 'border-primary bg-primary/5' : 'border-zinc-100 dark:border-zinc-800 hover:border-zinc-200 dark:hover:border-zinc-700'}`}
                   >

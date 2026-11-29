@@ -29,7 +29,7 @@ import { storeFromTransport, type SyncStore } from '../changeLog/store';
 import { openLibraryStore, type Keyring } from '../changeLog/libraryStore';
 import { defaultImageFs } from '../localImages';
 import {
-  getConflictPolicy, getEncryptNewLibrary, getGitRemoteConfig, getLibraryKey, getSyncMode, getWebDavConfig, setLibraryKey, setSyncEngine,
+  getConflictPolicy, getDropboxConfig, getEncryptNewLibrary, getGitRemoteConfig, getLibraryKey, getSyncMode, getWebDavConfig, isV2OnlyMode, setLibraryKey, setSyncEngine,
 } from './syncSettings';
 
 /** This device's library key, kept in its settings. */
@@ -45,6 +45,12 @@ export async function getV2Store(): Promise<SyncStore | null> {
     if (!config) return null;
     const { createWebDavStore } = await import('../changeLog/webdavStore');
     return createWebDavStore(config);
+  }
+  if (mode === 'dropbox') {
+    const config = await getDropboxConfig();
+    if (!config) return null;
+    const { createDropboxStore } = await import('../changeLog/dropboxStore');
+    return createDropboxStore(config);
   }
   if (mode === 'git-remote') {
     const config = await getGitRemoteConfig();
@@ -176,9 +182,9 @@ export async function switchToSyncV2(): Promise<SyncResult> {
 
 /** Back to the git engine on this device. The change log is kept (and
  *  stops recording), so switching forward again resumes where it was.
- *  Not available on WebDAV, which only v2 can sync through. */
+ *  Not available on WebDAV or Dropbox, which only v2 can sync through. */
 export async function switchBackToGit(): Promise<void> {
-  if ((await getSyncMode()) === 'webdav') throw new Error('WebDAV syncs only with the new engine. Pick a Sync Folder or a git server first.');
+  if (isV2OnlyMode(await getSyncMode())) throw new Error('WebDAV and Dropbox sync only with the new engine. Pick a Sync Folder or a git server first.');
   const { setChangeLogEnabled } = await import('../../services/changeLog.local');
   await setSyncEngine('git');
   await setChangeLogEnabled(false);

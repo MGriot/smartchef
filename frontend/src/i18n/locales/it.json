@@ -1809,6 +1809,23 @@
         "save": "Salva e sincronizza",
         "saving": "Connessione…"
       },
+      "dropbox": {
+        "mode": "Dropbox",
+        "modeHint": "Il tuo account Dropbox, nella sua cartella dell'app. Usa il nuovo motore di sincronizzazione.",
+        "appKey": "Chiave dell'app Dropbox",
+        "appKeyHint": "Dalla Dropbox App Console: crea un'app con accesso \"App folder\" e i permessi files.content.read, files.content.write e files.metadata.read, poi copia qui la sua App key.",
+        "needAppKey": "Inserisci prima la chiave dell'app qui sopra.",
+        "step1": "1. Autorizza SmartChef in Dropbox",
+        "open": "Apri Dropbox",
+        "step2": "2. Incolla il codice che ti mostra Dropbox",
+        "connect": "Collega e sincronizza",
+        "connecting": "Collegamento…",
+        "connected": "Questo dispositivo è collegato a Dropbox",
+        "connectedHint": "La libreria è in Apps/SmartChef nel tuo Dropbox. SmartChef non vede nient'altro.",
+        "disconnect": "Esci da Dropbox",
+        "failed": "Impossibile collegarsi a Dropbox.",
+        "privacyHint": "SmartChef ha accesso solo alla propria cartella dell'app. L'accesso resta su questo dispositivo e nei File di configurazione che esporti."
+      },
       "encryption": {
         "label": "Crittografia",
         "hint": "Il cloud conserva questa libreria cifrata. Ogni dispositivo ha bisogno di questa chiave di recupero, inclusa nel file di configurazione. Conservane una copia al sicuro: senza di essa la copia sincronizzata non si può leggere.",

@@ -1809,6 +1809,23 @@
         "save": "Save and sync",
         "saving": "Connecting…"
       },
+      "dropbox": {
+        "mode": "Dropbox",
+        "modeHint": "Your Dropbox account, in its own app folder. Uses the new sync engine.",
+        "appKey": "Dropbox app key",
+        "appKeyHint": "From the Dropbox App Console: create an app with \"App folder\" access and the files.content.read, files.content.write and files.metadata.read permissions, then copy its App key here.",
+        "needAppKey": "Enter the app key above first.",
+        "step1": "1. Allow SmartChef in Dropbox",
+        "open": "Open Dropbox",
+        "step2": "2. Paste the code Dropbox shows you",
+        "connect": "Connect and sync",
+        "connecting": "Connecting…",
+        "connected": "This device is signed in to Dropbox",
+        "connectedHint": "The library is kept in Apps/SmartChef in your Dropbox. SmartChef can't see anything else there.",
+        "disconnect": "Sign out of Dropbox",
+        "failed": "Could not connect to Dropbox.",
+        "privacyHint": "SmartChef only gets its own app folder. The sign-in stays on this device and in Setup Files you export."
+      },
       "encryption": {
         "label": "Encryption",
         "hint": "Your cloud stores this library encrypted. Every device needs this recovery key, which the Setup File carries. Keep a copy somewhere safe: without it, the synced copy cannot be read.",
