@@ -2,8 +2,9 @@
 // SmartChef — Editing a recipe's translations, one language at a time
 //
 // A recipe's translatable text lives in three places in the editor's
-// draft: the recipe's own `translations` (title, description), each step's
-// (title, description, notes) and each ingredient row's (notes). The
+// draft: the recipe's own `translations` (title, description, storage,
+// tips), each step's (title, description, notes) and each ingredient row's
+// (notes, group header). The
 // editor used to show one free-text "lang" list per place, so editing the
 // English version meant opening a dozen little lists and typing "en" into
 // each. These helpers let the editor pick ONE language and read or write
@@ -17,9 +18,20 @@ export interface TrEntry {
   title?: string;
   description?: string;
   notes?: string;
+  storageInstructions?: string;
+  tips?: string;
+  groupName?: string;
 }
 
-export type TrField = 'title' | 'description' | 'notes';
+export type TrField = 'title' | 'description' | 'notes' | 'storageInstructions' | 'tips' | 'groupName';
+
+const TR_FIELDS: TrField[] = ['title', 'description', 'notes', 'storageInstructions', 'tips', 'groupName'];
+
+/** Whether an entry still says anything. Every field counts: an entry kept
+ *  alive only by its tips must not vanish when its title is cleared. */
+function hasText(entry: Partial<TrEntry> | undefined): boolean {
+  return TR_FIELDS.some((f) => !!entry?.[f]?.trim());
+}
 
 interface Translatable {
   translations?: TrEntry[] | null;
@@ -28,8 +40,10 @@ interface Translatable {
 export interface TranslatableDraft extends Translatable {
   title?: string | null;
   description?: string | null;
+  storage_instructions?: string | null;
+  tips?: string | null;
   steps?: Array<Translatable & { title?: string | null; description?: string | null; notes?: string | null }>;
-  ingredients?: Array<Translatable & { notes?: string | null }>;
+  ingredients?: Array<Translatable & { notes?: string | null; groupName?: string | null }>;
 }
 
 /** The entry for `lang` on one translatable thing, if there is one. */
@@ -44,7 +58,7 @@ export function withField<T extends Translatable>(item: T, lang: string, field: 
   const list = [...(item.translations ?? [])];
   const at = list.findIndex((t) => t.lang === lang);
   const next: TrEntry = { ...(at >= 0 ? list[at] : { lang }), [field]: value };
-  const empty = !next.title?.trim() && !next.description?.trim() && !next.notes?.trim();
+  const empty = !hasText(next);
   if (at >= 0) {
     if (empty) list.splice(at, 1);
     else list[at] = next;
@@ -60,7 +74,7 @@ export function languagesIn(draft: TranslatableDraft): string[] {
   const seen: string[] = [];
   const visit = (item?: Translatable | null) => {
     for (const t of item?.translations ?? []) {
-      if (t.lang && !seen.includes(t.lang) && (t.title?.trim() || t.description?.trim() || t.notes?.trim())) seen.push(t.lang);
+      if (t.lang && !seen.includes(t.lang) && hasText(t)) seen.push(t.lang);
     }
   };
   visit(draft);
@@ -81,12 +95,19 @@ export function completeness(draft: TranslatableDraft, lang: string): { done: nu
   };
   count(draft.title, draft, 'title');
   count(draft.description, draft, 'description');
+  count(draft.storage_instructions, draft, 'storageInstructions');
+  count(draft.tips, draft, 'tips');
   for (const s of draft.steps ?? []) {
     count(s.title, s, 'title');
     count(s.description, s, 'description');
     count(s.notes, s, 'notes');
   }
-  for (const i of draft.ingredients ?? []) count(i.notes, i, 'notes');
+  const rows = draft.ingredients ?? [];
+  rows.forEach((i, n) => {
+    count(i.notes, i, 'notes');
+    // A group header is one thing to translate, however many rows repeat it.
+    if (groupStartsAt(rows, n)) count(i.groupName, i, 'groupName');
+  });
   return { done, total };
 }
 
@@ -100,11 +121,32 @@ export function withoutLanguage<T extends TranslatableDraft>(draft: T, lang: str
   };
 }
 
+/** Whether ingredient row `n` is where a group header is drawn: it has
+ *  one, and the row before it has a different one (or none). */
+export function groupStartsAt(rows: Array<{ groupName?: string | null }>, n: number): boolean {
+  const name = rows[n]?.groupName?.trim();
+  return !!name && (n === 0 || rows[n - 1]?.groupName?.trim() !== name);
+}
+
+/** The ingredient rows draft with `lang`'s group header `original` set to
+ *  `value` on every row that carries that header. */
+export function withGroupName<R extends Translatable & { groupName?: string | null }>(rows: R[], lang: string, original: string, value: string): R[] {
+  return rows.map((row) => (row.groupName?.trim() === original.trim() ? withField(row, lang, 'groupName', value) : row));
+}
+
 export interface MachineTranslation {
   title: string;
   description: string | null;
+  storageInstructions?: string | null;
+  tips?: string | null;
   steps: Array<{ id: string; title: string | null; description: string; notes: string | null }>;
   ingredientNotes: Array<{ id: string; notes: string }>;
+  /** Each distinct group header once, keyed "g1", "g2"… */
+  ingredientGroups?: Array<{ id: string; name: string }>;
+}
+
+function distinctGroups(draft: TranslatableDraft): string[] {
+  return [...new Set((draft.ingredients ?? []).map((i) => i.groupName?.trim()).filter((g): g is string => !!g))];
 }
 
 /** What to send for an AI translation of the draft: keys are positions
@@ -113,8 +155,11 @@ export function machineTranslationInput(draft: TranslatableDraft): MachineTransl
   return {
     title: draft.title ?? '',
     description: draft.description ?? null,
+    storageInstructions: draft.storage_instructions ?? null,
+    tips: draft.tips ?? null,
     steps: (draft.steps ?? []).map((s, n) => ({ id: `s${n}`, title: s.title ?? null, description: s.description ?? '', notes: s.notes ?? null })),
     ingredientNotes: (draft.ingredients ?? []).flatMap((i, n) => (i.notes?.trim() ? [{ id: `i${n}`, notes: i.notes }] : [])),
+    ingredientGroups: distinctGroups(draft).map((name, i) => ({ id: `g${i + 1}`, name })),
   };
 }
 
@@ -126,6 +171,14 @@ export function applyMachineTranslation<T extends TranslatableDraft>(draft: T, l
 
   let next: T = fill(draft, 'title', tr.title);
   next = fill(next, 'description', tr.description);
+  next = fill(next, 'storageInstructions', draft.storage_instructions?.trim() ? tr.storageInstructions : null);
+  next = fill(next, 'tips', draft.tips?.trim() ? tr.tips : null);
+  const groups = distinctGroups(draft);
+  const groupBySource = new Map<string, string>();
+  for (const g of tr.ingredientGroups ?? []) {
+    const source = groups[Number(g.id.slice(1)) - 1];
+    if (source && g.name?.trim()) groupBySource.set(source, g.name);
+  }
   const stepById = new Map(tr.steps.map((s) => [s.id, s]));
   const noteById = new Map(tr.ingredientNotes.map((n) => [n.id, n.notes]));
   if (draft.steps) {
@@ -141,7 +194,11 @@ export function applyMachineTranslation<T extends TranslatableDraft>(draft: T, l
     };
   }
   if (draft.ingredients) {
-    next = { ...next, ingredients: draft.ingredients.map((i, n) => fill(i, 'notes', noteById.get(`i${n}`))) };
+    next = {
+      ...next,
+      ingredients: draft.ingredients.map((i, n) =>
+        fill(fill(i, 'notes', noteById.get(`i${n}`)), 'groupName', i.groupName?.trim() ? groupBySource.get(i.groupName.trim()) : null)),
+    };
   }
   return next;
 }

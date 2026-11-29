@@ -103,15 +103,15 @@ export interface Snapshot {
        *  db/migrations/042_recipe_ingredient_substitutes.sql. A backup that
        *  dropped it would restore the substitutes as extra ingredients. */
       substituteFor?: number | null;
-      translations?: Array<{ lang: string; notes?: string | null }>;
+      translations?: Array<{ lang: string; notes?: string | null; groupName?: string | null }>;
     }>;
     steps?: Array<{
       stepNumber: number; title?: string | null; description: string; durationMin?: number | null;
       toolIds?: string[]; techniqueIds?: string[]; notes?: string | null; imageUrl?: string | null; stepIngredients?: unknown;
-      translations?: Array<{ lang: string; title?: string | null; description?: string | null }>;
+      translations?: Array<{ lang: string; title?: string | null; description?: string | null; notes?: string | null }>;
     }>;
     toolIds?: string[];
-    translations?: Array<{ lang: string; title?: string | null; description?: string | null }>;
+    translations?: Array<{ lang: string; title?: string | null; description?: string | null; storageInstructions?: string | null; tips?: string | null }>;
   }>;
 }
 
@@ -257,17 +257,17 @@ export async function exportSnapshot(): Promise<Snapshot> {
       'SELECT technique_id, language_code, name, description FROM technique_translations', 'technique_id'),
     groupByKey<Record<string, unknown>>(
       'SELECT * FROM recipe_ingredients ORDER BY recipe_id, sort_order', 'recipe_id'),
-    groupByKey<{ recipe_ingredient_id: string; language_code: string; notes: string | null }>(
-      'SELECT recipe_ingredient_id, language_code, notes FROM recipe_ingredient_translations', 'recipe_ingredient_id'),
+    groupByKey<{ recipe_ingredient_id: string; language_code: string; notes: string | null; group_name: string | null }>(
+      'SELECT recipe_ingredient_id, language_code, notes, group_name FROM recipe_ingredient_translations', 'recipe_ingredient_id'),
     query<{ id: string; symbol: string }>('SELECT id, symbol FROM units'),
     groupByKey<Record<string, unknown>>(
       'SELECT * FROM recipe_steps ORDER BY recipe_id, step_number', 'recipe_id'),
-    groupByKey<{ step_id: string; language_code: string; title: string | null; description: string | null }>(
-      'SELECT step_id, language_code, title, description FROM recipe_step_translations', 'step_id'),
+    groupByKey<{ step_id: string; language_code: string; title: string | null; description: string | null; notes: string | null }>(
+      'SELECT step_id, language_code, title, description, notes FROM recipe_step_translations', 'step_id'),
     groupByKey<{ recipe_id: string; tool_id: string }>(
       'SELECT recipe_id, tool_id FROM recipe_tools', 'recipe_id'),
-    groupByKey<{ recipe_id: string; language_code: string; title: string | null; description: string | null }>(
-      'SELECT recipe_id, language_code, title, description FROM recipe_translations', 'recipe_id'),
+    groupByKey<{ recipe_id: string; language_code: string; title: string | null; description: string | null; storage_instructions: string | null; tips: string | null }>(
+      'SELECT recipe_id, language_code, title, description, storage_instructions, tips FROM recipe_translations', 'recipe_id'),
   ]);
 
   const unitSymbolById = new Map(unitRows.map(u => [u.id, u.symbol]));
@@ -318,17 +318,21 @@ export async function exportSnapshot(): Promise<Snapshot> {
       unitSymbol: ri.unit_id ? unitSymbolById.get(ri.unit_id as string) ?? null : null,
       notes: ri.notes as string | null, isOptional: !!ri.is_optional, groupName: ri.group_name as string | null,
       substituteFor: (ri.substitute_for as number | null) ?? null,
-      translations: (riTranslations.get(ri.id as string) ?? []).map(t => ({ lang: t.language_code, notes: t.notes })),
+      translations: (riTranslations.get(ri.id as string) ?? []).map(t => ({ lang: t.language_code, notes: t.notes, ...(t.group_name ? { groupName: t.group_name } : {}) })),
     })),
     steps: (stepRows.get(r.id as string) ?? []).map(st => ({
       stepNumber: st.step_number as number, title: st.title as string | null, description: st.description as string, durationMin: st.duration_min as number | null,
       toolIds: JSON.parse((st.tool_ids as string) ?? '[]'), techniqueIds: JSON.parse((st.technique_ids as string) ?? '[]'),
       notes: st.notes as string | null, imageUrl: st.image_url as string | null,
       stepIngredients: JSON.parse((st.step_ingredients as string) ?? '[]'),
-      translations: (stepTranslations.get(st.id as string) ?? []).map(t => ({ lang: t.language_code, title: t.title, description: t.description })),
+      translations: (stepTranslations.get(st.id as string) ?? []).map(t => ({ lang: t.language_code, title: t.title, description: t.description, ...(t.notes ? { notes: t.notes } : {}) })),
     })),
     toolIds: (recipeToolRows.get(r.id as string) ?? []).map(t => t.tool_id),
-    translations: (recipeTranslations.get(r.id as string) ?? []).map(t => ({ lang: t.language_code, title: t.title, description: t.description })),
+    translations: (recipeTranslations.get(r.id as string) ?? []).map(t => ({
+      lang: t.language_code, title: t.title, description: t.description,
+      ...(t.storage_instructions ? { storageInstructions: t.storage_instructions } : {}),
+      ...(t.tips ? { tips: t.tips } : {}),
+    })),
   }));
 
   return { formatVersion: 1, categories, tags, ingredients, tools, techniques, recipes };

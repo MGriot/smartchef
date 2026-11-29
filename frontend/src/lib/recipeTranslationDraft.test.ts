@@ -78,3 +78,39 @@ describe('libraryNameIn', () => {
     expect(libraryNameIn(undefined, 'en')).toBeNull();
   });
 });
+
+describe('storage, tips and group headers', () => {
+  const salad = (): TranslatableDraft => ({
+    title: 'Insalata', description: null, storage_instructions: 'In frigo', tips: 'Condire tardi', translations: [],
+    steps: [],
+    ingredients: [
+      { notes: null, groupName: 'Per il condimento', translations: [] },
+      { notes: null, groupName: 'Per il condimento', translations: [] },
+      { notes: null, groupName: null, translations: [] },
+    ],
+  });
+
+  it('a language kept alive only by its tips survives clearing the title', () => {
+    let d = withField(salad(), 'en', 'title', 'Salad');
+    d = withField(d, 'en', 'tips', 'Dress late');
+    d = withField(d, 'en', 'title', '');
+    expect(entryFor(d, 'en')).toEqual({ lang: 'en', title: '', tips: 'Dress late' });
+    expect(languagesIn(d)).toEqual(['en']);
+  });
+
+  it('sends each group header once and fills every row that carries it', () => {
+    const input = machineTranslationInput(salad());
+    expect(input.storageInstructions).toBe('In frigo');
+    expect(input.ingredientGroups).toEqual([{ id: 'g1', name: 'Per il condimento' }]);
+    const out = applyMachineTranslation(salad(), 'en', {
+      ...input, title: 'Salad', storageInstructions: 'In the fridge', tips: 'Dress late',
+      ingredientGroups: [{ id: 'g1', name: 'For the dressing' }],
+    });
+    expect(entryFor(out, 'en')).toMatchObject({ storageInstructions: 'In the fridge', tips: 'Dress late' });
+    expect(out.ingredients!.map((i) => entryFor(i, 'en')?.groupName)).toEqual(['For the dressing', 'For the dressing', undefined]);
+  });
+
+  it('counts a repeated header once', () => {
+    expect(completeness(salad(), 'en')).toEqual({ done: 0, total: 4 });
+  });
+});

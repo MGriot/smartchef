@@ -85,6 +85,8 @@ interface Ingredient {
   /** Optional "Per il condimento"/"Per l'impasto" style group header — see
    *  RecipeIngredientInput.groupName in recipes.local.ts. */
   groupName?: string | null;
+  /** That header in the language being shown, when it has been translated. */
+  translatedGroupName?: string | null;
   /** sortOrder of the ingredient this row stands in for — "or margarine,
    *  instead of the butter". See db/migrations/042_recipe_ingredient_substitutes.sql. */
   substituteFor?: number | null;
@@ -155,8 +157,10 @@ interface Recipe {
   translated_description?: string | null;
   /** How to store leftovers ("Come conservare"). */
   storage_instructions: string | null;
+  translated_storage_instructions?: string | null;
   /** General tips/notes distinct from description ("Consigli"). */
   tips: string | null;
+  translated_tips?: string | null;
   difficulty: 'easy' | 'medium' | 'hard' | 'expert';
   servings: number;
   prep_time_min: number;
@@ -3648,7 +3652,7 @@ const RecipeDetail: React.FC = () => {
                   <div key={idx}>
                     {showGroupHeader && (
                       <p className="px-3 pt-4 pb-1 text-xs uppercase tracking-wider text-zinc-400 dark:text-zinc-500 font-bold first:pt-0">
-                        {ing.groupName}
+                        {ing.translatedGroupName || ing.groupName}
                       </p>
                     )}
                     <div className={`flex items-center justify-between py-3 px-3 rounded-xl transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900 ${ing.subRecipeId ? 'bg-zinc-50/60 dark:bg-zinc-900/60' : ''}`}>
@@ -3828,7 +3832,7 @@ const RecipeDetail: React.FC = () => {
           {recipe.storage_instructions && (
             <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 shadow-[0_1px_8px_rgba(0,0,0,0.04)] border border-zinc-100 dark:border-zinc-800">
               <h3 className="font-headline font-bold text-lg mb-5">{t('recipeDetail.storageInstructions')}</h3>
-              <MarkdownText text={recipe.storage_instructions} className="text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-400" />
+              <MarkdownText text={recipe.translated_storage_instructions || recipe.storage_instructions} className="text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-400" />
             </div>
           )}
 
@@ -3881,7 +3885,7 @@ const RecipeDetail: React.FC = () => {
             {recipe.tips && (
               <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 shadow-[0_1px_8px_rgba(0,0,0,0.04)] border border-zinc-100 dark:border-zinc-800">
                 <h3 className="font-headline font-bold text-lg mb-5">{t('recipeDetail.tips')}</h3>
-                <MarkdownText text={recipe.tips} className="text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-400" />
+                <MarkdownText text={recipe.translated_tips || recipe.tips} className="text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-400" />
               </div>
             )}
             {recipe.sources && recipe.sources.length > 0 && (

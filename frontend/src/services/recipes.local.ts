@@ -174,7 +174,7 @@ export interface RecipeIngredientInput {
    *  ingredient totals the shopping list, the nutrition figures and the
    *  pantry matcher are built from — see matrioska.local.ts. */
   substituteFor?: number | null;
-  translations?: Array<{ lang: string; notes?: string | null }>;
+  translations?: Array<{ lang: string; notes?: string | null; groupName?: string | null }>;
 }
 
 export interface RecipeStepInput {
@@ -220,7 +220,7 @@ export interface RecipeInput {
   ingredients?: RecipeIngredientInput[];
   steps?: RecipeStepInput[];
   toolIds?: string[];
-  translations?: Array<{ lang: string; title?: string | null; description?: string | null }>;
+  translations?: Array<{ lang: string; title?: string | null; description?: string | null; storageInstructions?: string | null; tips?: string | null }>;
 }
 
 // ── GET /recipes ───────────────────────────────────────────────────────
@@ -579,11 +579,11 @@ async function loadIngredients(recipeIds: string[], lang?: string): Promise<Map<
   // Fetched for every language at once: the same rows serve both the
   // `translations` array the editor round-trips and the single translated
   // note the current language renders.
-  const riTranslationsByRowId = new Map<string, Array<{ language_code: string; notes: string | null }>>();
+  const riTranslationsByRowId = new Map<string, Array<{ language_code: string; notes: string | null; group_name: string | null }>>();
   for (const batch of chunk(ingredientRows.map(r => r.id as string))) {
     const p: unknown[] = [];
-    const rows = await query<{ recipe_ingredient_id: string; language_code: string; notes: string | null }>(
-      `SELECT recipe_ingredient_id, language_code, notes FROM recipe_ingredient_translations
+    const rows = await query<{ recipe_ingredient_id: string; language_code: string; notes: string | null; group_name: string | null }>(
+      `SELECT recipe_ingredient_id, language_code, notes, group_name FROM recipe_ingredient_translations
        WHERE recipe_ingredient_id IN (${inPlaceholders(p, batch)})`,
       p
     );
@@ -600,13 +600,16 @@ async function loadIngredients(recipeIds: string[], lang?: string): Promise<Map<
     let ingredientPluralName = row.ingredient_plural_name as string | null;
     const rowTranslations = riTranslationsByRowId.get(row.id as string) ?? [];
     let translatedNotes: string | null = null;
+    let translatedGroupName: string | null = null;
     if (lang) {
       if (row.ingredient_id) {
         const it = ingredientTranslationById.get(row.ingredient_id as string);
         ingredientName = it?.translated_name ?? ingredientName;
         ingredientPluralName = it?.plural_translation ?? ingredientPluralName;
       }
-      translatedNotes = rowTranslations.find(t => matchesLang(t.language_code, lang))?.notes ?? null;
+      const rowTranslation = rowTranslations.find(t => matchesLang(t.language_code, lang));
+      translatedNotes = rowTranslation?.notes ?? null;
+      translatedGroupName = rowTranslation?.group_name ?? null;
     }
     const list = byRecipe.get(row.recipe_id as string) ?? [];
     if (!byRecipe.has(row.recipe_id as string)) byRecipe.set(row.recipe_id as string, list);
@@ -635,7 +638,8 @@ async function loadIngredients(recipeIds: string[], lang?: string): Promise<Map<
       groupName: row.group_name as string | null,
       substituteFor: row.substitute_for as number | null,
       translatedNotes,
-      translations: rowTranslations.map(t => ({ lang: t.language_code, notes: t.notes })),
+      translatedGroupName,
+      translations: rowTranslations.map(t => ({ lang: t.language_code, notes: t.notes, ...(t.group_name ? { groupName: t.group_name } : {}) })),
     });
   }
   return byRecipe;
@@ -646,11 +650,11 @@ export async function getRecipe(id: string, lang?: string, options?: { withSubRe
 
   const params: unknown[] = [id];
   let langJoin = "";
-  let translatedCols = "NULL AS translated_title, NULL AS translated_description";
+  let translatedCols = "NULL AS translated_title, NULL AS translated_description, NULL AS translated_storage_instructions, NULL AS translated_tips";
   if (lang) {
     params.push(lang);
     langJoin = `LEFT JOIN recipe_translations rct ON rct.recipe_id = r.id AND LOWER(rct.language_code) = LOWER($2)`;
-    translatedCols = "rct.title AS translated_title, rct.description AS translated_description";
+    translatedCols = "rct.title AS translated_title, rct.description AS translated_description, rct.storage_instructions AS translated_storage_instructions, rct.tips AS translated_tips";
   }
 
   const recipe = await queryOne<Record<string, unknown>>(
@@ -666,8 +670,8 @@ export async function getRecipe(id: string, lang?: string, options?: { withSubRe
   const tagNames = JSON.parse((recipe.tags as string) ?? '[]') as string[];
   const tagsDisplay = tagsDisplayFromBatch(tagNames, await buildTagsDisplayBatch(tagNames, lang));
 
-  const translations = await query<{ language_code: string; title: string | null; description: string | null }>(
-    `SELECT language_code, title, description FROM recipe_translations WHERE recipe_id = $1`,
+  const translations = await query<{ language_code: string; title: string | null; description: string | null; storage_instructions: string | null; tips: string | null }>(
+    `SELECT language_code, title, description, storage_instructions, tips FROM recipe_translations WHERE recipe_id = $1`,
     [id]
   );
 
@@ -801,7 +805,11 @@ export async function getRecipe(id: string, lang?: string, options?: { withSubRe
     regions: JSON.parse((recipe.regions as string) ?? '[]'),
     region_coords: JSON.parse((recipe.region_coords as string) ?? '{}'),
     sources: JSON.parse((recipe.sources as string) ?? '[]'),
-    translations: translations.map(t => ({ lang: t.language_code, title: t.title, description: t.description })),
+    translations: translations.map(t => ({
+      lang: t.language_code, title: t.title, description: t.description,
+      ...(t.storage_instructions ? { storageInstructions: t.storage_instructions } : {}),
+      ...(t.tips ? { tips: t.tips } : {}),
+    })),
     ingredients,
     steps,
     tools,
@@ -816,10 +824,10 @@ async function upsertRecipeTranslations(client: LocalClient, recipeId: string, t
   if (!translations) return;
   await client.query("DELETE FROM recipe_translations WHERE recipe_id=$1", [recipeId]);
   for (const t of translations) {
-    if (!t.lang || (!t.title && !t.description)) continue;
+    if (!t.lang || (!t.title && !t.description && !t.storageInstructions && !t.tips)) continue;
     await client.query(
-      `INSERT INTO recipe_translations (id, recipe_id, language_code, title, description) VALUES ($1, $2, $3, $4, $5)`,
-      [newId(), recipeId, t.lang, t.title || null, t.description || null]
+      `INSERT INTO recipe_translations (id, recipe_id, language_code, title, description, storage_instructions, tips) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [newId(), recipeId, t.lang, t.title || null, t.description || null, t.storageInstructions || null, t.tips || null]
     );
   }
 }
@@ -838,10 +846,10 @@ async function insertStepTranslations(client: LocalClient, stepId: string, trans
 async function insertIngredientTranslations(client: LocalClient, recipeIngredientId: string, translations?: RecipeIngredientInput['translations']) {
   if (!translations) return;
   for (const t of translations) {
-    if (!t.lang || !t.notes) continue;
+    if (!t.lang || (!t.notes && !t.groupName)) continue;
     await client.query(
-      `INSERT INTO recipe_ingredient_translations (id, recipe_ingredient_id, language_code, notes) VALUES ($1, $2, $3, $4)`,
-      [newId(), recipeIngredientId, t.lang, t.notes]
+      `INSERT INTO recipe_ingredient_translations (id, recipe_ingredient_id, language_code, notes, group_name) VALUES ($1, $2, $3, $4, $5)`,
+      [newId(), recipeIngredientId, t.lang, t.notes || null, t.groupName || null]
     );
   }
 }
@@ -1531,13 +1539,13 @@ export async function getCookSequenceFor(id: string, lang?: string) {
 }
 
 // ── POST /recipes/:id/translate/:lang ───────────────────────────────────
-// Port of the backend route: AI-translates title/description/steps/
-// ingredient notes into `lang` with the configured provider and overwrites
+// Port of the backend route: AI-translates title/description/storage/
+// tips/steps/ingredient notes and group headers into `lang` with the configured provider and overwrites
 // any existing translation for that language.
 
 export async function translateRecipe(id: string, lang: string) {
-  const recipe = await queryOne<{ title: string; description: string | null }>(
-    "SELECT title, description FROM recipes WHERE id=$1 AND sync_status != 'deleted'",
+  const recipe = await queryOne<{ title: string; description: string | null; storage_instructions: string | null; tips: string | null }>(
+    "SELECT title, description, storage_instructions, tips FROM recipes WHERE id=$1 AND sync_status != 'deleted'",
     [id]
   );
   if (!recipe) return null;
@@ -1545,23 +1553,44 @@ export async function translateRecipe(id: string, lang: string) {
     "SELECT id, title, description, notes FROM recipe_steps WHERE recipe_id=$1 ORDER BY step_number",
     [id]
   );
-  const ingredientNotes = await query<{ id: string; notes: string }>(
-    "SELECT id, notes FROM recipe_ingredients WHERE recipe_id=$1 AND notes IS NOT NULL AND notes != ''",
+  const ingredientRows = await query<{ id: string; notes: string | null; group_name: string | null }>(
+    "SELECT id, notes, group_name FROM recipe_ingredients WHERE recipe_id=$1 ORDER BY sort_order",
     [id]
   );
+  const ingredientNotes = ingredientRows
+    .filter((r) => r.notes && r.notes.trim())
+    .map((r) => ({ id: r.id, notes: r.notes as string }));
+  // A group header repeats on every row of its run, so each distinct one
+  // is translated once and written back to all of its rows.
+  const groupNames = [...new Set(ingredientRows.map((r) => r.group_name?.trim()).filter((g): g is string => !!g))];
 
   const { translateRecipeContent } = await import('./aiTasks.local');
   const translated = await translateRecipeContent(
-    { title: recipe.title, description: recipe.description, steps, ingredientNotes },
+    {
+      title: recipe.title,
+      description: recipe.description,
+      storageInstructions: recipe.storage_instructions,
+      tips: recipe.tips,
+      steps,
+      ingredientNotes,
+      ingredientGroups: groupNames.map((name, i) => ({ id: `g${i + 1}`, name })),
+    },
     lang
   );
+  const translatedGroup = new Map<string, string>();
+  for (const g of translated.ingredientGroups) {
+    const source = groupNames[Number(g.id.slice(1)) - 1];
+    if (source) translatedGroup.set(source, g.name);
+  }
+  const translatedNote = new Map(translated.ingredientNotes.map((n) => [n.id, n.notes]));
 
   await withTransaction(async (client) => {
     await client.query(
-      `INSERT INTO recipe_translations (id, recipe_id, language_code, title, description)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (recipe_id, language_code) DO UPDATE SET title=excluded.title, description=excluded.description, updated_at=CURRENT_TIMESTAMP`,
-      [newId(), id, lang, translated.title, translated.description]
+      `INSERT INTO recipe_translations (id, recipe_id, language_code, title, description, storage_instructions, tips)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (recipe_id, language_code) DO UPDATE SET title=excluded.title, description=excluded.description,
+         storage_instructions=excluded.storage_instructions, tips=excluded.tips, updated_at=CURRENT_TIMESTAMP`,
+      [newId(), id, lang, translated.title, translated.description, translated.storageInstructions, translated.tips]
     );
     for (const step of translated.steps) {
       await client.query(
@@ -1571,12 +1600,15 @@ export async function translateRecipe(id: string, lang: string) {
         [newId(), step.id, lang, step.title, step.description, step.notes]
       );
     }
-    for (const note of translated.ingredientNotes) {
+    for (const row of ingredientRows) {
+      const notes = translatedNote.get(row.id) ?? null;
+      const groupName = (row.group_name && translatedGroup.get(row.group_name.trim())) || null;
+      if (!notes && !groupName) continue;
       await client.query(
-        `INSERT INTO recipe_ingredient_translations (id, recipe_ingredient_id, language_code, notes)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (recipe_ingredient_id, language_code) DO UPDATE SET notes=excluded.notes, updated_at=CURRENT_TIMESTAMP`,
-        [newId(), note.id, lang, note.notes]
+        `INSERT INTO recipe_ingredient_translations (id, recipe_ingredient_id, language_code, notes, group_name)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (recipe_ingredient_id, language_code) DO UPDATE SET notes=excluded.notes, group_name=excluded.group_name, updated_at=CURRENT_TIMESTAMP`,
+        [newId(), row.id, lang, notes, groupName]
       );
     }
   });

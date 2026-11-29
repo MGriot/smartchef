@@ -28,11 +28,15 @@ interface TranslationTable {
   table: string;
   fk: string;
   columns: string[];
+  /** Columns added later: written into an entity file only when they hold
+   *  something, so a recipe that has none keeps a byte-identical file and
+   *  is not re-sent to every device the day the column appears. */
+  sparse?: string[];
 }
 
 /** Each entity type's translations table and the columns it carries. */
 export const TRANSLATION_TABLES: Record<string, TranslationTable> = {
-  recipe: { table: 'recipe_translations', fk: 'recipe_id', columns: ['title', 'description'] },
+  recipe: { table: 'recipe_translations', fk: 'recipe_id', columns: ['title', 'description', 'storage_instructions', 'tips'], sparse: ['storage_instructions', 'tips'] },
   ingredient: { table: 'ingredient_translations', fk: 'ingredient_id', columns: ['translated_name', 'plural_translation'] },
   tool: { table: 'tool_translations', fk: 'tool_id', columns: ['name', 'description'] },
   tag: { table: 'tag_translations', fk: 'tag_id', columns: ['name'] },
@@ -69,7 +73,10 @@ export async function readTranslations(entityType: string, entityId: string): Pr
   );
   return rows.map((row) => {
     const entry: TranslationEntry = { lang: String(row.language_code) };
-    for (const column of cfg.columns) entry[column] = row[column] ?? null;
+    for (const column of cfg.columns) {
+      if (cfg.sparse?.includes(column) && row[column] == null) continue;
+      entry[column] = row[column] ?? null;
+    }
     return entry;
   });
 }
@@ -192,8 +199,8 @@ export async function readRecipeRowTranslations(recipeId: string): Promise<{
        JOIN recipe_steps s ON s.id = t.step_id WHERE s.recipe_id = $1 ORDER BY t.language_code`,
     [recipeId]
   );
-  const ingredientRows = await query<{ recipe_ingredient_id: string; language_code: string; notes: string | null }>(
-    `SELECT t.recipe_ingredient_id, t.language_code, t.notes FROM recipe_ingredient_translations t
+  const ingredientRows = await query<{ recipe_ingredient_id: string; language_code: string; notes: string | null; group_name: string | null }>(
+    `SELECT t.recipe_ingredient_id, t.language_code, t.notes, t.group_name FROM recipe_ingredient_translations t
        JOIN recipe_ingredients ri ON ri.id = t.recipe_ingredient_id WHERE ri.recipe_id = $1 ORDER BY t.language_code`,
     [recipeId]
   );
@@ -206,7 +213,8 @@ export async function readRecipeRowTranslations(recipeId: string): Promise<{
   const ingredients = new Map<string, TranslationEntry[]>();
   for (const r of ingredientRows) {
     const list = ingredients.get(r.recipe_ingredient_id) ?? [];
-    list.push({ lang: r.language_code, notes: r.notes });
+    // group_name only when set — same reason as TranslationTable.sparse.
+    list.push(r.group_name == null ? { lang: r.language_code, notes: r.notes } : { lang: r.language_code, notes: r.notes, group_name: r.group_name });
     ingredients.set(r.recipe_ingredient_id, list);
   }
   return { steps, ingredients };
@@ -226,8 +234,8 @@ export async function writeRecipeIngredientTranslations(rowId: string, value: un
   await query(`DELETE FROM recipe_ingredient_translations WHERE recipe_ingredient_id = $1`, [rowId]);
   for (const entry of asEntries(value)) {
     await query(
-      `INSERT INTO recipe_ingredient_translations (id, recipe_ingredient_id, language_code, notes) VALUES ($1, $2, $3, $4)`,
-      [newId(), rowId, entry.lang, entry.notes ?? null]
+      `INSERT INTO recipe_ingredient_translations (id, recipe_ingredient_id, language_code, notes, group_name) VALUES ($1, $2, $3, $4, $5)`,
+      [newId(), rowId, entry.lang, entry.notes ?? null, entry.group_name ?? null]
     );
   }
 }

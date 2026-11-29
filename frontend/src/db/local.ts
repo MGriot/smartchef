@@ -557,6 +557,8 @@ CREATE TABLE IF NOT EXISTS recipe_translations (
   language_code TEXT NOT NULL,
   title         TEXT,
   description   TEXT,
+  storage_instructions TEXT,
+  tips          TEXT,
   updated_at    TEXT DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(recipe_id, language_code)
 );
@@ -633,6 +635,7 @@ CREATE TABLE IF NOT EXISTS recipe_ingredient_translations (
   recipe_ingredient_id  TEXT NOT NULL REFERENCES recipe_ingredients(id) ON DELETE CASCADE,
   language_code         TEXT NOT NULL,
   notes                 TEXT,
+  group_name            TEXT,
   updated_at            TEXT DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(recipe_ingredient_id, language_code)
 );
@@ -1174,6 +1177,11 @@ export async function initLocalSchema(): Promise<void> {
     await addColumnIfMissing(db, 'recipe_steps', 'technique_ids', "TEXT DEFAULT '[]'");
     await addColumnIfMissing(db, 'recipes', 'storage_instructions', 'TEXT');
     await addColumnIfMissing(db, 'recipes', 'tips', 'TEXT');
+    // Translated storage, tips and ingredient group headers — see
+    // db/migrations/044_recipe_translation_storage_tips_groups.sql.
+    await addColumnIfMissing(db, 'recipe_translations', 'storage_instructions', 'TEXT');
+    await addColumnIfMissing(db, 'recipe_translations', 'tips', 'TEXT');
+    await addColumnIfMissing(db, 'recipe_ingredient_translations', 'group_name', 'TEXT');
     await addColumnIfMissing(db, 'ingredients', 'seasonal_months', "TEXT DEFAULT '[]'");
     await addColumnIfMissing(db, 'ingredients', 'synonyms', "TEXT DEFAULT '[]'");
     await addColumnIfMissing(db, 'ingredients', 'parent_ingredient_id', 'TEXT');

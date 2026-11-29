@@ -909,6 +909,7 @@
       "missing": "falta",
       "panelHint": "Estás escribiendo la versión en {{lang}}. Cada campo muestra encima el original. Cantidades, unidades, utensilios y tiempos son iguales en todos los idiomas: vuelve al original para cambiarlos.",
       "ingredientNotes": "Notas",
+      "groupName": "Título del grupo",
       "stepText": "Texto",
       "copyOriginal": "Partir del original (mantiene los enlaces a ingredientes)",
       "ingredients": "Ingredientes",
