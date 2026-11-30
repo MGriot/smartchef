@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import AppLayout from '../components/AppLayout';
 import ImageUrlInput from '../components/ImageUrlInput';
@@ -2938,7 +2939,10 @@ const ACCOUNT_SECTIONS = [
   { id: 'appearance', icon: 'palette' },
   { id: 'ai', icon: 'auto_awesome' },
   { id: 'data', icon: 'database' },
+  { id: 'about', icon: 'info' },
 ] as const;
+
+const REPO_URL = 'https://github.com/MGriot/smartchef';
 type AccountTab = typeof ACCOUNT_SECTIONS[number]['id'];
 
 /** Which build this is — the desktop app asks Electron for the installed
@@ -2949,12 +2953,30 @@ function AboutCard() {
   useEffect(() => {
     window.smartchefElectron?.getAppVersion?.().then((v) => { if (v) setVersion(v); }).catch(() => {});
   }, []);
+  const platform = window.smartchefElectron
+    ? t('account.about.platformDesktop')
+    : Capacitor.getPlatform() === 'android'
+      ? t('account.about.platformAndroid')
+      : t('account.about.platformWeb');
+  const rows: Array<[string, React.ReactNode]> = [
+    [t('account.about.version'), version],
+    [t('account.about.platform'), platform],
+    [t('account.about.author'), 'Matteo Griot'],
+    [t('account.about.license'), 'MIT'],
+    [t('account.about.source'), <a href={REPO_URL} target="_blank" rel="noreferrer" className="underline text-emerald-600 dark:text-emerald-400 break-all">github.com/MGriot/smartchef</a>],
+    [t('account.about.releases'), <a href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer" className="underline text-emerald-600 dark:text-emerald-400 break-all">github.com/MGriot/smartchef/releases</a>],
+  ];
   return (
-    <section className="border-t border-zinc-100 dark:border-zinc-800 pt-6">
+    <section>
       <h2 className="text-lg font-black text-zinc-900 dark:text-zinc-100">{t('account.about.heading')}</h2>
-      <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-        {t('account.about.version')}: <span className="font-black text-zinc-900 dark:text-zinc-100">{version}</span>
-      </p>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        {rows.map(([label, value]) => (
+          <React.Fragment key={label}>
+            <dt className="text-zinc-500 dark:text-zinc-400">{label}</dt>
+            <dd className="font-bold text-zinc-900 dark:text-zinc-100 min-w-0">{value}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
     </section>
   );
 }
@@ -3157,9 +3179,9 @@ export default function Account() {
           <>
             <BackupCard />
             <StorageModeCard />
-            <AboutCard />
           </>
         )}
+        {tab === 'about' && <AboutCard />}
       </div>
       </div>
     </AppLayout>

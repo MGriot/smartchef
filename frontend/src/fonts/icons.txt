@@ -194,6 +194,7 @@ lan
 landscape
 language
 launch
+license
 light
 light_mode
 lightbulb

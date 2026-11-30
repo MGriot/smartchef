@@ -1556,7 +1556,15 @@
   "account": {
     "about": {
       "heading": "Acerca de",
-      "version": "Versión"
+      "version": "Versión",
+      "platform": "Plataforma",
+      "author": "Autor",
+      "license": "Licencia",
+      "source": "Código fuente",
+      "releases": "Versiones y novedades",
+      "platformAndroid": "Android",
+      "platformDesktop": "Windows (escritorio)",
+      "platformWeb": "Navegador web"
     },
     "sync": {
       "nothingChanged": "Sin cambios — ya está todo al día."
@@ -2147,6 +2155,10 @@
       "data": {
         "label": "Datos y almacenamiento",
         "hint": "Copias de seguridad de tu biblioteca y dónde se guarda: en este dispositivo o en un servidor."
+      },
+      "about": {
+        "label": "Acerca de",
+        "hint": "Qué versión de SmartChef es esta, quién la hace y dónde está su código."
       }
     }
   },
