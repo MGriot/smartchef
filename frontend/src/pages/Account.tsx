@@ -1814,6 +1814,14 @@ function ProviderKeyInput({
           </button>
         )}
       </div>
+      {/* The placeholder alone was the only sign a secret was stored, and a
+          narrow field cut it off — say it in words, under the field. */}
+      {!touched && (
+        <p className={`mt-1.5 flex items-center gap-1 text-xs font-bold ${hasKey ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`}>
+          <span className="material-symbols-outlined text-sm" aria-hidden="true">{hasKey ? 'check_circle' : 'radio_button_unchecked'}</span>
+          {hasKey ? t('account.llm.keySaved') : t('account.llm.keyNotSaved')}
+        </p>
+      )}
     </div>
   );
 }

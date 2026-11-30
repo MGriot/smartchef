@@ -1940,7 +1940,7 @@
       "keyAnthropic": "Clé API Claude (Anthropic)",
       "keyGemini": "Clé API Google Gemini",
       "keyOpenai": "Clé API OpenAI",
-      "keyConfigured": "•••••••• (configurée — laissez vide pour la conserver)",
+      "keyConfigured": "•••••••• (laisser vide pour la garder)",
       "removeKey": "Retirer",
       "ollamaUrl": "URL d’Ollama",
       "ollamaUrlPlaceholder": "http://localhost:11434 (par défaut — laissez vide sauf si Ollama est ailleurs)",
@@ -1948,7 +1948,9 @@
       "couldNotLoad": "Impossible de charger les paramètres du fournisseur",
       "model": "Modèle (facultatif)",
       "modelPlaceholder": "Laisser vide pour le modèle par défaut",
-      "modelHint": "Utile seulement si le modèle par défaut est retiré ou surchargé — ex. gemini-2.5-flash. Laissé vide, un modèle occupé bascule automatiquement vers un second."
+      "modelHint": "Utile seulement si le modèle par défaut est retiré ou surchargé — ex. gemini-2.5-flash. Laissé vide, un modèle occupé bascule automatiquement vers un second.",
+      "keySaved": "Enregistrée sur cet appareil — conservée après les mises à jour",
+      "keyNotSaved": "Non enregistrée sur cet appareil"
     },
     "manageUsers": {
       "heading": "Gérer les utilisateurs",

@@ -1940,7 +1940,7 @@
       "keyAnthropic": "Chiave API Claude (Anthropic)",
       "keyGemini": "Chiave API Google Gemini",
       "keyOpenai": "Chiave API OpenAI",
-      "keyConfigured": "•••••••• (configurata — lascia vuoto per mantenerla)",
+      "keyConfigured": "•••••••• (lascia vuoto per mantenerla)",
       "removeKey": "Rimuovi",
       "ollamaUrl": "URL di Ollama",
       "ollamaUrlPlaceholder": "http://localhost:11434 (predefinito — lascia vuoto se Ollama non è altrove)",
@@ -1948,7 +1948,9 @@
       "couldNotLoad": "Impossibile caricare le impostazioni del provider",
       "model": "Modello (facoltativo)",
       "modelPlaceholder": "Lascia vuoto per il modello predefinito",
-      "modelHint": "Serve solo se il modello predefinito è stato ritirato o è sovraccarico, es. gemini-2.5-flash. Se lasci vuoto, un modello occupato passa automaticamente a un secondo modello."
+      "modelHint": "Serve solo se il modello predefinito è stato ritirato o è sovraccarico, es. gemini-2.5-flash. Se lasci vuoto, un modello occupato passa automaticamente a un secondo modello.",
+      "keySaved": "Salvata su questo dispositivo — resta dopo gli aggiornamenti",
+      "keyNotSaved": "Non salvata su questo dispositivo"
     },
     "manageUsers": {
       "heading": "Gestisci utenti",
