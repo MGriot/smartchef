@@ -1,0 +1,1 @@
+Sincronizzazione classica (git): un dispositivo rimasto indietro non ripubblica più ricette vecchie o file incompleti sopra le modifiche più recenti.
