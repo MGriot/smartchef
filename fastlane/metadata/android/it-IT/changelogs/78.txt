@@ -1,0 +1,1 @@
+I campi del token di sincronizzazione e delle chiavi AI ora dicono chiaramente se sono salvati su questo dispositivo.
