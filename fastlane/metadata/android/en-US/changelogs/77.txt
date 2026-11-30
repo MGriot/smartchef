@@ -1,0 +1,1 @@
+Account has a new About section: version, platform, author, license, and links to the source code and release notes.

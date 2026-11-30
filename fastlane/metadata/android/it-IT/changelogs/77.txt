@@ -1,0 +1,1 @@
+Account ha una nuova sezione Informazioni: versione, piattaforma, autore, licenza e i link al codice sorgente e alle note di rilascio.
