@@ -24,6 +24,7 @@
 import { query, queryOne } from '../db/local';
 import { getEntityTable, resyncEntityToGit, forceApplyEntity, getEntityDisplayName, resolveAlias } from './conflicts.local';
 import { unitSymbolsFromSteps } from '../lib/sync/referenceHeal';
+import { parseTimestamp } from '../lib/mergeNormalize';
 
 /** Every synced entity type, in the order writes must happen: categories
  *  and units before the ingredients that name them, and so on — the same
@@ -67,14 +68,28 @@ export async function markAllInSync(): Promise<void> {
 
 /** Rows changed since their file was last written — never written at all
  *  included. Units have no updated_at and are published by their own
- *  writes only. */
-export async function findRowsAheadOfRepo(): Promise<Array<{ entityType: string; entityId: string }>> {
-  const out: Array<{ entityType: string; entityId: string }> = [];
+ *  writes only.
+ *
+ *  "Changed" means NEWER. A row older than the file sync_index says it
+ *  wrote is behind the repo — a merge reached the file but not the row —
+ *  and publishing it reverts every device to it. On 2026-11-30 a PC whose
+ *  database had missed the phone's edits republished Hummus from
+ *  September this way (rating 4 -> null). See publishRowsAheadOfRepo()
+ *  for what happens to those instead. */
+export async function findRowsAheadOfRepo(): Promise<RowRef[]> {
+  return (await classifyRowsAgainstRepo()).ahead;
+}
+
+type RowRef = { entityType: string; entityId: string };
+
+async function classifyRowsAgainstRepo(): Promise<{ ahead: RowRef[]; behind: RowRef[] }> {
+  const ahead: RowRef[] = [];
+  const behind: RowRef[] = [];
   for (const entityType of RECONCILE_TYPES) {
     const info = getEntityTable(entityType);
     if (!info?.hasUpdatedAt) continue;
-    const rows = await query<{ id: string }>(
-      `SELECT t.id FROM ${info.table} t
+    const rows = await query<{ id: string; row_at: string | null; file_at: string | null; indexed: number }>(
+      `SELECT t.id, t.updated_at AS row_at, s.updated_at AS file_at, s.entity_id IS NOT NULL AS indexed FROM ${info.table} t
          LEFT JOIN sync_index s ON s.entity_type = $1 AND s.entity_id = t.id
         WHERE (s.entity_id IS NULL OR s.updated_at IS NOT t.updated_at)
           -- A row waiting on a repair is BEHIND the repo, not ahead of it:
@@ -82,17 +97,33 @@ export async function findRowsAheadOfRepo(): Promise<Array<{ entityType: string;
           AND NOT EXISTS (SELECT 1 FROM sync_repair r WHERE r.entity_type = $1 AND r.entity_id = t.id)`,
       [entityType]
     );
-    for (const r of rows) out.push({ entityType, entityId: r.id });
+    for (const r of rows) {
+      const rowAt = parseTimestamp(r.row_at);
+      const fileAt = parseTimestamp(r.file_at);
+      const isBehind = Number(r.indexed) === 1 && rowAt !== null && fileAt !== null && rowAt < fileAt;
+      (isBehind ? behind : ahead).push({ entityType, entityId: r.id });
+    }
   }
-  return out;
+  return { ahead, behind };
 }
 
 /** Push direction: re-serializes every row ahead of the repo. Must run
- *  OUTSIDE the git queue — each write queues on it itself. */
-export async function publishRowsAheadOfRepo(): Promise<number> {
-  const rows = await findRowsAheadOfRepo();
-  for (const { entityType, entityId } of rows) await resyncEntityToGit(entityType, entityId);
-  return rows.length;
+ *  OUTSIDE the git queue — each write queues on it itself. A row behind
+ *  its file is never published; with `repairBehind` (classic sync, whose
+ *  next pull re-applies queued repairs from HEAD) it is queued so the
+ *  database takes the file instead. */
+export async function publishRowsAheadOfRepo(options: { repairBehind?: boolean } = {}): Promise<number> {
+  const { ahead, behind } = await classifyRowsAgainstRepo();
+  for (const { entityType, entityId } of ahead) await resyncEntityToGit(entityType, entityId);
+  if (behind.length > 0) {
+    console.warn(`SmartChef: ${behind.length} item(s) are older here than in sync history — not re-publishing them`);
+    if (options.repairBehind) {
+      for (const { entityType, entityId } of behind) {
+        await queueRepair(entityType, entityId, 'This device holds an older copy than its sync history.');
+      }
+    }
+  }
+  return ahead.length;
 }
 
 /** Every column that references a unit — the list db/local.ts's portable

@@ -936,7 +936,7 @@ async function pullHeadIntoDatabase(dir: string, gitdir: string): Promise<PullOu
  *  the git queue — each re-serialization queues on it itself. */
 async function publishDatabaseAheadOfRepo(): Promise<void> {
   try {
-    const published = await publishRowsAheadOfRepo();
+    const published = await publishRowsAheadOfRepo({ repairBehind: true });
     if (published > 0) console.info(`SmartChef: re-published ${published} item(s) whose changes had not reached sync`);
   } catch (err) {
     console.warn('SmartChef: re-publishing local changes failed:', err);
