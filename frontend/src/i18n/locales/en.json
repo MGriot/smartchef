@@ -1585,7 +1585,17 @@
       "profiles_one": "{{count}} profile",
       "profiles_other": "{{count}} profiles",
       "units_one": "{{count}} unit",
-      "units_other": "{{count}} units"
+      "units_other": "{{count}} units",
+      "menus_one": "{{count}} menu",
+      "menus_other": "{{count}} menus",
+      "shopping_lists_one": "{{count}} shopping list",
+      "shopping_lists_other": "{{count}} shopping lists",
+      "pantry_one": "{{count}} pantry item",
+      "pantry_other": "{{count}} pantry items",
+      "collections_one": "{{count}} collection",
+      "collections_other": "{{count}} collections",
+      "cook_log_one": "{{count}} cook-log entry",
+      "cook_log_other": "{{count}} cook-log entries"
     },
     "time": {
       "justNow": "just now",
@@ -1646,7 +1656,12 @@
         "technique": "Technique",
         "profile": "Profile",
         "category": "Category",
-        "unit": "Unit"
+        "unit": "Unit",
+        "menu": "Menu",
+        "shopping_list": "Shopping list",
+        "pantry_item": "Pantry item",
+        "collection": "Collection",
+        "cook_log": "Cook-log entry"
       },
       "entityTypesPlural": {
         "recipe": "Recipes",
@@ -1655,7 +1670,12 @@
         "tag": "Tags",
         "technique": "Techniques",
         "category": "Categories",
-        "unit": "Units"
+        "unit": "Units",
+        "menu": "Menus",
+        "shopping_list": "Shopping lists",
+        "pantry_item": "Pantry",
+        "collection": "Collections",
+        "cook_log": "Cook log"
       },
       "fields": {
         "title": "Title",

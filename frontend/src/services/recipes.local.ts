@@ -1061,7 +1061,13 @@ export async function logCooked(id: string, cookedByName: string | null): Promis
   if (!existing) return null;
   const timesCooked = existing.times_cooked + 1;
   await query("UPDATE recipes SET times_cooked = $1 WHERE id=$2", [timesCooked, id]);
-  await query("INSERT INTO cook_log (id, recipe_id, cooked_by_name) VALUES ($1, $2, $3)", [newId(), id, cookedByName]);
+  const logId = newId();
+  await query(
+    "INSERT INTO cook_log (id, recipe_id, cooked_by_name, created_at, updated_at) VALUES ($1, $2, $3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+    [logId, id, cookedByName]
+  );
+  const { syncCookLogEntry } = await import('./collections.local');
+  await syncCookLogEntry(logId);
   return { timesCooked };
 }
 
@@ -1206,6 +1212,12 @@ export async function mergeRecipes(
  *  collections, planned meals, the cook log, other recipes using it as a
  *  sub-recipe. Returns those other recipes, which need syncing again. */
 async function moveRecipeLinks(sourceId: string, targetId: string): Promise<Array<{ recipe_id: string }>> {
+  // What these rewrites touch, read first, so each is published once moved.
+  const [collections, menus, cooked] = await Promise.all([
+    query<{ id: string }>("SELECT DISTINCT collection_id AS id FROM collection_recipes WHERE recipe_id=$1", [sourceId]),
+    query<{ id: string }>("SELECT DISTINCT menu_id AS id FROM menu_items WHERE recipe_id=$1", [sourceId]),
+    query<{ id: string }>("SELECT id FROM cook_log WHERE recipe_id=$1", [sourceId]),
+  ]);
   await query(
     `INSERT INTO collection_recipes (collection_id, recipe_id)
      SELECT collection_id, $1 FROM collection_recipes WHERE recipe_id=$2 ON CONFLICT DO NOTHING`,
@@ -1213,7 +1225,18 @@ async function moveRecipeLinks(sourceId: string, targetId: string): Promise<Arra
   );
   await query("DELETE FROM collection_recipes WHERE recipe_id=$1", [sourceId]);
   await query("UPDATE menu_items SET recipe_id=$1 WHERE recipe_id=$2", [targetId, sourceId]);
-  await query("UPDATE cook_log SET recipe_id=$1 WHERE recipe_id=$2", [targetId, sourceId]);
+  await query("UPDATE cook_log SET recipe_id=$1, updated_at=CURRENT_TIMESTAMP WHERE recipe_id=$2", [targetId, sourceId]);
+  const planning = await import('./collections.local');
+  const { syncMenu } = await import('./menus.local');
+  for (const c of collections) {
+    await query("UPDATE collections SET updated_at=CURRENT_TIMESTAMP WHERE id=$1", [c.id]);
+    await planning.syncCollection(c.id);
+  }
+  for (const m of menus) {
+    await query("UPDATE menus SET updated_at=CURRENT_TIMESTAMP WHERE id=$1", [m.id]);
+    await syncMenu(m.id);
+  }
+  for (const entry of cooked) await planning.syncCookLogEntry(entry.id);
 
   const parents = await query<{ recipe_id: string }>(
     "SELECT DISTINCT recipe_id FROM recipe_ingredients WHERE sub_recipe_id=$1 AND recipe_id != $2",

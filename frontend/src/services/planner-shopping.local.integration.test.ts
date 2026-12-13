@@ -310,7 +310,7 @@ describe('standalone menus', () => {
     expect(res?.status).toBe(400);
   });
 
-  it('deletes a menu and its planned items', async () => {
+  it('deletes a menu: gone from the list, kept as a marked row so the deletion syncs', async () => {
     await (await import('../db/local')).initLocalSchema();
     const { mainId } = await seed();
     const { dispatchLocal } = await import('./localRouter');
@@ -327,8 +327,10 @@ describe('standalone menus', () => {
     expect((await dispatchLocal(`/api/menus/${menu.id}`, { method: 'DELETE' }))?.status).toBe(200);
     expect((await dispatchLocal(`/api/menus/${menu.id}`))?.status).toBe(404);
 
-    const { query } = await import('../db/local');
-    expect(await query('SELECT id FROM menu_items WHERE menu_id=$1', [menu.id])).toHaveLength(0);
+    const list = (await dispatchLocal('/api/menus'))!.data as Array<{ id: string }>;
+    expect(list.map((m) => m.id)).not.toContain(menu.id);
+    const { queryOne } = await import('../db/local');
+    expect(await queryOne<{ deleted_at: string | null }>('SELECT deleted_at FROM menus WHERE id=$1', [menu.id])).toMatchObject({ deleted_at: expect.any(String) });
   });
 });
 

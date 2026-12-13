@@ -94,7 +94,8 @@ function serialize<T>(fn: () => Promise<T>, label?: string): Promise<T> {
   }
 }
 
-type EntityType = 'recipes' | 'ingredients' | 'tools' | 'tags' | 'techniques' | 'profiles' | 'categories' | 'units' | 'settings';
+type EntityType = 'recipes' | 'ingredients' | 'tools' | 'tags' | 'techniques' | 'profiles' | 'categories' | 'units' | 'settings'
+  | 'menus' | 'shopping_lists' | 'pantry' | 'collections' | 'cook_log';
 const ENTITY_TYPE_TO_DIR: Record<string, EntityType> = {
   recipe: 'recipes',
   ingredient: 'ingredients',
@@ -105,11 +106,23 @@ const ENTITY_TYPE_TO_DIR: Record<string, EntityType> = {
   category: 'categories',
   unit: 'units',
   setting: 'settings',
+  // Sync v2 only (see V2_ONLY_DIRS).
+  menu: 'menus',
+  shopping_list: 'shopping_lists',
+  pantry_item: 'pantry',
+  collection: 'collections',
+  cook_log: 'cook_log',
 };
 const DIR_TO_ENTITY_TYPE: Record<string, string> = Object.fromEntries(
   Object.entries(ENTITY_TYPE_TO_DIR).map(([entityType, dirName]) => [dirName, entityType])
 );
 const ALL_ENTITY_DIRS: EntityType[] = ['recipes', 'ingredients', 'tools', 'tags', 'techniques', 'profiles', 'categories', 'units', 'settings'];
+/** The planner, shopping lists, pantry, collections and cook log joined
+ *  sync with the change log (v1.20) and travel only through it. The git
+ *  engine is the legacy path: wiring them into its Hidden Clone, merge
+ *  bridge and commit lists too would be four more places to keep in step
+ *  for an engine no library is moving onto. */
+const V2_ONLY_DIRS = new Set<EntityType>(['menus', 'shopping_lists', 'pantry', 'collections', 'cook_log']);
 
 // What git actually stages and commits: every entity directory, plus the
 // content-addressed image store. `images` is deliberately NOT an
@@ -190,6 +203,12 @@ export async function writeEntityFile(type: EntityType, id: string, data: Record
     if (!entityType) return;
     await recordChangeIfEnabled(entityType, id, data);
     await recordSynced(entityType, id, data.updated_at);
+    return;
+  }
+  if (V2_ONLY_DIRS.has(type)) {
+    // Marked as published so reconciliation does not re-offer the row on
+    // every git sync. switchToSyncV2() records the whole library anyway.
+    await recordSynced(DIR_TO_ENTITY_TYPE[type], id, data.updated_at);
     return;
   }
   return serialize(async () => {

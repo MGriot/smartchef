@@ -29,7 +29,11 @@ import { parseTimestamp } from '../lib/mergeNormalize';
 /** Every synced entity type, in the order writes must happen: categories
  *  and units before the ingredients that name them, and so on — the same
  *  order mergeBridge.ts merges in. */
-export const RECONCILE_TYPES = ['setting', 'category', 'unit', 'tag', 'tool', 'technique', 'ingredient', 'profile', 'recipe'] as const;
+export const RECONCILE_TYPES = ['setting', 'category', 'unit', 'tag', 'tool', 'technique', 'ingredient', 'profile', 'recipe',
+  // Sync v2 only (gitSync.ts V2_ONLY_DIRS). Listed here so the first sync
+  // after updating publishes the planner, lists and pantry a device
+  // already has: none of their rows is in sync_index yet.
+  'collection', 'menu', 'shopping_list', 'pantry_item', 'cook_log'] as const;
 
 /** Records that `entityType:id`'s file now reflects the row as of `updatedAt`. */
 /** Bookkeeping only: never fails the write it is recording — at worst the

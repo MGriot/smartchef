@@ -147,6 +147,7 @@ function stuckReason(t: TFunction, error: string): string {
 const ENTITY_TYPE_KEY: Record<string, string> = {
   recipe: 'recipes', ingredient: 'ingredients', tool: 'tools', tag: 'tags', technique: 'techniques', profile: 'profiles',
   category: 'categories', unit: 'units', setting: 'settings',
+  menu: 'menus', shopping_list: 'shopping_lists', pantry_item: 'pantry', collection: 'collections', cook_log: 'cook_log',
 };
 
 /** "3 recipes, 5 ingredients" — the "which type" half of what a sync cycle

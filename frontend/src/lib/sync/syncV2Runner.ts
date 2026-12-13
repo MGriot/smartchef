@@ -161,6 +161,17 @@ export async function recordWholeLibrary(): Promise<void> {
   await ingredients.resyncAllIngredients();
   await resyncAllProfiles();
   await resyncAllRecipes();
+  const [planning, { resyncAllMenus }, { resyncAllShoppingLists }, { resyncAllPantryItems }] = await Promise.all([
+    import('../../services/collections.local'),
+    import('../../services/menus.local'),
+    import('../../services/shopping.local'),
+    import('../../services/pantry.local'),
+  ]);
+  await planning.resyncAllCollections();
+  await resyncAllMenus();
+  await resyncAllShoppingLists();
+  await resyncAllPantryItems();
+  await planning.resyncAllCookLog();
 }
 
 /** Moves this device onto sync v2. See the header for the steps. */
