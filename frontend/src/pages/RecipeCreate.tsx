@@ -7,7 +7,8 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import RenderFaIcon from '../components/RenderFaIcon';
 import Autocomplete from '../components/Autocomplete';
-import StepEditor, { StepIngredientAmount } from '../components/StepEditor';
+import type { StepIngredientAmount } from '../components/StepEditor';
+import StepFormCard from '../components/StepFormCard';
 import RecipeSourcesEditor, { RecipeSourceEntry } from '../components/RecipeSourcesEditor';
 import ImageUrlInput from '../components/ImageUrlInput';
 import AutoTextarea from '../components/AutoTextarea';
@@ -22,7 +23,7 @@ import { apiFetch } from '../lib/api';
 import { coerceIngredients, coerceSteps, coerceNamedEntities } from '../lib/recipeDraftCoercion';
 import {
   STEP_REF_RE, syncIngredientRefAmount, reindexIngredientRefs,
-  stepIngredientConsumption, remainingBeforeStep,
+  stepIngredientConsumption,
 } from '../lib/stepRefs';
 import WindowControls from '../components/WindowControls';
 
@@ -197,7 +198,6 @@ const RecipeCreate: React.FC = () => {
   const [collapsedSteps, setCollapsedSteps] = useState<Set<number>>(new Set());
   const [ingredientsFolded, setIngredientsFolded] = useState(false);
   const [stepsFolded, setStepsFolded] = useState(false);
-  const [newTechniqueName, setNewTechniqueName] = useState('');
 
   // Draft state
   const [draft, setDraft] = useState<Partial<Recipe>>({
@@ -575,9 +575,7 @@ const RecipeCreate: React.FC = () => {
     }
   };
 
-  const createTechniqueInline = async (onCreated: (id: string) => void) => {
-    const name = newTechniqueName.trim();
-    if (!name) return;
+  const createTechnique = async (name: string): Promise<string | null> => {
     try {
       const res = await apiFetch('/api/techniques', {
         method: 'POST',
@@ -587,10 +585,10 @@ const RecipeCreate: React.FC = () => {
       const json = await res.json();
       if (!res.ok) throw new Error(typeof json.error === 'string' ? json.error : t('errors.couldNotCreateTechnique'));
       setAllTechniques(prev => [...prev, { id: json.data.id, name, icon: null }]);
-      setNewTechniqueName('');
-      onCreated(json.data.id);
+      return json.data.id as string;
     } catch (err) {
       window.alert(err instanceof Error ? err.message : t('errors.couldNotCreateTechnique'));
+      return null;
     }
   };
 
@@ -1394,239 +1392,27 @@ const RecipeCreate: React.FC = () => {
                     <span className="material-symbols-outlined text-[18px] text-zinc-300 dark:text-zinc-600 group-hover/row:text-primary">expand_more</span>
                   </button>
                 ) : (
-                <>
-                <div className="absolute top-3 right-3 flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => toggleStepCollapsed(idx)}
-                    title={t('recipeDetail.collapseRow')}
-                    className="w-8 h-8 rounded-full bg-white/80 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:text-zinc-700 dark:hover:text-zinc-200"
-                  >
-                    <span className="material-symbols-outlined text-sm">unfold_less</span>
-                  </button>
-                  <button
-                    onClick={() => removeStep(idx)}
-                    title={t('common.delete')}
-                    className="w-8 h-8 rounded-full bg-red-50 text-red-400 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-100"
-                  >
-                    <span className="material-symbols-outlined text-sm">delete</span>
-                  </button>
-                </div>
-                <div className="flex items-center gap-3 mb-3">
-                  <span className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">{idx + 1}</span>
-                  <input
-                    type="text" value={step.title || ''}
-                    onChange={e => updateStep(idx, 'title', e.target.value)}
-                    className="flex-1 border-none bg-transparent font-headline font-bold text-lg p-0 focus:ring-0"
-                    placeholder={t('recipeDetail.stepTitleOptional')}
-                  />
-                </div>
-                <StepEditor
-                  description={step.description}
-                  onChangeDescription={text => updateStep(idx, 'description', text)}
+                <StepFormCard
+                  step={step}
+                  index={idx}
                   ingredients={(draft.ingredients || []).map(ing => ({ ...ing, aliases: ingredientAliases(ing) }))}
-                  tools={allTools.map(tool => ({ ...tool, name: tool.translated_name || tool.name, aliases: uniqueNames([tool.name, ...(tool.synonyms ?? [])]) }))}
+                  recipeTools={(draft.tools || []).map(tool => ({ id: tool.id, name: tool.translated_name || tool.name, icon: tool.icon }))}
+                  toolLibrary={allTools.map(tool => ({ ...tool, name: tool.translated_name || tool.name, aliases: uniqueNames([tool.name, ...(tool.synonyms ?? [])]) }))}
+                  techniques={allTechniques.map(tech => ({ id: tech.id, name: tech.translated_name || tech.name, icon: tech.icon, aliases: uniqueNames([tech.name, ...(tech.synonyms ?? [])]) }))}
                   units={allUnits}
-                  techniques={allTechniques.map(tech => ({ id: tech.id, name: tech.translated_name || tech.name, aliases: uniqueNames([tech.name, ...(tech.synonyms ?? [])]) }))}
-                  stepIngredients={step.stepIngredients || []}
                   allSteps={draft.steps || []}
-                  stepIndex={idx}
-                  onInsertIngredient={(sortOrder, amount) => setStepIngredient(idx, sortOrder, amount)}
-                  onInsertTool={(toolId) => addToolToStep(idx, toolId)}
+                  onChange={(field, value) => updateStep(idx, field, value)}
+                  onToggleIngredient={so => toggleStepIngredient(idx, so)}
+                  onIngredientMode={(so, mode) => setStepIngredientMode(idx, so, mode)}
+                  onIngredientPortion={(so, portion) => updateStepIngredientPortion(idx, so, portion)}
+                  onIngredientAmount={(so, field, value) => updateStepIngredientAmount(idx, so, field, value)}
+                  onSetIngredient={(so, amount) => setStepIngredient(idx, so, amount)}
+                  onInsertTool={toolId => addToolToStep(idx, toolId)}
+                  onCreateTechnique={createTechnique}
+                  onCollapse={() => toggleStepCollapsed(idx)}
+                  onRemove={() => removeStep(idx)}
+                  translationLabels={{ title: t('recipeDetail.stepTitle'), description: t('recipeDetail.stepDescription') }}
                 />
-                <div className="mt-3">
-                  <label className="block text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 mb-1">{t('recipeDetail.stepPhotoOptional')}</label>
-                  <ImageUrlInput
-                    value={step.imageUrl || ''}
-                    onChange={url => updateStep(idx, 'imageUrl', url || null)}
-                    className="flex-1 min-w-0 border-none bg-white dark:bg-zinc-900 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
-                <div className="mt-3">
-                  <label className="block text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 mb-1">{t('recipeDetail.stepTranslationsOptional')}</label>
-                  <TranslationsEditor
-                    translations={step.translations || []}
-                    onChange={translations => updateStep(idx, 'translations', translations)}
-                    titleLabel={t('recipeDetail.stepTitle')}
-                    descriptionLabel={t('recipeDetail.stepDescription')}
-                    compact
-                  />
-                </div>
-                <AutoTextarea
-                  value={step.notes || ''}
-                  onChange={e => updateStep(idx, 'notes', e.target.value)}
-                  className="w-full mt-3 border border-dashed border-primary/20 bg-primary/5 rounded-xl p-3 text-xs italic resize-none focus:ring-2 focus:ring-primary/20 min-h-[60px]"
-                  placeholder={t('recipeDetail.chefsNoteStepPlaceholder')}
-                />
-
-                <div className="grid grid-cols-2 gap-4 mt-4">
-                  <div>
-                    <label className="block text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 mb-1">{t('recipeDetail.durationMin')}</label>
-                    <input
-                      type="number" value={step.durationMin || ''}
-                      onChange={e => updateStep(idx, 'durationMin', e.target.value ? parseInt(e.target.value) : null)}
-                      className="w-full border-none bg-white dark:bg-zinc-900 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20"
-                      placeholder={t('recipeDetail.min')}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 mb-1">{t('recipeDetail.toolsForThisStep')}</label>
-                    <div className="flex flex-wrap gap-1.5 mt-1">
-                      {(draft.tools || []).map(tool => {
-                        const isUsed = (step.toolIds || []).includes(tool.id);
-                        return (
-                          <button
-                            key={tool.id}
-                            onClick={() => {
-                              const current = step.toolIds || [];
-                              const next = current.includes(tool.id) ? current.filter(id => id !== tool.id) : [...current, tool.id];
-                              updateStep(idx, 'toolIds', next);
-                            }}
-                            className={`p-1.5 rounded-lg border transition-all ${
-                              isUsed ? 'bg-primary text-white border-primary' : 'bg-white dark:bg-zinc-900 text-zinc-400 dark:text-zinc-500 border-zinc-100 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-600'
-                            }`}
-                            title={tool.translated_name || tool.name}
-                          >
-                            <RenderFaIcon name={tool.icon || 'TbToolsKitchen'} className="text-lg" />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4">
-                  <label className="block text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 mb-1">{t('recipeDetail.techniquesForThisStep')}</label>
-                  {allTechniques.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 mt-1">
-                      {allTechniques.map(tech => {
-                        const isUsed = (step.techniqueIds || []).includes(tech.id);
-                        return (
-                          <button
-                            key={tech.id}
-                            onClick={() => {
-                              const current = step.techniqueIds || [];
-                              const next = current.includes(tech.id) ? current.filter(id => id !== tech.id) : [...current, tech.id];
-                              updateStep(idx, 'techniqueIds', next);
-                            }}
-                            className={`p-1.5 rounded-lg border transition-all ${
-                              isUsed ? 'bg-primary text-white border-primary' : 'bg-white dark:bg-zinc-900 text-zinc-400 dark:text-zinc-500 border-zinc-100 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-600'
-                            }`}
-                            title={tech.translated_name || tech.name}
-                          >
-                            <RenderFaIcon name={tech.icon || 'TbFlame'} className="text-lg" />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  <div className="flex gap-2 mt-2">
-                    <input
-                      type="text"
-                      value={newTechniqueName}
-                      onChange={(e) => setNewTechniqueName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          createTechniqueInline((newId) => updateStep(idx, 'techniqueIds', [...(step.techniqueIds || []), newId]));
-                        }
-                      }}
-                      placeholder={t('recipeDetail.newTechniquePlaceholder')}
-                      className="flex-1 border-none bg-zinc-50 dark:bg-zinc-900 rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-primary/20"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => createTechniqueInline((newId) => updateStep(idx, 'techniqueIds', [...(step.techniqueIds || []), newId]))}
-                      disabled={!newTechniqueName.trim()}
-                      className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white text-[11px] font-bold disabled:opacity-50"
-                    >
-                      {t('recipeDetail.addTechnique')}
-                    </button>
-                  </div>
-                </div>
-
-                {(draft.ingredients || []).length > 0 && (
-                  <div className="mt-4">
-                    <label className="block text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 mb-1">{t('recipeDetail.ingredientsUsedInStep')}</label>
-                    <div className="space-y-1.5 mt-1">
-                      {(draft.ingredients || []).map(ing => {
-                        const ref = (step.stepIngredients || []).find(si => si.ingredientSortOrder === ing.sortOrder);
-                        const isUsed = !!ref;
-                        return (
-                          <div key={ing.sortOrder} className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-1.5 rounded-lg border transition-all ${isUsed ? 'bg-primary/5 border-primary/20' : 'bg-white dark:bg-zinc-900 border-zinc-100 dark:border-zinc-800'}`}>
-                            <button
-                              type="button"
-                              onClick={() => toggleStepIngredient(idx, ing.sortOrder)}
-                              className={`text-xs font-bold basis-full min-w-0 break-words text-left ${isUsed ? 'text-primary' : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-400'}`}
-                            >
-                              {ing.ingredientName || ing.subRecipeTitle || t('recipeDetail.unnamedIngredient')}
-                              {ing.quantity ? ` (${formatEditorAmount(ing.quantity, ing.unitSymbol)} ${t('recipeDetail.totalLower')})` : ''}
-                              {/* What is still unspoken for by the time this
-                                  step runs — see RecipeDetail.tsx's edit mode. */}
-                              {(() => {
-                                const left = remainingBeforeStep(draft.steps || [], idx, { sortOrder: ing.sortOrder, quantity: ing.quantity, unitSymbol: ing.unitSymbol });
-                                if (left === null || ing.quantity == null || left >= ing.quantity) return null;
-                                return (
-                                  <span className="ml-1 font-bold text-amber-600 dark:text-amber-500">
-                                    {t('recipeDetail.remainingHere', { amount: formatEditorAmount(left, ing.unitSymbol) })}
-                                  </span>
-                                );
-                              })()}
-                            </button>
-                            {isUsed && (
-                              <div className="basis-full flex items-center gap-2 min-w-0">
-                                <div className="flex bg-white dark:bg-zinc-900 rounded-lg p-0.5 border border-zinc-100 dark:border-zinc-800 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => setStepIngredientMode(idx, ing.sortOrder, 'fraction')}
-                                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold transition-colors ${(ref!.amountMode || 'fraction') === 'fraction' ? 'bg-primary text-white' : 'text-zinc-400 dark:text-zinc-500'}`}
-                                  >%</button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setStepIngredientMode(idx, ing.sortOrder, 'absolute')}
-                                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold transition-colors ${ref!.amountMode === 'absolute' ? 'bg-primary text-white' : 'text-zinc-400 dark:text-zinc-500'}`}
-                                  >{t('recipeDetail.amt')}</button>
-                                </div>
-                                {(ref!.amountMode || 'fraction') === 'fraction' ? (
-                                  <>
-                                    <input
-                                      type="range" min="0.05" max="1" step="0.05"
-                                      value={ref!.portion}
-                                      onChange={e => updateStepIngredientPortion(idx, ing.sortOrder, parseFloat(e.target.value))}
-                                      className="flex-1 min-w-0 accent-primary"
-                                    />
-                                    <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 w-10 text-right shrink-0">{Math.round(ref!.portion * 100)}%</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <QuantityInput
-                                      value={ref!.quantity} unitSymbol={ref!.unitSymbol || ing.unitSymbol}
-                                      onChange={v => updateStepIngredientAmount(idx, ing.sortOrder, 'quantity', v)}
-                                      className="flex-1 min-w-0 max-w-[6rem] border-none bg-white dark:bg-zinc-900 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-primary/20"
-                                    />
-                                    <select
-                                      value={ref!.unitId || ''}
-                                      onChange={e => {
-                                        const sym = allUnits.find(u => u.id === e.target.value)?.symbol || '';
-                                        updateStepIngredientAmount(idx, ing.sortOrder, 'unitId', e.target.value || null);
-                                        updateStepIngredientAmount(idx, ing.sortOrder, 'unitSymbol', sym);
-                                      }}
-                                      className="w-16 border-none bg-white dark:bg-zinc-900 rounded px-1 py-1 text-[10px] focus:ring-2 focus:ring-primary/20"
-                                    >
-                                      <option value="">{t('recipeDetail.unitEllipsis')}</option>
-                                      {allUnits.map(u => <option key={u.id} value={u.id}>{u.symbol}</option>)}
-                                    </select>
-                                  </>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-                </>
                 )}
               </div>
             ))}
