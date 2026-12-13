@@ -903,7 +903,11 @@ async function syncNowInternal(onProgress?: (progress: TransferProgress) => void
 // is the state that hid this.
 const LAST_PUSH_KEY = 'smartchef.sync.lastPushAt';
 
-async function recordSuccessfulPush(): Promise<void> {
+/** Also called by syncV2Runner.syncNowV2(): the "last upload" behind the
+ *  stale-push banner was only ever written here, so on the new engine it
+ *  froze at the switch and, a day later, the banner accused every healthy
+ *  device of not uploading. */
+export async function recordSuccessfulPush(): Promise<void> {
   await Preferences.set({ key: LAST_PUSH_KEY, value: new Date().toISOString() });
   // A push that actually landed is the only honest all-clear there is: it
   // proves write access empirically, where every other signal in this app
