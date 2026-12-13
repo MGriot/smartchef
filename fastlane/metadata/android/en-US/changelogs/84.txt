@@ -1,0 +1,1 @@
+Recipe editor: steps are leaner. The text shows formatted and turns editable on click; a step lists only its own ingredients; photo, chef's note, tools, techniques and translations appear only when filled or added from the + row.
