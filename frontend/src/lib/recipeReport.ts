@@ -18,7 +18,7 @@
 
 import { formatDurationWith } from './duration';
 import { pickIngredientName } from './ingredientDisplay';
-import { withLibraryNames } from './stepRefs';
+import { equipmentTools, withLibraryNames } from './stepRefs';
 import { createRecipeScaler, type RecipeScaler, type StepTextIngredient } from './recipeScaling';
 import type { MeasurementSystem } from './unitConvert';
 
@@ -433,7 +433,7 @@ function buildSection(
   printedComponents: Set<string>,
   t: ReportFormatters['t'],
 ): ReportSection {
-  const tools = (recipe.tools || []).map(nameOf);
+  const tools = equipmentTools(recipe.tools || [], recipe.steps || [], input.tools || []).map(nameOf);
   const techniques = (recipe.techniques || []).map(nameOf);
   return {
     id: recipe.id,

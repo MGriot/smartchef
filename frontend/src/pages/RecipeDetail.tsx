@@ -30,7 +30,7 @@ import { coerceIngredients, coerceSteps, coerceNamedEntities } from '../lib/reci
 import RegionPicker from '../components/RegionPicker';
 import RegionsMap from '../components/RegionsMap';
 import RenderStepText from '../components/RenderStepText';
-import { withLibraryNames } from '../lib/stepRefs';
+import { equipmentTools, withLibraryNames } from '../lib/stepRefs';
 import AutoTextarea from '../components/AutoTextarea';
 import {
   STEP_REF_RE, syncIngredientRefAmount, reindexIngredientRefs, normalizeName,
@@ -552,7 +552,7 @@ const RecipeDetail: React.FC = () => {
   // {{tech:id}} the steps mention. Reading them for every recipe opened put
   // two whole-table reads in the SQLite queue AHEAD of the recipe itself.
   const stepRefsText = useMemo(() => JSON.stringify(recipe?.steps ?? []), [recipe?.steps]);
-  const needsCatalogs = mode !== 'view' || /\{\{(tech|tool):/.test(stepRefsText);
+  const needsCatalogs = mode !== 'view' || /\{\{(tech|tool):|"toolIds":\["/.test(stepRefsText);
 
   /* ── Fetch techniques (to resolve {{tech:id}} refs in step text, and to edit) ── */
   useEffect(() => {
@@ -567,14 +567,14 @@ const RecipeDetail: React.FC = () => {
   }, [libraryLang, needsCatalogs]);
 
   /* ── Tool names for {{tool:id}} refs: a step can name a library tool the recipe doesn't list ── */
-  const [libraryTools, setLibraryTools] = useState<{ id: string; name: string }[]>([]);
+  const [libraryTools, setLibraryTools] = useState<{ id: string; name: string; icon?: string | null }[]>([]);
   useEffect(() => {
     if (!needsCatalogs) return;
     (async () => {
       try {
         const res = await apiFetch(`/api/tools${libraryLang ? `?lang=${libraryLang}` : ''}`);
         const json = await res.json();
-        setLibraryTools((json.data || []).map((t: Tool) => ({ id: t.id, name: t.translated_name || t.name })));
+        setLibraryTools((json.data || []).map((t: Tool) => ({ id: t.id, name: t.translated_name || t.name, icon: t.icon })));
       } catch (err) { console.error('Tools fetch failed:', err); }
     })();
   }, [libraryLang, needsCatalogs]);
@@ -782,6 +782,13 @@ const RecipeDetail: React.FC = () => {
   /* ── Context for resolving {{tool:id}}/{{tech:id}} inline refs in step text ── */
   const stepTextTools = withLibraryNames((recipe?.tools || []).map(t => ({ id: t.id, name: t.translated_name || t.name })), libraryTools);
   const stepTextTechniques = allTechniques.map(t => ({ id: t.id, name: t.translated_name || t.name }));
+  // Equipment card: the recipe's own tools plus any tool its steps tick or
+  // link ({{tool:id}}) that the recipe's Tools section doesn't list.
+  const shownTools = equipmentTools(
+    (recipe?.tools || []).map(t => ({ id: t.id, name: t.translated_name || t.name, icon: t.icon })),
+    recipe?.steps || [],
+    libraryTools,
+  );
 
   /* ── Tick one of a step's ingredients off (cooking mode) ───────── */
   const toggleStepIngredientChecked = (key: string) => {
@@ -1372,12 +1379,12 @@ const RecipeDetail: React.FC = () => {
                     {step.toolIds && step.toolIds.length > 0 && (
                       <div className="flex flex-wrap gap-2 mb-4">
                         {step.toolIds.map(tid => {
-                          const tool = recipe.tools?.find(t => t.id === tid);
+                          const tool = shownTools.find(t => t.id === tid);
                           if (!tool) return null;
                           return (
                             <div key={tid} className="flex items-center gap-1.5 px-2 py-1 bg-zinc-700/50 rounded-lg border border-zinc-600/30">
                               <RenderFaIcon name={tool.icon || 'TbToolsKitchen'} className="text-primary text-sm" />
-                              <span className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500">{tool.translated_name || tool.name}</span>
+                              <span className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500">{tool.name}</span>
                             </div>
                           );
                         })}
@@ -3727,17 +3734,17 @@ const RecipeDetail: React.FC = () => {
             {/* Equipment card - tools and techniques share one card. As two
                 separate cards they read as a pair of near-empty chip boxes
                 stacked on each other; together they are one sidebar block. */}
-            {((recipe.tools && recipe.tools.length > 0) || (recipe.techniques && recipe.techniques.length > 0)) && (
+            {(shownTools.length > 0 || (recipe.techniques && recipe.techniques.length > 0)) && (
               <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 shadow-[0_1px_8px_rgba(0,0,0,0.04)] border border-zinc-100 dark:border-zinc-800">
                 <h3 className="font-headline font-bold text-lg mb-5">{t('recipeDetail.equipment')}</h3>
-                {recipe.tools && recipe.tools.length > 0 && (
+                {shownTools.length > 0 && (
                   <>
                     <p className="text-[10px] uppercase tracking-[0.15em] text-zinc-400 dark:text-zinc-500 font-bold mb-2.5">{t('recipeDetail.kitchenTools')}</p>
                     <div className="flex flex-wrap gap-2">
-                      {recipe.tools.map(tool => (
+                      {shownTools.map(tool => (
                         <div key={tool.id} className="flex items-center gap-2 px-3 py-2 bg-zinc-50 dark:bg-zinc-900 rounded-xl border border-zinc-100 dark:border-zinc-800">
                           <RenderFaIcon name={tool.icon || 'TbToolsKitchen'} className="text-primary text-lg" />
-                          <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">{tool.translated_name || tool.name}</span>
+                          <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">{tool.name}</span>
                         </div>
                       ))}
                     </div>
@@ -3745,7 +3752,7 @@ const RecipeDetail: React.FC = () => {
                 )}
                 {recipe.techniques && recipe.techniques.length > 0 && (
                   <>
-                    <p className={`text-[10px] uppercase tracking-[0.15em] text-zinc-400 dark:text-zinc-500 font-bold mb-2.5 ${recipe.tools && recipe.tools.length > 0 ? 'mt-5' : ''}`}>{t('recipeDetail.techniques')}</p>
+                    <p className={`text-[10px] uppercase tracking-[0.15em] text-zinc-400 dark:text-zinc-500 font-bold mb-2.5 ${shownTools.length > 0 ? 'mt-5' : ''}`}>{t('recipeDetail.techniques')}</p>
                     <div className="flex flex-wrap gap-2">
                       {recipe.techniques.map(tech => (
                         <div key={tech.id} className="flex items-center gap-2 px-3 py-2 bg-zinc-50 dark:bg-zinc-900 rounded-xl border border-zinc-100 dark:border-zinc-800">
