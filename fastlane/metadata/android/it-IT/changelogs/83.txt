@@ -1,0 +1,1 @@
+Pagina ricetta: la card Attrezzatura ora mostra anche gli strumenti usati nei passi, non solo le tecniche.
