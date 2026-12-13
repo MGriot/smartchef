@@ -1196,6 +1196,7 @@
     "showUsedUp": "{{count}} ya agotados — mostrarlos igualmente",
     "quantityHint": "Enteros, decimales o fracciones: 2, 1,5, 3/4, 1 1/2, ½",
     "quantityInvalid": "Cantidad no válida. Prueba 2, 1,5, 3/4 o 1 1/2",
+    "quantityNotNeeded": "Sin cantidad: esta unidad ya es la dosis",
     "markdownHint": "Formato:",
     "markdownBold": "negrita",
     "markdownItalic": "cursiva",
