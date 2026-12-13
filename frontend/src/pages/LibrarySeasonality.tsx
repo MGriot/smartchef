@@ -78,9 +78,9 @@ export default function LibrarySeasonality() {
   return (
     <AppLayout librarySection="seasonality">
       <div className="max-w-5xl mx-auto">
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
           <h1 className="text-3xl font-black text-zinc-900 dark:text-zinc-100">{t('nav.seasonality')}</h1>
-          <div className="shrink-0 flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <CatalogAiActions tidyKind="seasonality" items={ingredients} onChanged={() => setReload((n) => n + 1)} />
           </div>
         </div>
