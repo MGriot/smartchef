@@ -1,0 +1,1 @@
+Steps: times and temperatures ("1 hour and a half", "7-8 minutes", "250 °C") now stand out in colour in the step text, in the recipe and in the editor, like ingredients and tools do.
