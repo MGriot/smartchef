@@ -8,7 +8,7 @@ import RenderFaIcon from './RenderFaIcon';
 import TranslationsEditor, { type TranslationEntry } from './TranslationsEditor';
 import { formatQuantityWithUnit } from '../lib/ingredientAmount';
 import { ingredientLabel } from '../lib/ingredientDisplay';
-import { remainingBeforeStep, type StepLike } from '../lib/stepRefs';
+import { STEP_REF_RE, remainingBeforeStep, type StepLike } from '../lib/stepRefs';
 
 export interface StepFormIngredientRef {
   ingredientSortOrder: number;
@@ -80,6 +80,17 @@ interface StepFormCardProps {
 
 const amountText = (qty: number, unitSymbol?: string | null) => formatQuantityWithUnit(qty, unitSymbol);
 
+const NEW_TECHNIQUE = '__new__';
+
+/** The technique ids a step's text references with {{tech:id}}. */
+function techniqueIdsInText(text: string | null | undefined): Set<string> {
+  const ids = new Set<string>();
+  for (const m of String(text ?? '').matchAll(new RegExp(STEP_REF_RE.source, 'g'))) {
+    if (m[1] === 'tech') ids.add(m[2].trim());
+  }
+  return ids;
+}
+
 const sectionLabel = 'block text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 mb-1';
 const toggleClass = (on: boolean) =>
   `flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-all ${
@@ -106,12 +117,14 @@ export default function StepFormCard({
   const [opened, setOpened] = useState<Set<Section>>(new Set());
   const [justOpened, setJustOpened] = useState<Section | null>(null);
   const [newTechnique, setNewTechnique] = useState('');
+  const [addingTechnique, setAddingTechnique] = useState(false);
 
   const used = step.stepIngredients || [];
+  const textTechniqueIds = techniqueIdsInText(step.description);
   const filled: Record<Section, boolean> = {
     ingredients: used.length > 0,
     tools: (step.toolIds || []).length > 0,
-    techniques: (step.techniqueIds || []).length > 0,
+    techniques: (step.techniqueIds || []).length > 0 || textTechniqueIds.size > 0,
     photo: !!step.imageUrl,
     notes: !!step.notes?.trim(),
     translations: (step.translations || []).length > 0,
@@ -158,6 +171,7 @@ export default function StepFormCard({
     const id = await onCreateTechnique(name);
     if (!id) return;
     setNewTechnique('');
+    setAddingTechnique(false);
     onChange('techniqueIds', [...(step.techniqueIds || []), id]);
   };
 
@@ -167,6 +181,13 @@ export default function StepFormCard({
   };
 
   const unusedIngredients = ingredients.filter(ing => !used.some(u => u.ingredientSortOrder === ing.sortOrder));
+
+  // Like the ingredients: only the techniques this step uses are listed —
+  // the ones its text names and the ones picked without naming them — and
+  // the rest of the library waits in the picker below.
+  const shownTechniqueIds = new Set([...textTechniqueIds, ...(step.techniqueIds || [])]);
+  const shownTechniques = techniques.filter(tech => shownTechniqueIds.has(tech.id));
+  const unusedTechniques = techniques.filter(tech => !shownTechniqueIds.has(tech.id));
 
   return (
     <>
@@ -341,33 +362,82 @@ export default function StepFormCard({
       {visible('techniques') && (
         <div className="mt-4">
           <span className={sectionLabel}>{sectionNames.techniques}</span>
-          {techniques.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {techniques.map(tech => (
-                <button key={tech.id} type="button" onClick={() => toggleId('techniqueIds', tech.id)} className={toggleClass((step.techniqueIds || []).includes(tech.id))}>
-                  <RenderFaIcon name={tech.icon || 'TbFlame'} className="text-base" />
-                  <span className="text-[11px] font-bold">{tech.name}</span>
+          <div className="space-y-1.5">
+            {shownTechniques.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {shownTechniques.map(tech => {
+                  const inText = textTechniqueIds.has(tech.id);
+                  return (
+                    <span
+                      key={tech.id}
+                      title={inText ? t('editors.inTextHint') : undefined}
+                      className="flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-lg border bg-technique/5 border-technique/20 text-technique"
+                    >
+                      <RenderFaIcon name={tech.icon || 'TbFlame'} className="text-base" />
+                      <span className="text-xs font-bold">{tech.name}</span>
+                      {inText ? (
+                        <span className="pr-1.5 text-[9px] font-bold uppercase tracking-wider opacity-60">{t('editors.inText')}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => toggleId('techniqueIds', tech.id)}
+                          title={t('editors.removeFromStep')}
+                          className="w-5 h-5 rounded-full flex items-center justify-center text-zinc-400 dark:text-zinc-500 hover:text-red-500"
+                        >
+                          <span className="material-symbols-outlined text-[14px]">close</span>
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+            {addingTechnique ? (
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  autoFocus
+                  value={newTechnique}
+                  onChange={e => setNewTechnique(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') { e.preventDefault(); void createTechnique(); }
+                    if (e.key === 'Escape') { setAddingTechnique(false); setNewTechnique(''); }
+                  }}
+                  placeholder={t('recipeDetail.newTechniquePlaceholder')}
+                  className="flex-1 min-w-0 border-none bg-white dark:bg-zinc-900 rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-technique/30"
+                />
+                <button
+                  type="button"
+                  onClick={() => void createTechnique()}
+                  disabled={!newTechnique.trim()}
+                  className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg bg-technique text-white text-[11px] font-bold disabled:opacity-50"
+                >
+                  {t('recipeDetail.addTechnique')}
                 </button>
-              ))}
-            </div>
-          )}
-          <div className="flex gap-2 mt-2">
-            <input
-              type="text"
-              value={newTechnique}
-              onChange={e => setNewTechnique(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void createTechnique(); } }}
-              placeholder={t('recipeDetail.newTechniquePlaceholder')}
-              className="flex-1 min-w-0 border-none bg-white dark:bg-zinc-900 rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-primary/20"
-            />
-            <button
-              type="button"
-              onClick={() => void createTechnique()}
-              disabled={!newTechnique.trim()}
-              className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg bg-zinc-900 text-white text-[11px] font-bold disabled:opacity-50"
-            >
-              {t('recipeDetail.addTechnique')}
-            </button>
+                <button
+                  type="button"
+                  onClick={() => { setAddingTechnique(false); setNewTechnique(''); }}
+                  title={t('common.cancel')}
+                  className="shrink-0 w-8 rounded-lg flex items-center justify-center text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-200"
+                >
+                  <span className="material-symbols-outlined text-[16px]">close</span>
+                </button>
+              </div>
+            ) : (
+              <select
+                value=""
+                onChange={e => {
+                  const id = e.target.value;
+                  if (id === NEW_TECHNIQUE) setAddingTechnique(true);
+                  else if (id) toggleId('techniqueIds', id);
+                }}
+                className="w-full border border-dashed border-zinc-200 dark:border-zinc-700 bg-transparent rounded-lg px-3 py-1.5 text-xs font-bold text-zinc-400 dark:text-zinc-500 focus:ring-2 focus:ring-technique/30"
+              >
+                <option value="">{t('editors.addUncitedTechnique')}</option>
+                {unusedTechniques.map(tech => <option key={tech.id} value={tech.id}>{tech.name}</option>)}
+                <option value={NEW_TECHNIQUE}>+ {t('editors.newTechniqueOption')}</option>
+              </select>
+            )}
           </div>
         </div>
       )}

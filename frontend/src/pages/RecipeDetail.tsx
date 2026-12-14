@@ -1,4 +1,5 @@
 import MarkdownHint from '../components/MarkdownHint';
+import IngredientEntryHeader from '../components/IngredientEntryHeader';
 import MarkdownText from '../components/MarkdownText';
 import QuantityInput from '../components/QuantityInput';
 import { formatQuantity, formatQuantityWithUnit } from '../lib/ingredientAmount';
@@ -2352,64 +2353,14 @@ const RecipeDetail: React.FC = () => {
                         </button>
                       ) : (
                       <>
-                      {/* Type toggle and delete get their own row. The toggle used to share
-                          a line with the "Ingredient" label and ran straight through it,
-                          and delete was an absolutely-positioned button lying on top of
-                          the name field, invisible until hover. */}
-                      <div className="flex items-center gap-3 mb-3">
-                        <div className="grid grid-cols-2 gap-1.5 flex-1 min-w-0 max-w-xs">
-                          {(['ingredient', 'recipe'] as const).map((type) => (
-                            <button
-                              key={type}
-                              type="button"
-                              onClick={() => setEntryType(idx, type)}
-                              className={`px-3 py-1.5 rounded-full text-[9px] font-bold uppercase whitespace-nowrap text-center transition-colors ${
-                                getEntryType(idx, ing) === type ? 'bg-primary text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-400'
-                              }`}
-                            >
-                              {type === 'ingredient' ? t('recipeDetail.entryTypeIngredient') : t('recipeDetail.entryTypeRecipe')}
-                            </button>
-                          ))}
-                          {/* optional + collapse fill the grid's second row */}
-                          {/* `is_optional` has been on the row, in the
-                              matrioska engine and in the pantry matcher
-                              from the start — "optional ingredients never
-                              count against a recipe" is the rule the whole
-                              \"what can I cook\" feature rests on — with
-                              nothing anywhere in the app that could set it.
-                              Every ingredient was therefore mandatory, so
-                              a recipe was hidden from the pantry over a
-                              garnish. */}
-                          <button
-                            type="button"
-                            onClick={() => updateIngredient(idx, 'isOptional', !ing.isOptional)}
-                            aria-pressed={!!ing.isOptional}
-                            title={t('recipeDetail.optionalHint')}
-                            className={`px-3 py-1.5 rounded-full text-[9px] font-bold uppercase whitespace-nowrap text-center transition-colors ${
-                              ing.isOptional
-                                ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-400'
-                                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-400'
-                            }`}
-                          >
-                            {t('recipeDetail.optional')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleIngredientCollapsed(idx)}
-                            title={t('recipeDetail.collapseRow')}
-                            className="py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 flex items-center justify-center transition-colors hover:text-zinc-600 dark:hover:text-zinc-300"
-                          >
-                            <span className="material-symbols-outlined text-[18px]">unfold_less</span>
-                          </button>
-                        </div>
-                        <button
-                          onClick={() => removeIngredient(idx)}
-                          title={t('common.delete')}
-                          className="w-10 h-10 shrink-0 ml-auto rounded-full text-zinc-300 dark:text-zinc-600 flex items-center justify-center transition-colors hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-500"
-                        >
-                          <span className="material-symbols-outlined text-[20px]">delete</span>
-                        </button>
-                      </div>
+                      <IngredientEntryHeader
+                        type={getEntryType(idx, ing)}
+                        onType={(type) => setEntryType(idx, type)}
+                        optional={!!ing.isOptional}
+                        onToggleOptional={() => updateIngredient(idx, 'isOptional', !ing.isOptional)}
+                        onCollapse={() => toggleIngredientCollapsed(idx)}
+                        onRemove={() => removeIngredient(idx)}
+                      />
                       <div className="grid grid-cols-12 gap-3">
                         <div className="col-span-12 @lg:col-span-6">
                           <label className="block text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 mb-1">{t('recipeDetail.ingredient')}</label>
