@@ -653,6 +653,12 @@ async function callOpenAI(content: string, apiKey: string, systemPrompt: string,
   return data?.choices?.[0]?.message?.content ?? '';
 }
 
+/** Nothing listening at the address — as opposed to a timeout or an HTTP error. */
+export function isConnectionRefused(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /ERR_CONNECTION_REFUSED|ECONNREFUSED|Could not reach|Failed to connect/i.test(msg);
+}
+
 async function callOllama(content: string, ollamaUrl: string, systemPrompt: string, model: string, media: ParseMedia[] | undefined, timeoutMs: number, opts: ProviderCallOptions = {}): Promise<string> {
   const base = ollamaUrl.replace(/\/+$/, '');
   // Ollama attaches images as a base64 array on the message itself. Note
@@ -667,6 +673,9 @@ async function callOllama(content: string, ollamaUrl: string, systemPrompt: stri
   // recipe's repairable truncation into a timeout with nothing at all.
   const numPredict = opts.maxTokens ?? 1500;
   const promptChars = systemPrompt.length + content.length + (opts.history ?? []).reduce((n, t) => n + t.content.length, 0);
+  // A refused connection means no Ollama is running there. The bridge's own
+  // words ("Error invoking remote method 'smartchef-http-request'…") never
+  // told anyone that, nor where the provider is chosen.
   const { statusCode, text, json } = await nativeHttpPostJson(
     `${base}/api/chat`,
     {},
@@ -686,7 +695,10 @@ async function callOllama(content: string, ollamaUrl: string, systemPrompt: stri
       },
     },
     Math.max(timeoutMs, OLLAMA_TIMEOUT_MS),
-  );
+  ).catch((err: unknown) => {
+    if (isConnectionRefused(err)) throw new Error(i18n.t('errors.ollamaUnreachable', { url: base }));
+    throw err;
+  });
   if (statusCode < 200 || statusCode >= 300) throw providerError('Ollama', statusCode, text);
   const data = json as { message?: { content?: string } };
   return data?.message?.content ?? '';

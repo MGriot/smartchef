@@ -1263,6 +1263,7 @@
     "toolNotFound": "Ustensile introuvable",
     "providerBusy": "{{provider}} est surchargé en ce moment (HTTP {{status}}), même après plusieurs tentatives. Le problème vient du fournisseur — réessayez dans quelques minutes.",
     "llmReplyTruncated": "La réponse du modèle a été coupée : les dernières étapes peuvent être incomplètes ou sans liens.",
+    "ollamaUnreachable": "Ollama ne répond pas à {{url}}. Lancez Ollama ou choisissez un autre fournisseur dans Compte → Fournisseur IA.",
     "aiTimedOut": "{{provider}} n'a pas répondu en {{seconds}} secondes. Les textes longs et les modèles lents prennent plus de temps : collez seulement la partie utile, ou choisissez un modèle plus rapide dans Fournisseur IA, dans votre compte."
   },
   "shopping": {

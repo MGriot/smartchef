@@ -1263,6 +1263,7 @@
     "toolNotFound": "Tool not found",
     "providerBusy": "{{provider}} is overloaded right now (HTTP {{status}}) and still was after several retries. This is on the provider's side — try again in a few minutes.",
     "llmReplyTruncated": "The model's reply was cut off: the last steps may be incomplete or missing their links.",
+    "ollamaUnreachable": "Ollama isn't answering at {{url}}. Start Ollama, or choose a different provider under Account → AI Provider.",
     "aiTimedOut": "{{provider}} didn't answer within {{seconds}} seconds. Long texts and slow models take longer: try pasting only the part you need, or pick a faster model under AI Provider in your account."
   },
   "shopping": {
