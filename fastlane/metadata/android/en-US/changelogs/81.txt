@@ -1,0 +1,1 @@
+The "this device is not uploading" warning no longer appears on devices that sync with the new engine.

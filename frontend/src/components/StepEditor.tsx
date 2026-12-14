@@ -1,8 +1,7 @@
 import MarkdownHint from './MarkdownHint';
-import { hasMarkdown } from '../lib/markdown';
 import QuantityInput from './QuantityInput';
 import { formatQuantityWithUnit } from '../lib/ingredientAmount';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FocusEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import Autocomplete from './Autocomplete';
 import RenderStepText from './RenderStepText';
@@ -84,10 +83,15 @@ const amountText = (qty: number, unitSymbol?: string | null): string =>
   formatQuantityWithUnit(qty, unitSymbol);
 
 /**
- * A step description textarea with a small toolbar to insert inline
- * references — {{ing:N}}, {{tool:id}}, {{tech:id|params}} — at the cursor,
- * plus a live preview showing how they'll render (bold + underlined,
- * Bimby-style) once expanded. See lib/stepRefs.ts for the token grammar.
+ * A step description with a small toolbar to insert inline references —
+ * {{ing:N}}, {{tool:id}}, {{tech:id|params}} — at the cursor. See
+ * lib/stepRefs.ts for the token grammar.
+ *
+ * At rest the text shows as it will read: markdown applied, references
+ * expanded (bold + underlined, Bimby-style). A click turns it into the raw
+ * textarea, and leaving the editor turns it back. The old layout showed the
+ * raw text AND a preview under it at all times, which put every step on
+ * screen twice.
  *
  * `tools` should be the full tool library (not just the recipe's
  * already-selected tools) so a tool can be referenced inline before it's
@@ -119,16 +123,61 @@ export default function StepEditor({
   // set aside" is a real sentence.
   const [showUsedUp, setShowUsedUp] = useState(false);
 
-  const insertAtCursor = (token: string) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState(false);
+  // Where the caret last was in the raw text. The textarea is unmounted
+  // while the preview shows, and a toolbar insert that opened from the
+  // preview must still land where the user last typed, not at offset 0.
+  const selectionRef = useRef<{ start: number; end: number } | null>(null);
+  const focusOnMount = useRef(false);
+  // An empty step has nothing to preview: its textarea (and placeholder)
+  // is the "write here" affordance. An open picker keeps the raw text up so
+  // the insert lands visibly.
+  const showRaw = editing || popover !== null || !description.trim();
+
+  useEffect(() => {
+    if (!editing || !focusOnMount.current) return;
+    focusOnMount.current = false;
     const el = textareaRef.current;
-    const start = el?.selectionStart ?? description.length;
-    const end = el?.selectionEnd ?? description.length;
+    if (!el) return;
+    el.focus();
+    const end = el.value.length;
+    el.setSelectionRange(end, end);
+    selectionRef.current = { start: end, end };
+  }, [editing]);
+
+  const startEditing = () => {
+    focusOnMount.current = true;
+    setEditing(true);
+  };
+
+  /** Leaving the whole editor — not just the textarea for one of its own
+   *  pickers — puts the formatted text back. */
+  const handleBlur = (e: FocusEvent) => {
+    const next = e.relatedTarget as Node | null;
+    if (next && containerRef.current?.contains(next)) return;
+    setEditing(false);
+  };
+
+  const rememberSelection = () => {
+    const el = textareaRef.current;
+    if (el) selectionRef.current = { start: el.selectionStart, end: el.selectionEnd };
+  };
+
+  const insertAtCursor = (token: string) => {
+    const len = description.length;
+    const sel = selectionRef.current ?? { start: len, end: len };
+    const start = Math.min(sel.start, len);
+    const end = Math.min(Math.max(sel.end, start), len);
     const next = description.slice(0, start) + token + description.slice(end);
     onChangeDescription(next);
+    const pos = start + token.length;
+    selectionRef.current = { start: pos, end: pos };
+    setEditing(true);
     requestAnimationFrame(() => {
+      const el = textareaRef.current;
       if (!el) return;
       el.focus();
-      const pos = start + token.length;
       el.setSelectionRange(pos, pos);
     });
   };
@@ -273,7 +322,7 @@ export default function StepEditor({
   );
 
   return (
-    <div>
+    <div ref={containerRef} onBlur={handleBlur}>
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <button type="button" onClick={() => setPopover(popover === 'ingredient' ? null : 'ingredient')}
           className={`flex items-center gap-1 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${popover === 'ingredient' ? 'bg-primary text-white' : 'bg-primary/10 text-primary hover:bg-primary/20'}`}>
@@ -463,18 +512,39 @@ export default function StepEditor({
         </div>
       )}
 
-      <AutoTextarea
-        ref={textareaRef}
-        value={description}
-        onChange={e => onChangeDescription(e.target.value)}
-        className="w-full border-none bg-white dark:bg-zinc-900 rounded-xl p-4 text-sm resize-none focus:ring-2 focus:ring-primary/20 min-h-[80px] max-h-[60vh] overflow-y-auto"
-        placeholder={t('editors.describeStep')}
-      />
-      <MarkdownHint />
-
-      {(description.includes('{{') || hasMarkdown(description)) && (
-        <div className="mt-2 px-4 py-3 bg-zinc-50 dark:bg-zinc-900 rounded-xl text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+      {showRaw ? (
+        <>
+          <AutoTextarea
+            ref={textareaRef}
+            value={description}
+            onChange={e => { onChangeDescription(e.target.value); rememberSelection(); }}
+            onSelect={rememberSelection}
+            // Clicking a toolbar button blurs the textarea first: what the
+            // caret was at that moment is where the insert belongs.
+            onBlur={rememberSelection}
+            onFocus={() => setEditing(true)}
+            className="w-full border-none bg-white dark:bg-zinc-900 rounded-xl p-4 text-sm resize-none focus:ring-2 focus:ring-primary/20 min-h-[80px] max-h-[60vh] overflow-y-auto"
+            placeholder={t('editors.describeStep')}
+          />
+          {editing && <MarkdownHint />}
+        </>
+      ) : (
+        <div
+          role="button"
+          tabIndex={0}
+          title={t('editors.clickToEdit')}
+          onClick={e => {
+            // A link in the text is for the reader; here a click means "edit".
+            if ((e.target as HTMLElement).closest('a')) e.preventDefault();
+            startEditing();
+          }}
+          onKeyDown={e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startEditing(); }
+          }}
+          className="group/preview relative w-full cursor-text bg-white dark:bg-zinc-900 rounded-xl p-4 pr-9 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300 min-h-[80px] hover:ring-2 hover:ring-primary/10 focus:outline-none focus:ring-2 focus:ring-primary/20"
+        >
           <RenderStepText text={description} ingredients={previewIngredients} tools={tools} techniques={techniques} />
+          <span className="material-symbols-outlined absolute top-3 right-3 text-[16px] text-zinc-300 dark:text-zinc-600 group-hover/preview:text-primary">edit</span>
         </div>
       )}
     </div>

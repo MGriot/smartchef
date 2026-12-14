@@ -44,7 +44,10 @@ import { applyEntityMergeResult, createEntity, entityExists, getMergeableFieldNa
 const ENABLED_KEY = 'smartchef.syncV2.changeLog';
 
 /** Applied parents first, as the git merge does (mergeBridge.ts ENTITY_DIRS). */
-const ENTITY_ORDER = ['setting', 'category', 'unit', 'tag', 'tool', 'technique', 'ingredient', 'profile', 'recipe'];
+const ENTITY_ORDER = ['setting', 'category', 'unit', 'tag', 'tool', 'technique', 'ingredient', 'profile', 'recipe',
+  // After recipes: a cook-log row's recipe_id is a real foreign key, and
+  // the others name recipes and ingredients too.
+  'collection', 'menu', 'shopping_list', 'pantry_item', 'cook_log'];
 
 let enabled: boolean | null = null;
 

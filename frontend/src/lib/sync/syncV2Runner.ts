@@ -69,7 +69,7 @@ export async function getV2Store(): Promise<SyncStore | null> {
 }
 
 export async function syncNowV2(): Promise<SyncResult> {
-  const { getDeviceId, getDeviceName } = await import('./gitSync');
+  const { getDeviceId, getDeviceName, recordSuccessfulPush } = await import('./gitSync');
   const { syncOnceV2 } = await import('../../services/syncV2.local');
   const lastSyncAt = new Date().toISOString();
   const result: SyncResult = {
@@ -92,6 +92,10 @@ export async function syncNowV2(): Promise<SyncResult> {
     result.pushedObjects = report.pushedChanges + report.imagesUploaded;
     result.pulledObjects = report.pulledChanges + report.imagesDownloaded;
     result.failedEntities = report.failed;
+    // syncOnceV2() returning means this device's whole log is published:
+    // an upload that fails throws before here. That is exactly what the
+    // stale-push banner asks about.
+    await recordSuccessfulPush();
     if (report.incompleteDevices.length > 0) {
       console.info(`SmartChef: still waiting on part of the log of ${report.incompleteDevices.length} device(s) — the next sync continues`);
     }
@@ -161,6 +165,17 @@ export async function recordWholeLibrary(): Promise<void> {
   await ingredients.resyncAllIngredients();
   await resyncAllProfiles();
   await resyncAllRecipes();
+  const [planning, { resyncAllMenus }, { resyncAllShoppingLists }, { resyncAllPantryItems }] = await Promise.all([
+    import('../../services/collections.local'),
+    import('../../services/menus.local'),
+    import('../../services/shopping.local'),
+    import('../../services/pantry.local'),
+  ]);
+  await planning.resyncAllCollections();
+  await resyncAllMenus();
+  await resyncAllShoppingLists();
+  await resyncAllPantryItems();
+  await planning.resyncAllCookLog();
 }
 
 /** Moves this device onto sync v2. See the header for the steps. */

@@ -740,12 +740,37 @@ export async function mergeIngredients(sourceId: string, targetId: string): Prom
   // Everything else that names an ingredient follows it too, or it would be
   // left pointing at a tombstone: shopping lists, the "variety of" children
   // and the pantry (one row per ingredient — the target's row wins).
+  const touchedLists = await query<{ id: string }>(
+    "SELECT DISTINCT shopping_list_id AS id FROM shopping_list_items WHERE ingredient_id=$1", [sourceId]
+  );
+  const touchedPantry = await query<{ id: string }>("SELECT id FROM pantry_items WHERE ingredient_id IN ($1, $2)", [sourceId, targetId]);
   await query("UPDATE shopping_list_items SET ingredient_id=$1 WHERE ingredient_id=$2", [targetId, sourceId]);
+  for (const l of touchedLists) await query("UPDATE shopping_lists SET updated_at=CURRENT_TIMESTAMP WHERE id=$1", [l.id]);
   await query("UPDATE ingredients SET parent_ingredient_id=$1, updated_at=now() WHERE parent_ingredient_id=$2 AND id != $1", [targetId, sourceId]);
-  if (await queryOne('SELECT 1 AS x FROM pantry_items WHERE ingredient_id=$1', [targetId])) {
-    await query("DELETE FROM pantry_items WHERE ingredient_id=$1", [sourceId]);
+  // Marked deleted rather than removed (pantry rows sync since v1.20): the
+  // source's row stays, under its old ingredient, out of sight.
+  if (await queryOne('SELECT 1 AS x FROM pantry_items WHERE ingredient_id=$1 AND deleted_at IS NULL', [targetId])) {
+    await query("UPDATE pantry_items SET deleted_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE ingredient_id=$1 AND deleted_at IS NULL", [sourceId]);
+  } else if (!(await queryOne('SELECT 1 AS x FROM pantry_items WHERE ingredient_id=$1', [targetId]))) {
+    await query("UPDATE pantry_items SET ingredient_id=$1, updated_at=CURRENT_TIMESTAMP WHERE ingredient_id=$2", [targetId, sourceId]);
   } else {
-    await query("UPDATE pantry_items SET ingredient_id=$1 WHERE ingredient_id=$2", [targetId, sourceId]);
+    // The target has a deleted row: revive it with the source's stock.
+    const src = await queryOne<{ quantity: number | null; unit_id: string | null; expires_at: string | null; note: string | null }>(
+      "SELECT quantity, unit_id, expires_at, note FROM pantry_items WHERE ingredient_id=$1 AND deleted_at IS NULL", [sourceId]
+    );
+    if (src) {
+      await query(
+        "UPDATE pantry_items SET quantity=$1, unit_id=$2, expires_at=$3, note=$4, deleted_at=NULL, updated_at=CURRENT_TIMESTAMP WHERE ingredient_id=$5",
+        [src.quantity, src.unit_id, src.expires_at, src.note, targetId]
+      );
+      await query("UPDATE pantry_items SET deleted_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE ingredient_id=$1", [sourceId]);
+    }
+  }
+  {
+    const { syncShoppingList } = await import('./shopping.local');
+    const { syncPantryItem } = await import('./pantry.local');
+    for (const l of touchedLists) await syncShoppingList(l.id);
+    for (const p of touchedPantry) await syncPantryItem(p.id);
   }
   // The source's names fill the languages the target has none for — a
   // duplicate is usually the same thing named in another language, and that

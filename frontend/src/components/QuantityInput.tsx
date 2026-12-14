@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatQuantity, parseQuantityStrict } from '../lib/ingredientAmount';
+import { formatQuantity, isNoAmountUnit, parseQuantityStrict } from '../lib/ingredientAmount';
 
 interface QuantityInputProps {
   value: number | null | undefined;
@@ -37,6 +37,31 @@ export default function QuantityInput({ value, onChange, unitSymbol, className =
     setText(shown(next));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+
+  // "q.b." or a splash is the whole amount: there is no number to type,
+  // and one left over from before the unit was picked is dropped so it
+  // can't surface in scaling or the shopping list.
+  const noAmount = isNoAmountUnit(unitSymbol);
+  useEffect(() => {
+    if (!noAmount) return;
+    setText('');
+    if (value != null) onChange(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noAmount, value]);
+
+  if (noAmount) {
+    return (
+      <input
+        type="text"
+        disabled
+        value=""
+        placeholder="—"
+        title={t('editors.quantityNotNeeded')}
+        aria-label={t('editors.quantityNotNeeded')}
+        className={`${className} opacity-50 cursor-not-allowed`}
+      />
+    );
+  }
 
   return (
     <input

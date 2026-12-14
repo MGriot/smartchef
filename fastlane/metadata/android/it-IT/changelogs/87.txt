@@ -1,0 +1,1 @@
+Editor: un passaggio mostra solo le tecniche che usa (citate nel testo o scelte), le altre sono in un menu "aggiungi". La scheda ingrediente ha un'intestazione più chiara: scelta ingrediente/ricetta, casella "facoltativo", e comprimi ed elimina a destra.

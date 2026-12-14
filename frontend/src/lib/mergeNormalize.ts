@@ -240,6 +240,10 @@ export function parseTimestamp(value: unknown): number | null {
 export const KEYED_LIST_FIELDS: Record<string, string> = {
   translations: 'lang',
   group_translations: 'lang',
+  // A menu's or shopping list's rows, by row id, and a collection's
+  // recipes, by recipe id (services/syncExtras.local.ts).
+  items: 'id',
+  collection_recipes: 'recipe_id',
 };
 
 export function keyedEntries(value: unknown, keyName: string): Map<string, Record<string, unknown>> {

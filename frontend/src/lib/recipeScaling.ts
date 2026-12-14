@@ -15,7 +15,7 @@
 
 import { remainingBeforeStep, stepIngredientConsumption } from './stepRefs';
 import { toGrams, toSystem, roundForDisplay, type MeasurementSystem } from './unitConvert';
-import { formatQuantity, isToTasteUnit } from './ingredientAmount';
+import { formatQuantity, isNoAmountUnit } from './ingredientAmount';
 
 export interface ScalerIngredient {
   sortOrder: number;
@@ -103,7 +103,7 @@ export function createRecipeScaler(opts: RecipeScalerOptions) {
    *  of those cases. A quantityText with no number ("a pinch") never even
    *  reaches it. */
   const formatAmount = (qty: number | null, unitSymbol?: string | null, quantityText?: string | null): string => {
-    if (isToTasteUnit(unitSymbol)) return unitSymbol!.trim();
+    if (isNoAmountUnit(unitSymbol)) return unitSymbol!.trim();
     const scaled = scaleNum(qty);
     if (scaled === null) return quantityText || '';
     // No amount is negative. One that reads so came from an import that

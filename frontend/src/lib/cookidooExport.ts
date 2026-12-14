@@ -22,6 +22,8 @@
 // in here.
 // ════════════════════════════════════════════════════════════════════════
 
+import { isNoAmountUnit } from './ingredientAmount';
+
 export interface CookidooIngredient {
   ingredientName?: string | null;
   ingredientPluralName?: string | null;
@@ -136,7 +138,9 @@ function ingredientLine(ing: CookidooIngredient, scale: number, labels: Cookidoo
 
   // `quantityText` is the free-text amount ("q.b.", "a pinch") used when
   // there's no numeric quantity — it can't be scaled, so it passes through.
-  const amount = scaled !== null
+  const amount = isNoAmountUnit(ing.unitSymbol)
+    ? ing.unitSymbol!.trim()
+    : scaled !== null
     ? [formatQuantity(scaled), ing.unitSymbol ?? ''].filter(Boolean).join(' ')
     : ing.translatedQuantityText || ing.quantityText || '';
 

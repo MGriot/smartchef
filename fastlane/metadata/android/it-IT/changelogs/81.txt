@@ -1,0 +1,1 @@
+L’avviso "questo dispositivo non invia le modifiche" non compare più sui dispositivi che usano il nuovo motore di sincronizzazione.

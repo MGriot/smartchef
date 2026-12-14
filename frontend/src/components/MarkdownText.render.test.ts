@@ -35,4 +35,16 @@ describe('RenderStepText with Markdown', () => {
     expect(html).toContain('50 g _burro_');
     expect(html).not.toContain('<em>');
   });
+
+  it('colours durations and temperatures, but not the amount inside a reference', () => {
+    const html = renderToStaticMarkup(createElement(RenderStepText, {
+      text: 'Cuoci {{ing:0|q=2 h}} a **250 °C** per 7-8 minuti',
+      ingredients: [{ sortOrder: 0, name: 'Pizza', quantity: '1' }],
+      tools: [],
+      techniques: [],
+    }));
+    expect(html).toContain('<strong><span class="font-semibold whitespace-nowrap text-temp">250 °C</span></strong>');
+    expect(html).toContain('<span class="font-semibold whitespace-nowrap text-time">7-8 minuti</span>');
+    expect(html.match(/text-time/g)).toHaveLength(1);
+  });
 });

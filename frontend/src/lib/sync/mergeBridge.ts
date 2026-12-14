@@ -82,6 +82,30 @@ async function ingredientBatches(ids: string[], read: (id: string) => Promise<Re
   return [bases, varieties];
 }
 
+/** The file a merge starts from before its merged fields go on top: this
+ *  device's own file, except for every key this device never changed —
+ *  absent here, or (with a base) still exactly the ancestor's value. Those
+ *  are the remote's, as git takes an unchanged side.
+ *
+ *  mergeEntity() only returns the mergeable fields it saw change, so
+ *  starting from the local file alone kept everything else as it was
+ *  there. A device whose history held a file from an older format (no id,
+ *  created_at, toolNames, times_cooked...) fast-forwarded on 2026-11-30
+ *  and published ~70 recipes still missing all of them, beside the
+ *  complete files it had just received. */
+export function unchangedKeysFromRemote(
+  base: Record<string, unknown> | null,
+  local: Record<string, unknown>,
+  remote: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...local };
+  for (const [key, value] of Object.entries(remote)) {
+    const localUnchanged = !(key in local) || (base !== null && key in base && JSON.stringify(local[key]) === JSON.stringify(base[key]));
+    if (localUnchanged) out[key] = value;
+  }
+  return out;
+}
+
 async function readEntityJson(dir: string, gitdir: string, oid: string | null, filepath: string): Promise<Record<string, unknown> | null> {
   if (!oid) return null;
   try {
@@ -317,6 +341,9 @@ export async function mergeRemoteIntoLocal(
       }
     }
     result.autoResolved += merged.autoResolved?.length ?? 0;
+    // Only an ancestor both sides really share tells an unchanged key from
+    // a local edit; without one, only keys this side lacks are taken.
+    const sideBase = baseJson !== null && localJson !== null ? healed.base : null;
     // Pending conflicts this merge no longer finds conflicting — the other
     // device came round to this device's value, or a rule now settles it.
     const settledPending = pending.filter((c) => !merged.conflicts.some((m) => m.fieldName === c.fieldName));
@@ -337,7 +364,7 @@ export async function mergeRemoteIntoLocal(
           // already holds the row): the merge only returns mergeable fields,
           // so start from the complete remote file. Every remote field was
           // applied anyway, since an empty local side loses every comparison.
-          const finalFields: Record<string, unknown> = { ...(localJson === null ? healed.remote : {}), ...healed.local, ...merged.applied };
+          const finalFields: Record<string, unknown> = { ...unchangedKeysFromRemote(sideBase, healed.local, healed.remote), ...merged.applied };
           if (outcome.appliedFields.length > 0) finalFields.updated_at = laterTimestamp(localUpdatedAt, remoteUpdatedAt) ?? finalFields.updated_at;
           // Fields now in conflict go into the tree as the remote's value
           // until the user picks — see overlayPendingConflicts().
@@ -370,7 +397,7 @@ export async function mergeRemoteIntoLocal(
       if (!result.touchedEntities.some((t) => t.entityType === entityType && t.entityId === id)) {
         const finalFields: Record<string, unknown> = localJson === null
           ? healed.remote
-          : { ...healed.local, ...merged.applied, updated_at: laterTimestamp(localJson.updated_at as string, remoteJson.updated_at as string) ?? healed.local.updated_at };
+          : { ...unchangedKeysFromRemote(sideBase, healed.local, healed.remote), ...merged.applied, updated_at: laterTimestamp(localJson.updated_at as string, remoteJson.updated_at as string) ?? healed.local.updated_at };
         for (const conflict of merged.conflicts) finalFields[conflict.fieldName] = conflict.remoteValue;
         result.touchedEntities.push({ entityType, entityId: id, finalFields });
       }

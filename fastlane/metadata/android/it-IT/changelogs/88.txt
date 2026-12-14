@@ -1,0 +1,1 @@
+IA: se su questo dispositivo non è salvato un fornitore IA, si usa quello scelto per la libreria invece di Ollama. Se è selezionato Ollama ma non è avviato, l'errore ora lo dice e indica dove scegliere un altro fornitore.

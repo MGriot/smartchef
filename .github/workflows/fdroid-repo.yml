@@ -33,35 +33,61 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  # Secrets cannot be read in a job-level `if`, so a job of its own decides
+  # whether `build` runs at all. Until the signing secrets exist, a release
+  # skips the F-Droid repo with a warning instead of failing: a red check on
+  # every release commit also turned the open PR red, for something no code
+  # change can fix. A manual run without dry_run still fails, because there
+  # someone asked for a publish that cannot happen.
+  secrets:
     runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
     steps:
-      - name: Check out the source
-        uses: actions/checkout@v4
-
       # A rehearsal proves the parts that have nothing to do with the key:
       # that fdroidserver installs, that the metadata tree is laid out where
       # it looks for it, that the APKs download, and that an index actually
       # builds from them. It signs with a throwaway key and publishes
       # nothing, so it can be run before the real secrets exist.
-      - name: Fail early if the signing secrets are missing
-        if: ${{ !inputs.dry_run }}
+      - name: Check the signing secrets
+        id: check
         env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          EVENT: ${{ github.event_name }}
           KEYSTORE_B64: ${{ secrets.FDROID_KEYSTORE_B64 }}
           KEYSTORE_PASS: ${{ secrets.FDROID_KEYSTORE_PASS }}
           KEY_PASS: ${{ secrets.FDROID_KEY_PASS }}
         run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           missing=""
           [ -n "$KEYSTORE_B64" ]  || missing="$missing FDROID_KEYSTORE_B64"
           [ -n "$KEYSTORE_PASS" ] || missing="$missing FDROID_KEYSTORE_PASS"
           [ -n "$KEY_PASS" ]      || missing="$missing FDROID_KEY_PASS"
-          if [ -n "$missing" ]; then
-            echo "::error::Missing repository secret(s):$missing"
-            echo "See fdroid/README.md - 'Your own F-Droid repository' - for how to create the"
-            echo "repo signing key and add these. The index must be signed with the SAME key"
-            echo "every time, or every user has to remove and re-add the repository."
+          if [ -z "$missing" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          msg="Missing repository secret(s):$missing. See fdroid/README.md - 'Your own F-Droid repository' - for how to create the repo signing key and add these. The index must be signed with the SAME key every time, or every user has to remove and re-add the repository."
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "::error::$msg"
             exit 1
           fi
+          echo "::warning::F-Droid repository not published. $msg"
+          echo "### F-Droid repository skipped" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: secrets
+    if: ${{ needs.secrets.outputs.ready == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@v4
 
       # Deliberately NOT the distro package. Ubuntu's fdroidserver 2.2.1
       # bundles an androguard old enough to fail on any APK built with a

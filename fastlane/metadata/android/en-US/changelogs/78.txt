@@ -1,0 +1,1 @@
+Sync and AI key fields now say plainly whether a token or key is saved on this device.

@@ -1,0 +1,1 @@
+Ingredients: "q.b." (to taste) and splash take no number. The quantity field is disabled for them, and amounts show the unit alone ("q.b.", not "1 q.b."). Pieces keep their number.

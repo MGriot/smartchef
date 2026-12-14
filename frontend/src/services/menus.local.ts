@@ -14,8 +14,10 @@
 // made the Shopping List page's "From a Menu" half permanently empty, since
 // there was no way to create a menu in the first place.
 //
-// Local-only, outside the sync snapshot: a week's plan is personal and
-// short-lived, unlike the library content Folder Sync carries.
+// Synced since v1.20: each menu is a 'menu' entity with its items embedded
+// (syncMenu below, EXTRA_FIELDS in syncExtras.local.ts), so a plan made on
+// one device shows on the others. Deleting marks deleted_at rather than
+// removing the row, so the deletion travels too.
 //
 // Two kinds of menu share these tables (db/migrations/043_event_menus.sql):
 // the weekly plan (kind 'week', items placed by day_of_week) and the event
@@ -62,6 +64,25 @@ function newId(): string {
   return crypto.randomUUID();
 }
 
+/** Publishes one menu, items included, to sync. Never fails the write it
+ *  follows: same contract as recipes.local.ts's syncRecipe(). */
+export async function syncMenu(id: string): Promise<void> {
+  try {
+    const row = await queryOne<Record<string, unknown>>('SELECT * FROM menus WHERE id=$1', [id]);
+    if (!row) return;
+    const [{ writeEntityFile }, { readExtraFields }] = await Promise.all([import('../lib/sync/gitSync'), import('./syncExtras.local')]);
+    await writeEntityFile('menus', id, { ...row, ...(await readExtraFields('menu', id, row)) });
+  } catch (err) {
+    console.error('SmartChef sync (menu) failed:', err);
+  }
+}
+
+export async function resyncAllMenus(): Promise<number> {
+  const rows = await query<{ id: string }>('SELECT id FROM menus');
+  for (const r of rows) await syncMenu(r.id);
+  return rows.length;
+}
+
 /** The courses column as the server's JSONB hands it over: an array, never
  *  the stored text, and never anything malformed. */
 const MEAL_TYPE_SET = new Set(['breakfast', 'lunch', 'dinner', 'snack']);
@@ -86,6 +107,7 @@ export async function listMenus(): Promise<Array<Record<string, unknown>>> {
     `SELECT m.*, COUNT(mi.id) AS item_count
        FROM menus m
        LEFT JOIN menu_items mi ON mi.menu_id = m.id
+      WHERE m.deleted_at IS NULL
       GROUP BY m.id
       ORDER BY m.week_start DESC`,
   );
@@ -97,7 +119,7 @@ export async function getMenu(id: string): Promise<MenuDetail | null> {
     id: string; name: string; week_start: string; notes: string | null;
     kind: string | null; meal_type: string | null; guests: number | null; courses: string | null;
     created_at: string; updated_at: string;
-  }>('SELECT * FROM menus WHERE id=$1', [id]);
+  }>('SELECT * FROM menus WHERE id=$1 AND deleted_at IS NULL', [id]);
   if (!menu) return null;
 
   const items = await query<{
@@ -153,6 +175,7 @@ export async function createMenu(input: CreateMenuInput): Promise<{ id: string; 
     [id, input.name, input.weekStart, input.notes ?? null, kind,
      input.mealType ?? null, input.guests ?? null, JSON.stringify(parseCourses(input.courses ?? []))],
   );
+  await syncMenu(id);
   return { id, name: input.name, weekStart: input.weekStart, kind };
 }
 
@@ -168,7 +191,7 @@ export interface UpdateMenuInput {
 /** PATCH /api/menus/:id — only the fields sent are written, like the
  *  server's version. False when there is no such menu. */
 export async function updateMenu(id: string, input: UpdateMenuInput): Promise<boolean> {
-  const existing = await queryOne<{ id: string }>('SELECT id FROM menus WHERE id=$1', [id]);
+  const existing = await queryOne<{ id: string }>('SELECT id FROM menus WHERE id=$1 AND deleted_at IS NULL', [id]);
   if (!existing) return false;
   const sets: string[] = [];
   const params: unknown[] = [];
@@ -185,6 +208,7 @@ export async function updateMenu(id: string, input: UpdateMenuInput): Promise<bo
   if (sets.length === 0) return true;
   params.push(id);
   await query(`UPDATE menus SET ${sets.join(', ')}, updated_at=CURRENT_TIMESTAMP WHERE id=$${params.length}`, params);
+  await syncMenu(id);
   return true;
 }
 
@@ -192,7 +216,7 @@ export async function addMenuItem(menuId: string, input: {
   recipeId: string; dayOfWeek?: number; mealType?: string; servings?: number; notes?: string | null;
   courseId?: string | null; sortOrder?: number;
 }): Promise<{ id: string } | null> {
-  const menu = await queryOne<{ id: string }>('SELECT id FROM menus WHERE id=$1', [menuId]);
+  const menu = await queryOne<{ id: string }>('SELECT id FROM menus WHERE id=$1 AND deleted_at IS NULL', [menuId]);
   if (!menu) return null;
   const id = newId();
   const courseId = input.courseId ?? null;
@@ -211,6 +235,7 @@ export async function addMenuItem(menuId: string, input: {
      input.notes ?? null, courseId, sortOrder],
   );
   await query("UPDATE menus SET updated_at=CURRENT_TIMESTAMP WHERE id=$1", [menuId]);
+  await syncMenu(menuId);
   return { id };
 }
 
@@ -242,17 +267,21 @@ export async function updateMenuItem(menuId: string, itemId: string, input: {
     await query('UPDATE menu_items SET notes=$1 WHERE id=$2 AND menu_id=$3', [input.notes, itemId, menuId]);
   }
   await query("UPDATE menus SET updated_at=CURRENT_TIMESTAMP WHERE id=$1", [menuId]);
+  await syncMenu(menuId);
   return true;
 }
 
 export async function removeMenuItem(menuId: string, itemId: string): Promise<void> {
   await query('DELETE FROM menu_items WHERE id=$1 AND menu_id=$2', [itemId, menuId]);
   await query("UPDATE menus SET updated_at=CURRENT_TIMESTAMP WHERE id=$1", [menuId]);
+  await syncMenu(menuId);
 }
 
+/** Marks the menu deleted rather than removing it, so the deletion reaches
+ *  the other devices. Its items stay with it, out of sight. */
 export async function deleteMenu(id: string): Promise<void> {
-  await query('DELETE FROM menu_items WHERE menu_id=$1', [id]);
-  await query('DELETE FROM menus WHERE id=$1', [id]);
+  await query('UPDATE menus SET deleted_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND deleted_at IS NULL', [id]);
+  await syncMenu(id);
 }
 
 /** Every recipe planned in a menu, in the shape generateShoppingList()

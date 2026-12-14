@@ -1,0 +1,1 @@
+AI: when this device has no AI provider saved, the one chosen for your library is used instead of Ollama. If Ollama is selected but not running, the error now says so and where to pick another provider.

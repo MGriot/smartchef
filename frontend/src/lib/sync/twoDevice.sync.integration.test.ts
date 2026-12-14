@@ -770,4 +770,80 @@ describe('two devices syncing through one Sync Folder', { timeout: 60_000 }, () 
     expect((await recipeRow(api, 'r1'))?.title).toBe('Focaccia genovese');
   });
 
+  it('a device whose history holds an old-format file fast-forwards to the complete file and keeps the newer edits', async () => {
+    // 2026-11-30: a PC last synced on 22 Nov, whose HEAD still held recipe
+    // files from before the format carried id, created_at, toolNames and
+    // times_cooked, fast-forwarded to the phone's newer commit. It then
+    // published ~70 recipes as its OLD file plus only the fields the merge
+    // saw change — every field the old file lacked was gone — and the next
+    // cycle reverted Hummus (rating 4 -> null) to September.
+    const a = await newDevice('a');
+    const b = await newDevice('b');
+    const repo = { dir: '/clone', gitdir: '/clone/.git' };
+    const headFile = async (path: string) => {
+      const git = await import('isomorphic-git');
+      const { gitfs } = await import('../gitfs');
+      const oid = await git.resolveRef({ fs: gitfs, ...repo, ref: 'HEAD' });
+      const { blob } = await git.readBlob({ fs: gitfs, ...repo, oid, filepath: path });
+      return JSON.parse(new TextDecoder().decode(blob)) as Record<string, unknown>;
+    };
+
+    let api = await on(a);
+    await createRecipe(api, 'r1', { title: 'Hummus', description: 'Ceci e tahina.' });
+    await api.syncNow();
+    api = await on(b);
+    await api.syncNow();
+
+    // A's history gets the file as an older app wrote it — no id,
+    // created_at, times_cooked, rating or toolNames — and shares it.
+    api = await on(a);
+    {
+      const git = await import('isomorphic-git');
+      const { gitfs } = await import('../gitfs');
+      const full = await headFile('recipes/r1.json');
+      const old: Record<string, unknown> = { ...full };
+      for (const key of ['id', 'created_at', 'times_cooked', 'rating', 'toolNames', 'cook_time_min']) delete old[key];
+      await nodeFs.writeFile(nodePath.join(a.root, 'clone', 'recipes', 'r1.json'), JSON.stringify(old, null, 2));
+      await git.add({ fs: gitfs, ...repo, filepath: 'recipes/r1.json' });
+      await git.commit({ fs: gitfs, ...repo, message: 'old-format file', author: { name: 'old app', email: 'old@smartchef.local' } });
+    }
+    await api.syncNow();
+
+    // B takes that, then rates and rewrites the recipe — its file is the
+    // complete current format again.
+    api = await on(b);
+    await api.syncNow();
+    await api.query(`UPDATE recipes SET rating = 4, cook_time_min = 0, description = 'Ceci, tahina e limone.', updated_at = '2026-11-29 01:47:18' WHERE id = 'r1'`);
+    await api.syncRecipe('r1');
+    await api.syncNow();
+    const bFile = await headFile('recipes/r1.json');
+    expect(bFile).toMatchObject({ id: 'r1', rating: 4, times_cooked: 0, created_at: expect.any(String) });
+
+    // A, untouched since, fast-forwards onto B's commit.
+    api = await on(a);
+    const onA = await api.syncNow();
+    expect(onA.conflicts).toBe(0);
+    const rowA = await recipeRow(api, 'r1');
+    expect(rowA).toMatchObject({ rating: 4, description: 'Ceci, tahina e limone.', updated_at: '2026-11-29 01:47:18' });
+    // Every key B's complete file has, A's file has too, with B's values.
+    expect(await headFile('recipes/r1.json')).toEqual(bFile);
+
+    // The real PC's database did not end up holding what its file did: the
+    // next cycle found the September row and republished it over the
+    // phone's edits. Same state here — the file and sync_index say
+    // 29 Nov, the row is still the old one.
+    await api.query(`UPDATE recipes SET rating = NULL, description = 'Ceci e tahina.', updated_at = '2026-09-21 20:07:30' WHERE id = 'r1'`);
+    await api.syncNow();
+    await api.syncNow();
+    // Not republished — the database takes the newer file instead.
+    expect(await headFile('recipes/r1.json')).toEqual(bFile);
+    expect(await recipeRow(api, 'r1')).toMatchObject({ rating: 4, description: 'Ceci, tahina e limone.', updated_at: '2026-11-29 01:47:18' });
+    expect(await api.query(`SELECT * FROM sync_repair`)).toEqual([]);
+
+    api = await on(b);
+    await api.syncNow();
+    expect(await recipeRow(api, 'r1')).toMatchObject({ rating: 4, description: 'Ceci, tahina e limone.', updated_at: '2026-11-29 01:47:18' });
+    expect(await headFile('recipes/r1.json')).toEqual(bFile);
+  });
+
 });

@@ -1,0 +1,1 @@
+Library pages (Ingredients, Tools, Techniques, Units, Tags, Seasonality): the title no longer breaks letter by letter when the buttons do not fit beside it.

@@ -1152,6 +1152,20 @@
     "amount": "Quantità",
     "customNotInCatalog": "Personalizzato (non a catalogo)",
     "describeStep": "Descrivi questo passaggio…",
+    "clickToEdit": "Clicca per modificare",
+    "stepIngredients": "Ingredienti",
+    "stepTools": "Strumenti",
+    "stepTechniques": "Tecniche",
+    "stepPhoto": "Foto",
+    "stepNote": "Nota dello chef",
+    "stepTranslations": "Traduzioni",
+    "addUncitedIngredient": "+ Aggiungi un ingrediente senza citarlo nel testo…",
+    "addUncitedTechnique": "+ Aggiungi una tecnica senza citarla nel testo…",
+    "newTechniqueOption": "Nuova tecnica…",
+    "inText": "nel testo",
+    "inTextHint": "Citata nel testo: per toglierla, cancellala dal testo",
+    "removeFromStep": "Togli da questo passaggio",
+    "stepDuration": "Durata (minuti)",
     "detailsOptional": "Dettagli (facoltativo)",
     "detailsPlaceholder": "es. 10 min / 180 °C",
     "exactAmount": "Quantità esatta",
@@ -1186,6 +1200,7 @@
     "showUsedUp": "{{count}} già esauriti — mostrali comunque",
     "quantityHint": "Interi, decimali o frazioni: 2, 1,5, 3/4, 1 1/2, ½",
     "quantityInvalid": "Quantità non valida. Prova 2, 1,5, 3/4 o 1 1/2",
+    "quantityNotNeeded": "Nessuna quantità: questa unità è già la dose",
     "markdownHint": "Formattazione:",
     "markdownBold": "grassetto",
     "markdownItalic": "corsivo",
@@ -1248,6 +1263,7 @@
     "toolNotFound": "Attrezzo non trovato",
     "providerBusy": "{{provider}} è sovraccarico in questo momento (HTTP {{status}}) e lo era ancora dopo vari tentativi. Il problema è del fornitore: riprova tra qualche minuto.",
     "llmReplyTruncated": "La risposta del modello è stata interrotta: gli ultimi passaggi potrebbero essere incompleti o senza collegamenti.",
+    "ollamaUnreachable": "Ollama non risponde su {{url}}. Avvia Ollama, oppure scegli un altro fornitore IA in Account → Fornitore IA.",
     "aiTimedOut": "{{provider}} non ha risposto entro {{seconds}} secondi. Testi lunghi e modelli lenti richiedono più tempo: prova a incollare solo la parte che ti serve, o scegli un modello più veloce in Provider IA nel tuo account."
   },
   "shopping": {
@@ -1556,7 +1572,15 @@
   "account": {
     "about": {
       "heading": "Informazioni",
-      "version": "Versione"
+      "version": "Versione",
+      "platform": "Piattaforma",
+      "author": "Autore",
+      "license": "Licenza",
+      "source": "Codice sorgente",
+      "releases": "Versioni e novità",
+      "platformAndroid": "Android",
+      "platformDesktop": "Windows desktop",
+      "platformWeb": "Browser web"
     },
     "sync": {
       "nothingChanged": "Nessuna modifica — è già tutto aggiornato."
@@ -1577,7 +1601,17 @@
       "profiles_one": "{{count}} profilo",
       "profiles_other": "{{count}} profili",
       "units_one": "{{count}} unità",
-      "units_other": "{{count}} unità"
+      "units_other": "{{count}} unità",
+      "menus_one": "{{count}} menu",
+      "menus_other": "{{count}} menu",
+      "shopping_lists_one": "{{count}} lista della spesa",
+      "shopping_lists_other": "{{count}} liste della spesa",
+      "pantry_one": "{{count}} voce di dispensa",
+      "pantry_other": "{{count}} voci di dispensa",
+      "collections_one": "{{count}} raccolta",
+      "collections_other": "{{count}} raccolte",
+      "cook_log_one": "{{count}} voce del diario",
+      "cook_log_other": "{{count}} voci del diario"
     },
     "time": {
       "justNow": "proprio ora",
@@ -1638,7 +1672,12 @@
         "technique": "Tecnica",
         "profile": "Profilo",
         "category": "Categoria",
-        "unit": "Unità"
+        "unit": "Unità",
+        "menu": "Menu",
+        "shopping_list": "Lista della spesa",
+        "pantry_item": "Voce di dispensa",
+        "collection": "Raccolta",
+        "cook_log": "Voce del diario"
       },
       "entityTypesPlural": {
         "recipe": "Ricette",
@@ -1647,7 +1686,12 @@
         "tag": "Tag",
         "technique": "Tecniche",
         "category": "Categorie",
-        "unit": "Unità"
+        "unit": "Unità",
+        "menu": "Menu",
+        "shopping_list": "Liste della spesa",
+        "pantry_item": "Dispensa",
+        "collection": "Raccolte",
+        "cook_log": "Diario di cucina"
       },
       "fields": {
         "title": "Titolo",
@@ -1932,7 +1976,7 @@
       "keyAnthropic": "Chiave API Claude (Anthropic)",
       "keyGemini": "Chiave API Google Gemini",
       "keyOpenai": "Chiave API OpenAI",
-      "keyConfigured": "•••••••• (configurata — lascia vuoto per mantenerla)",
+      "keyConfigured": "•••••••• (lascia vuoto per mantenerla)",
       "removeKey": "Rimuovi",
       "ollamaUrl": "URL di Ollama",
       "ollamaUrlPlaceholder": "http://localhost:11434 (predefinito — lascia vuoto se Ollama non è altrove)",
@@ -1940,7 +1984,9 @@
       "couldNotLoad": "Impossibile caricare le impostazioni del provider",
       "model": "Modello (facoltativo)",
       "modelPlaceholder": "Lascia vuoto per il modello predefinito",
-      "modelHint": "Serve solo se il modello predefinito è stato ritirato o è sovraccarico, es. gemini-2.5-flash. Se lasci vuoto, un modello occupato passa automaticamente a un secondo modello."
+      "modelHint": "Serve solo se il modello predefinito è stato ritirato o è sovraccarico, es. gemini-2.5-flash. Se lasci vuoto, un modello occupato passa automaticamente a un secondo modello.",
+      "keySaved": "Salvata su questo dispositivo — resta dopo gli aggiornamenti",
+      "keyNotSaved": "Non salvata su questo dispositivo"
     },
     "manageUsers": {
       "heading": "Gestisci utenti",
@@ -2147,6 +2193,10 @@
       "data": {
         "label": "Dati e archiviazione",
         "hint": "I backup della libreria e dove è conservata: su questo dispositivo o su un server."
+      },
+      "about": {
+        "label": "Informazioni",
+        "hint": "Quale versione di SmartChef è questa, chi la sviluppa e dove si trova il codice."
       }
     }
   },

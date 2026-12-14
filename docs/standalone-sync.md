@@ -214,12 +214,12 @@ You open a merge request against
 `metadata/com.smartchef.app.yml`.
 
 **That submission is already prepared in this repo** — see
-[`fdroid/README.md`](fdroid/README.md). It has the finished build recipe
+[`fdroid/README.md`](../fdroid/README.md). It has the finished build recipe
 (`fdroid/metadata/com.smartchef.app.yml`), a checklist of every requirement in
 F-Droid's quick-start guide against what this repo already satisfies, and the
 exact `git`/`fdroid` commands for the fork and the merge request. The app's
 own store listing — descriptions, changelog, icon and screenshots, in English
-and Italian — lives in [`fastlane/metadata/android/`](fastlane/metadata/android/),
+and Italian — lives in [`fastlane/metadata/android/`](../fastlane/metadata/android/),
 which is where F-Droid reads it from.
 
 The awkward part, documented there in full: the APK is a Capacitor shell
@@ -231,10 +231,10 @@ would drop a `node_modules` full of binaries into its path.
 
 ### Something to look at on first run
 
-A fresh install opens on an empty gallery. [`samples/`](samples/) holds a real
+A fresh install opens on an empty gallery. [`samples/`](../samples/) holds a real
 exported library — 46 recipes, 239 ingredients, the tag and technique
 catalogues — that loads through **Account → Backup & Restore → Restore from
-Backup**. [`samples/README.md`](samples/README.md) explains exactly what
+Backup**. [`samples/README.md`](../samples/README.md) explains exactly what
 restoring does to a library you already have: it merges by id, never deletes,
 and is safe to run twice.
 
@@ -266,7 +266,7 @@ Standalone mode's own **Export Backup** button is intentionally not available �
 
 ### Folder Sync — converging multiple standalone devices
 
-Standalone devices never talk to each other directly, and never require both to be online at once. Local Storage — the live SQLite database + images every screen actually reads and writes — is always a fixed, per-platform location (`Documents/SmartChef` on Windows; a private app-data folder on Android), not something you pick. How devices actually exchange changes is a choice, set per device in **Account → Sync & sharing** (or noted during first-run setup): **Folder mode** (the original design), **Git Remote mode**, or **WebDAV** (new sync engine only, see [below](#the-new-sync-engine)).
+Standalone devices never talk to each other directly, and never require both to be online at once. Local Storage — the live SQLite database + images every screen actually reads and writes — is always a fixed, per-platform location (`Documents/SmartChef` on Windows; a private app-data folder on Android), not something you pick. How devices actually exchange changes is a choice, set per device in **Account → Sync & sharing** (or noted during first-run setup): **Folder mode** (the original design), **Git Remote mode**, **WebDAV** or **Dropbox** (both new sync engine only, see [below](#the-new-sync-engine)).
 
 > **Where the settings are.** Account is split into sections. Everything on this page lives under **Sync & sharing**, in a card grouped as **Status** (last sync, Sync Now, History), **Where your library syncs** (the mode and its login), **How it syncs** (engine, encryption, how often, conflict policy), **Your devices** (device name, other devices, Setup File) and a folded-away **Troubleshooting** (Resync All, Repair Local Data, Replace from Synced Data).
 
@@ -278,7 +278,7 @@ Under the hood, a Folder-mode Sync Folder is a **bare-style git remote** — it 
 
 Both modes run **Structured Merge** — a field-by-field three-way merge, not git's textual merge — to reconcile whatever changed on both sides since they last agreed. A field genuinely edited on both devices becomes a **Conflict**, surfaced in its own list (**Needs your attention**, at the top of Account → Sync & sharing) for you to resolve rather than silently auto-picked; everything else about that sync still finishes normally. Covers recipes (steps, ingredients, ingredient groups, tagged techniques included), ingredients, tools, tags, cooking techniques, and household profiles — deletions propagate as tombstones the same way any other edit does. Device-record tracking ("Known Devices") is Folder-mode-only for now; Git Remote mode doesn't show it.
 
-Once two devices are pointed at the same Sync Folder or git remote — however it got that way — Account → **Sync Now** pushes local changes and pulls in whatever changed elsewhere; a recipe created on one device shows up on the other the next time both sync. How often that happens automatically (besides on app resume and a manual Sync Now) is also configurable there, per device — a value plus a unit (minutes/hours/days/weeks/months, e.g. "every 3 days"), not just minutes. The full commit history is browsable on either device at Account → Sync & sharing → **History**. See [`CONTEXT.md`](./CONTEXT.md) for the full glossary of these terms and [`docs/adr/`](adr/) for the architecture decisions behind them.
+Once two devices are pointed at the same Sync Folder or git remote — however it got that way — Account → **Sync Now** pushes local changes and pulls in whatever changed elsewhere; a recipe created on one device shows up on the other the next time both sync. How often that happens automatically (besides on app resume and a manual Sync Now) is also configurable there, per device — a value plus a unit (minutes/hours/days/weeks/months, e.g. "every 3 days"), not just minutes. The full commit history is browsable on either device at Account → Sync & sharing → **History**. See [`CONTEXT.md`](../CONTEXT.md) for the full glossary of these terms and [`docs/adr/`](adr/) for the architecture decisions behind them.
 
 ### Setup Files — configuring a second device
 
@@ -302,14 +302,16 @@ Since v1.15 each device can sync with one of two engines, chosen in **Account �
 |---|---|---|
 | How it works | Every save becomes a commit in the Hidden Clone; a sync fetches, merges whole entity files and pushes | Each device keeps a small log of its own changes (one entry per changed field); a sync reads only what other devices added since last time and publishes its own |
 | Speed | Slows as the library grows; a first sync of a large library on Android takes thousands of native calls | A change is one or two small files; a new device starts from a snapshot of the whole library |
-| Where it syncs | Sync Folder or git server | Sync Folder, git server (its own `smartchef-v2` branch) or **WebDAV** (Nextcloud, ownCloud, Koofr, a NAS…) |
+| Where it syncs | Sync Folder or git server | Sync Folder, git server (its own `smartchef-v2` branch), **WebDAV** (Nextcloud, ownCloud, Koofr, a NAS…) or **Dropbox** |
 | Privacy | Readable by anyone who can open the folder or repository | **Encrypted by default** with a library key (AES-GCM); photos are stored under keyed names |
 | Shared cookbooks | No | Yes |
 | History | Full git history | Every field change with its time and device; segments older than six months that every device has read are folded into snapshots |
 
 Conflicts follow the same rules in both: the newest edit to a field wins, and with the **Ask me** policy a field changed on two devices that had not seen each other's edit waits in *Needs your attention*.
 
-**Switching.** Make a backup first (Data & storage → Backup & Restore). Pick *New engine* on one device: it syncs once with the classic engine, publishes the whole library in the new format, then syncs with it. Do the other devices one at a time. Switching back is possible (except on WebDAV, which only the new engine speaks).
+**Switching.** Make a backup first (Data & storage → Backup & Restore). Pick *New engine* on one device: it syncs once with the classic engine, publishes the whole library in the new format, then syncs with it. Do the other devices one at a time. Switching back is possible (except on WebDAV or Dropbox, which only the new engine speaks).
+
+**Dropbox.** Choose *Dropbox* as the sync mode, press **Open Dropbox** to allow SmartChef, then paste the code Dropbox shows you. Only a refresh token is kept on the device. The library lives in `Apps/SmartChef` in your Dropbox — SmartChef can see nothing else there — encrypted like any other store, and the Setup File carries the sign-in to your other devices. Builds made without a built-in app key (`VITE_DROPBOX_APP_KEY`) ask for one: create an app in the [Dropbox App Console](https://www.dropbox.com/developers/apps) with *App folder* access and the `files.content.read`, `files.content.write` and `files.metadata.read` permissions, and paste its App key.
 
 **The encryption key.** With encryption on, the first device to sync creates the library key. **How it syncs → Encryption** shows it as a recovery key to copy somewhere safe; the Setup File carries it to new devices. Without it, nobody — including you — can read the synced copy. A library created with encryption off stays readable.
 

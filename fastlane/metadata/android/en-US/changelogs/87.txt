@@ -1,0 +1,1 @@
+Editor: a step lists only the techniques it uses (named in the text or picked), with the rest in an "add" picker. The ingredient card has a clearer header: an ingredient/recipe switch, an "optional" checkbox, and collapse and delete on the right.

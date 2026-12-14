@@ -1,0 +1,1 @@
+Passi: tempi e temperature ("1 ora e mezza", "7-8 minuti", "250 °C") ora sono colorati nel testo dei passi, sia nella ricetta sia nell'editor, come ingredienti e attrezzi.

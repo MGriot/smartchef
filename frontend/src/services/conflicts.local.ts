@@ -235,6 +235,34 @@ const ENTITY_CONFIG: Record<string, EntityConfig> = {
     scalarFields: new Set(['name', 'symbol', 'unit_type', 'base_unit_symbol', 'to_base_factor', 'system']),
     hasUpdatedAt: false,
   },
+  // The household's own planning, synced since v1.20. Their child rows
+  // (menu_items, shopping_list_items, collection_recipes) travel as keyed
+  // extra fields — see EXTRA_FIELDS in syncExtras.local.ts.
+  menu: {
+    table: 'menus',
+    nameColumn: 'name',
+    scalarFields: new Set(['name', 'week_start', 'notes', 'kind', 'meal_type', 'guests', 'courses', 'deleted_at']),
+  },
+  shopping_list: {
+    table: 'shopping_lists',
+    nameColumn: 'name',
+    scalarFields: new Set(['menu_id', 'name', 'deleted_at']),
+  },
+  pantry_item: {
+    table: 'pantry_items',
+    nameColumn: 'ingredient_id',
+    scalarFields: new Set(['ingredient_id', 'quantity', 'unit_id', 'expires_at', 'note', 'deleted_at']),
+  },
+  collection: {
+    table: 'collections',
+    nameColumn: 'name',
+    scalarFields: new Set(['name', 'description', 'sort_order', 'deleted_at']),
+  },
+  cook_log: {
+    table: 'cook_log',
+    nameColumn: 'cooked_at',
+    scalarFields: new Set(['recipe_id', 'cooked_by_name', 'cooked_at']),
+  },
 };
 
 // recipes.steps/ingredients/toolIds are normalized child tables, not
@@ -806,6 +834,26 @@ export async function resyncEntityToGit(entityType: string, entityId: string): P
       const { syncUnit } = await import('./ingredients.local');
       return syncUnit(entityId);
     }
+    case 'menu': {
+      const { syncMenu } = await import('./menus.local');
+      return syncMenu(entityId);
+    }
+    case 'shopping_list': {
+      const { syncShoppingList } = await import('./shopping.local');
+      return syncShoppingList(entityId);
+    }
+    case 'pantry_item': {
+      const { syncPantryItem } = await import('./pantry.local');
+      return syncPantryItem(entityId);
+    }
+    case 'collection': {
+      const { syncCollection } = await import('./collections.local');
+      return syncCollection(entityId);
+    }
+    case 'cook_log': {
+      const { syncCookLogEntry } = await import('./collections.local');
+      return syncCookLogEntry(entityId);
+    }
   }
 }
 
@@ -1012,6 +1060,16 @@ export async function createEntity(entityType: string, entityId: string, fields:
     const twinId = await findNameTwin(entityType, fields.name as string, entityId);
     if (twinId) {
       await recordAlias(entityType, entityId, twinId);
+      return;
+    }
+  }
+  if (!alreadyExists && entityType === 'pantry_item' && typeof fields.ingredient_id === 'string') {
+    // One pantry row per ingredient (UNIQUE ingredient_id): flour stocked
+    // on both devices before either synced is one row, not two. Same
+    // alias as a name twin above.
+    const twin = await queryOne<{ id: string }>(`SELECT id FROM pantry_items WHERE ingredient_id = $1 AND id <> $2`, [fields.ingredient_id, entityId]);
+    if (twin) {
+      await recordAlias(entityType, entityId, twin.id);
       return;
     }
   }

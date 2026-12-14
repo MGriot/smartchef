@@ -204,16 +204,20 @@ function decimalText(value: number): string {
  * pieces and unit-less amounts whenever the value is close to a kitchen
  * fraction — a decimal otherwise ("2.4").
  */
-/** "As much as needed" units. A number in front of one says nothing
- *  ("1 q.b."), and the unit alone is the whole amount even when no number
- *  was given at all. */
-const TO_TASTE_UNITS = new Set(['q.b.', 'q.b', 'qb', 'q.s.', 'to taste', 'a piacere']);
-export function isToTasteUnit(unitSymbol: string | null | undefined): boolean {
-  return TO_TASTE_UNITS.has(unitSymbol?.trim().toLowerCase() ?? '');
+/** Units that are the whole amount on their own: "as much as needed"
+ *  ("q.b.") and a splash ("spruzzo", stored as "Ds"/"dash"). A number in
+ *  front of one says nothing ("1 q.b.", "2 spruzzo"), so editors take none
+ *  and every label shows the unit alone, whatever quantity is stored. */
+const NO_AMOUNT_UNITS = new Set([
+  'q.b.', 'q.b', 'qb', 'q.s.', 'to taste', 'a piacere',
+  'ds', 'dash', 'spruzzo', 'spruzzi', 'splash',
+]);
+export function isNoAmountUnit(unitSymbol: string | null | undefined): boolean {
+  return NO_AMOUNT_UNITS.has(unitSymbol?.trim().toLowerCase() ?? '');
 }
 
 export function formatQuantity(value: number, unitSymbol?: string | null): string {
-  if (!Number.isFinite(value)) return '';
+  if (!Number.isFinite(value) || isNoAmountUnit(unitSymbol)) return '';
   const symbol = unitSymbol?.trim().toLowerCase() ?? '';
   if (DECIMAL_UNITS.has(symbol) || value < 0) return decimalText(value);
 
@@ -231,5 +235,5 @@ export function formatQuantity(value: number, unitSymbol?: string | null): strin
  *  in the app takes. */
 export function formatQuantityWithUnit(value: number, unitSymbol?: string | null): string {
   const qty = formatQuantity(value, unitSymbol);
-  return unitSymbol ? `${qty} ${unitSymbol}` : qty;
+  return unitSymbol ? `${qty} ${unitSymbol}`.trim() : qty;
 }

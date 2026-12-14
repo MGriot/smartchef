@@ -1152,6 +1152,20 @@
     "amount": "Amount",
     "customNotInCatalog": "Custom (not in catalog)",
     "describeStep": "Describe this step…",
+    "clickToEdit": "Click to edit",
+    "stepIngredients": "Ingredients",
+    "stepTools": "Tools",
+    "stepTechniques": "Techniques",
+    "stepPhoto": "Photo",
+    "stepNote": "Chef's note",
+    "stepTranslations": "Translations",
+    "addUncitedIngredient": "+ Add an ingredient without naming it in the text…",
+    "addUncitedTechnique": "+ Add a technique without naming it in the text…",
+    "newTechniqueOption": "New technique…",
+    "inText": "in text",
+    "inTextHint": "Named in the text: delete it there to remove it",
+    "removeFromStep": "Remove from this step",
+    "stepDuration": "Duration (minutes)",
     "detailsOptional": "Details (optional)",
     "detailsPlaceholder": "e.g. 10 min / 180°C",
     "exactAmount": "Exact amount",
@@ -1186,6 +1200,7 @@
     "showUsedUp": "{{count}} already used up — show them anyway",
     "quantityHint": "Whole numbers, decimals or fractions: 2, 1.5, 3/4, 1 1/2, ½",
     "quantityInvalid": "Not a quantity. Try 2, 1.5, 3/4 or 1 1/2",
+    "quantityNotNeeded": "No quantity: this unit is the whole amount",
     "markdownHint": "Formatting:",
     "markdownBold": "bold",
     "markdownItalic": "italic",
@@ -1248,6 +1263,7 @@
     "toolNotFound": "Tool not found",
     "providerBusy": "{{provider}} is overloaded right now (HTTP {{status}}) and still was after several retries. This is on the provider's side — try again in a few minutes.",
     "llmReplyTruncated": "The model's reply was cut off: the last steps may be incomplete or missing their links.",
+    "ollamaUnreachable": "Ollama isn't answering at {{url}}. Start Ollama, or choose a different provider under Account → AI Provider.",
     "aiTimedOut": "{{provider}} didn't answer within {{seconds}} seconds. Long texts and slow models take longer: try pasting only the part you need, or pick a faster model under AI Provider in your account."
   },
   "shopping": {
@@ -1556,7 +1572,15 @@
   "account": {
     "about": {
       "heading": "About",
-      "version": "Version"
+      "version": "Version",
+      "platform": "Platform",
+      "author": "Author",
+      "license": "License",
+      "source": "Source code",
+      "releases": "Releases and changelog",
+      "platformAndroid": "Android",
+      "platformDesktop": "Windows desktop",
+      "platformWeb": "Web browser"
     },
     "sync": {
       "nothingChanged": "Nothing changed — already up to date."
@@ -1577,7 +1601,17 @@
       "profiles_one": "{{count}} profile",
       "profiles_other": "{{count}} profiles",
       "units_one": "{{count}} unit",
-      "units_other": "{{count}} units"
+      "units_other": "{{count}} units",
+      "menus_one": "{{count}} menu",
+      "menus_other": "{{count}} menus",
+      "shopping_lists_one": "{{count}} shopping list",
+      "shopping_lists_other": "{{count}} shopping lists",
+      "pantry_one": "{{count}} pantry item",
+      "pantry_other": "{{count}} pantry items",
+      "collections_one": "{{count}} collection",
+      "collections_other": "{{count}} collections",
+      "cook_log_one": "{{count}} cook-log entry",
+      "cook_log_other": "{{count}} cook-log entries"
     },
     "time": {
       "justNow": "just now",
@@ -1638,7 +1672,12 @@
         "technique": "Technique",
         "profile": "Profile",
         "category": "Category",
-        "unit": "Unit"
+        "unit": "Unit",
+        "menu": "Menu",
+        "shopping_list": "Shopping list",
+        "pantry_item": "Pantry item",
+        "collection": "Collection",
+        "cook_log": "Cook-log entry"
       },
       "entityTypesPlural": {
         "recipe": "Recipes",
@@ -1647,7 +1686,12 @@
         "tag": "Tags",
         "technique": "Techniques",
         "category": "Categories",
-        "unit": "Units"
+        "unit": "Units",
+        "menu": "Menus",
+        "shopping_list": "Shopping lists",
+        "pantry_item": "Pantry",
+        "collection": "Collections",
+        "cook_log": "Cook log"
       },
       "fields": {
         "title": "Title",
@@ -1932,7 +1976,7 @@
       "keyAnthropic": "Claude (Anthropic) API Key",
       "keyGemini": "Google Gemini API Key",
       "keyOpenai": "OpenAI API Key",
-      "keyConfigured": "•••••••• (configured — leave blank to keep)",
+      "keyConfigured": "•••••••• (leave blank to keep)",
       "removeKey": "Remove",
       "ollamaUrl": "Ollama URL",
       "ollamaUrlPlaceholder": "http://localhost:11434 (default — leave blank unless Ollama runs elsewhere)",
@@ -1940,7 +1984,9 @@
       "couldNotLoad": "Could not load the provider settings",
       "model": "Model (optional)",
       "modelPlaceholder": "Leave empty for the default",
-      "modelHint": "Only needed if the default model is retired or busy — e.g. gemini-2.5-flash. When empty, a busy model automatically falls back to a second one."
+      "modelHint": "Only needed if the default model is retired or busy — e.g. gemini-2.5-flash. When empty, a busy model automatically falls back to a second one.",
+      "keySaved": "Saved on this device — survives updates",
+      "keyNotSaved": "Not saved on this device"
     },
     "manageUsers": {
       "heading": "Manage Users",
@@ -2147,6 +2193,10 @@
       "data": {
         "label": "Data & storage",
         "hint": "Backups of your library, and where it is kept: on this device or on a server."
+      },
+      "about": {
+        "label": "About",
+        "hint": "Which version of SmartChef this is, who makes it, and where its code lives."
       }
     }
   },
