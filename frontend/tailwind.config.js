@@ -23,6 +23,8 @@ export default {
         "ingredient": "rgb(var(--color-ingredient) / <alpha-value>)",
         "tool": "rgb(var(--color-tool) / <alpha-value>)",
         "technique": "rgb(var(--color-technique) / <alpha-value>)",
+        "time": "rgb(var(--color-time) / <alpha-value>)",
+        "temp": "rgb(var(--color-temp) / <alpha-value>)",
 
         "secondary": "rgb(var(--color-secondary) / <alpha-value>)",
         "on-secondary": "rgb(var(--color-on-secondary) / <alpha-value>)",
