@@ -45,7 +45,7 @@ import FloatingActionBar, { FLOATING_ACTION_BAR_CLEARANCE } from '../components/
 import { useWakeLock } from '../hooks/useWakeLock';
 import { startCookTimer, requestTimerNotifications } from '../lib/cookTimers';
 import { type MeasurementSystem } from '../lib/unitConvert';
-import { createRecipeScaler } from '../lib/recipeScaling';
+import { createRecipeScaler, textAfterAmount } from '../lib/recipeScaling';
 import { difficultyKey, tidyNote } from '../lib/recipeReport';
 import ConverterPanel from '../components/ConverterPanel';
 import RecipeMergeModal from '../components/RecipeMergeModal';
@@ -373,7 +373,9 @@ const SubIngredientList: React.FC<{
               <div key={i} className="flex justify-between text-sm text-zinc-500 dark:text-zinc-400 py-1">
                 <IngredientNameLink ing={ing} className="">{ing.ingredientName ? pickIngredientName(ing.ingredientName, ing.ingredientPluralName, scaled) : ing.subRecipeTitle}</IngredientNameLink>
                 <span className="text-zinc-400 dark:text-zinc-500 font-medium">
-                  {scaled !== null ? formatQuantity(scaled, ing.unitSymbol) : ''} {ing.unitSymbol || ing.translatedQuantityText || ing.quantityText || ''}
+                  {scaled !== null ? formatQuantity(scaled, ing.unitSymbol) : ''} {ing.unitSymbol || (scaled !== null
+                    ? textAfterAmount(ing.translatedQuantityText || ing.quantityText)
+                    : ing.translatedQuantityText || ing.quantityText) || ''}
                 </span>
               </div>
             );

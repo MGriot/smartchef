@@ -78,6 +78,16 @@ describe('createRecipeScaler — amounts', () => {
     expect(s.formatAmount(2, null, 'cloves')).toBe('2 cloves');
   });
 
+  it('does not repeat the number an imported text amount starts with', () => {
+    const s = scalerAt(4);
+    expect(s.formatAmount(8, null, '8')).toBe('8');
+    expect(s.formatAmount(0.5, null, '½')).toBe('½');
+    expect(s.formatAmount(6, null, '6/7')).toBe('6');
+    expect(s.formatAmount(0.25, null, '1/4 tazza (~60 ml)')).toBe('¼ tazza (~60 ml)');
+    expect(scalerAt(8).formatAmount(2, null, '2 spicchi')).toBe('4 spicchi');
+    expect(s.formatAmount(null, null, '8')).toBe('8');
+  });
+
   it('shows a to-taste unit alone, with or without a number', () => {
     const s = scalerAt(8);
     expect(s.formatAmount(1, 'q.b.')).toBe('q.b.');

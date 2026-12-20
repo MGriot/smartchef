@@ -17,6 +17,17 @@ import { remainingBeforeStep, stepIngredientConsumption } from './stepRefs';
 import { toGrams, toSystem, roundForDisplay, type MeasurementSystem } from './unitConvert';
 import { formatQuantity, isNoAmountUnit } from './ingredientAmount';
 
+/** Imports often keep the amount as written ("8", "½", "1/4 tazza") next to
+ *  the number parsed from it. Printed after that number it read "8 8", so
+ *  the written amount is dropped and only the words after it are kept. */
+const LEADING_AMOUNT_RE = /^[\d\s.,/½¼¾⅓⅔⅛⅜⅝⅞⅕⅖⅗⅘⅙⅚–-]+/;
+
+/** The words of a text amount that follow its number: "tazza (~60 ml)" of
+ *  "1/4 tazza (~60 ml)", "" of "8", the whole text when it has no number. */
+export function textAfterAmount(quantityText?: string | null): string {
+  return (quantityText ?? '').replace(LEADING_AMOUNT_RE, '').trim();
+}
+
 export interface ScalerIngredient {
   sortOrder: number;
   ingredientName?: string | null;
@@ -110,7 +121,8 @@ export function createRecipeScaler(opts: RecipeScalerOptions) {
     // took a range ("½–1 tbsp") for a minus sign; its size is the best
     // reading of what was meant.
     const v = Math.abs(scaled);
-    const fallback = `${formatQuantity(v, unitSymbol)}${unitSymbol ? ` ${unitSymbol}` : quantityText ? ` ${quantityText}` : ''}`;
+    const words = unitSymbol ? '' : textAfterAmount(quantityText);
+    const fallback = `${formatQuantity(v, unitSymbol)}${unitSymbol ? ` ${unitSymbol}` : words ? ` ${words}` : ''}`;
     if (!unitSymbol) return fallback;
     const converted = toSystem(v, unitSymbol, displaySystem);
     return converted ? `${converted.value} ${converted.symbol}` : fallback;
