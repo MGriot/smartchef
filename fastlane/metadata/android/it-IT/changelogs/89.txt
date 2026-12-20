@@ -1,0 +1,1 @@
+IA: il campo del modello ora suggerisce i modelli per Gemini, Claude, OpenAI e Ollama, elenca tutti i modelli disponibili con la tua chiave e, per Ollama, mostra quelli installati e quali leggono le foto.
