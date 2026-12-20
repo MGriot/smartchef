@@ -469,11 +469,15 @@ export async function computeAutoTags(client: LocalClient, recipeId: string): Pr
   const presentTagIds = new Set(present.map(r => r.id));
   const add = new Set(present.map(r => r.name));
   const drop = new Set<string>();
+  // No ingredients is no evidence: a recipe whose list was lost is not vegan.
+  const [{ n: rowCount }] = (await client.query<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM recipe_ingredients WHERE recipe_id = $1`, [recipeId]
+  )).rows;
 
   for (const tag of live) {
     const exclusions = excludeIds(tag);
     if (exclusions.length === 0) continue;
-    const unverifiable = exclusions.some(id => !knownIds.has(id));
+    const unverifiable = Number(rowCount) === 0 || exclusions.some(id => !knownIds.has(id));
     if (unverifiable || exclusions.some(id => presentTagIds.has(id))) drop.add(tag.name);
     else add.add(tag.name);
   }

@@ -18,11 +18,13 @@ const catalog: Row[] = [
 
 /** `presentIds` are the tags on the recipe's ingredients. The real query
  *  only returns live tags there; the catalog query returns every row. */
-function clientWith(presentIds: string[], rows: Row[] = catalog): LocalClient {
+function clientWith(presentIds: string[], rows: Row[] = catalog, ingredientRows = 3): LocalClient {
   return {
-    query: async (sql: string) => sql.includes('FROM recipe_ingredients')
-      ? { rows: rows.filter(t => presentIds.includes(t.id) && !t.deleted_at).map(t => ({ id: t.id, name: t.name })) }
-      : { rows },
+    query: async (sql: string) => sql.includes('COUNT(*)')
+      ? { rows: [{ n: ingredientRows }] }
+      : sql.includes('FROM recipe_ingredients')
+        ? { rows: rows.filter(t => presentIds.includes(t.id) && !t.deleted_at).map(t => ({ id: t.id, name: t.name })) }
+        : { rows },
   } as unknown as LocalClient;
 }
 
@@ -54,6 +56,14 @@ describe('computeAutoTags', () => {
     const rows = catalog.map(t => t.id === 'veg' ? { ...t, exclude_tag_ids: '["meat","11e1806a-04f6-473c-b977-1d70d83f6092"]' } : t);
     const auto = await computeAutoTags(clientWith(['gluten'], rows), 'r1');
     expect(auto.add).toEqual(['Glutine']);
+    expect(auto.drop).toEqual(['Vegetariano']);
+  });
+
+  // Six recipes lost their whole ingredient list before 2026-11-30; with nothing
+  // to rule a diet out, wild boar stew stayed vegan.
+  it('gives no diet to a recipe without ingredients, and takes back an old one', async () => {
+    const auto = await computeAutoTags(clientWith([], catalog, 0), 'r1');
+    expect(auto.add).toEqual([]);
     expect(auto.drop).toEqual(['Vegetariano']);
   });
 
