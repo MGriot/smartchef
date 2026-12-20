@@ -1,0 +1,1 @@
+Ingredients added while editing a recipe as text stay visible, and you can check and add them to your library when you save. Sync no longer loses a deletion when two recipes are merged, and sends again the ones it lost. The first sync on Android is much faster.
