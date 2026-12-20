@@ -782,26 +782,31 @@ const RecipeCreate: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#fafaf5] dark:bg-zinc-950 font-body">
       {/* Header */}
-      <header className="app-drag bg-[#fafaf5]/90 dark:bg-zinc-950/90 backdrop-blur-md sticky top-0 z-50 border-b border-zinc-200/60 dark:border-zinc-700/60 px-8 py-4 flex items-center justify-between min-h-[var(--window-bar-h)]" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}>
-        <Link to="/" className="flex items-center gap-2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors">
+      {/* Below `sm` the secondary buttons keep only their icons (`title`
+          carries the words) and the heading goes, as in the recipe page's
+          editor: with every label shown, a phone wrapped them onto two lines
+          and pushed the main button past the right edge. */}
+      <header className="app-drag bg-[#fafaf5]/90 dark:bg-zinc-950/90 backdrop-blur-md sticky top-0 z-50 border-b border-zinc-200/60 dark:border-zinc-700/60 px-4 sm:px-8 py-4 flex items-center justify-between gap-2 min-h-[var(--window-bar-h)]" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}>
+        <Link to="/" title={t('common.cancel')} aria-label={t('common.cancel')} className="flex items-center gap-2 shrink-0 text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors">
           <span className="material-symbols-outlined">close</span>
-          <span className="text-sm font-bold">{t('common.cancel')}</span>
+          <span className="hidden sm:inline text-sm font-bold">{t('common.cancel')}</span>
         </Link>
-        <h2 className="text-lg font-headline font-bold text-zinc-800 dark:text-zinc-200">{t('recipeCreate.newRecipe')}</h2>
-        <div className="flex items-center gap-3">
+        <h2 className="hidden md:block text-lg font-headline font-bold text-zinc-800 dark:text-zinc-200 truncate">{t('recipeCreate.newRecipe')}</h2>
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <button
             onClick={toggleRawText}
             disabled={saving}
             title={rawTextMode ? t('recipeDetail.switchToForm') : t('recipeDetail.switchToRawText')}
-            className="flex items-center gap-2 px-4 py-2 text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-full font-bold text-sm transition-all disabled:opacity-50"
+            aria-label={rawTextMode ? t('recipeDetail.switchToForm') : t('recipeDetail.switchToRawText')}
+            className="flex items-center gap-2 p-2 sm:px-4 text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-full font-bold text-sm transition-all disabled:opacity-50"
           >
-            <span className="material-symbols-outlined text-sm">{rawTextMode ? 'edit_note' : 'code'}</span>
-            {rawTextMode ? t('recipeDetail.switchToForm') : t('recipeDetail.switchToRawText')}
+            <span className="material-symbols-outlined text-[20px] sm:text-sm">{rawTextMode ? 'edit_note' : 'code'}</span>
+            <span className="hidden sm:inline">{rawTextMode ? t('recipeDetail.switchToForm') : t('recipeDetail.switchToRawText')}</span>
           </button>
           <button
             onClick={handleCreateClick}
             disabled={saving || (!rawTextMode && !draft.title)}
-            className="flex items-center gap-2 px-5 py-2 bg-primary text-white rounded-full font-bold text-sm hover:bg-primary/90 transition-all disabled:opacity-50"
+            className="flex items-center gap-2 px-4 sm:px-5 py-2 bg-primary text-white rounded-full font-bold text-sm whitespace-nowrap hover:bg-primary/90 transition-all disabled:opacity-50"
           >
             <span className="material-symbols-outlined text-sm">{saving ? 'sync' : 'add'}</span>
             {saving ? t('recipeCreate.creating') : t('recipeCreate.createRecipe')}
