@@ -31,7 +31,7 @@ import { query, queryOne, withTransaction, inPlaceholders, chunk, type LocalClie
 import { RECOUNT_COOKS_SQL, UNLOGGED_COOKS_SQL } from "../db/cookCounts";
 import i18n from "../i18n";
 import { calculatePortions, resolveCookSequence } from "./matrioska.local";
-import { computeAutoTagNames, unionTagNames } from "./tags.local";
+import { applyAutoTags, computeAutoTags } from "./tags.local";
 
 function newId(): string {
   return crypto.randomUUID();
@@ -963,8 +963,7 @@ export async function createRecipe(d: RecipeInput, creatorName: string | null): 
       );
     }
 
-    const autoTags = await computeAutoTagNames(client, recipeId);
-    const finalTags = unionTagNames(d.tags ?? [], autoTags);
+    const finalTags = applyAutoTags(d.tags ?? [], await computeAutoTags(client, recipeId));
     await client.query("UPDATE recipes SET tags=$1 WHERE id=$2", [finalTags, recipeId]);
 
     await upsertRecipeTranslations(client, recipeId, d.translations);
@@ -1044,8 +1043,7 @@ export async function updateRecipe(id: string, d: RecipeInput): Promise<{ id: st
       );
     }
 
-    const autoTags = await computeAutoTagNames(client, id);
-    const finalTags = unionTagNames(d.tags ?? [], autoTags);
+    const finalTags = applyAutoTags(d.tags ?? [], await computeAutoTags(client, id));
     await client.query("UPDATE recipes SET tags=$1 WHERE id=$2", [finalTags, id]);
 
     await upsertRecipeTranslations(client, id, d.translations);

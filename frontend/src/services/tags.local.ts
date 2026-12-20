@@ -16,8 +16,8 @@
 // LibraryIngredients.tsx's combined ingredients+categories+tags fetch).
 // ════════════════════════════════════════════════════════════════════════
 
-import { ingredientTagFilter } from '../lib/tagScope';
-import { query, queryOne, chunk, inPlaceholders, type LocalClient } from "../db/local";
+import { excludeIds, ingredientTagFilter } from '../lib/tagScope';
+import { query, queryOne, chunk, inPlaceholders, withTransaction, type LocalClient } from "../db/local";
 import { freshPortableId, portableTagId } from "./syncExtras.local";
 
 function newId(): string {
@@ -171,12 +171,17 @@ export async function createTag(d: TagInput): Promise<{ id: string }> {
 }
 
 export async function updateTag(id: string, d: TagInput): Promise<void> {
+  const before = await queryOne<{ exclude_tag_ids: string }>("SELECT exclude_tag_ids FROM tags WHERE id=$1", [id]);
   await query(
     "UPDATE tags SET name=$1, group_name=$2, color=$3, icon=$4, exclude_tag_ids=$5, synonyms=$6, updated_at=now() WHERE id=$7",
     [d.name, resolveGroupName(d.groupName), d.color || null, d.icon || null, d.excludeTagIds ?? [], d.synonyms ?? [], id]
   );
   await upsertTagTranslations(id, d.translations);
   syncTagInBackground(id);
+  // A diet's exclusions decide which recipes carry it.
+  const was = [...excludeIds({ id, exclude_tag_ids: before?.exclude_tag_ids })].sort();
+  const now = [...(d.excludeTagIds ?? [])].sort();
+  if (JSON.stringify(was) !== JSON.stringify(now)) await refreshRecipeAutoTags();
 }
 
 /** Strips `name` (case-insensitive) out of every recipe's tags array —
@@ -414,11 +419,27 @@ export async function mergeCustomTagIntoTag(customName: string, targetTagId: str
   return { recipesUpdated };
 }
 
+export interface AutoTags {
+  /** What the recipe's ingredients contain, and the diets nothing in them
+   *  rules out. */
+  add: string[];
+  /** Diets the recipe must not carry, even if it already does. */
+  drop: string[];
+}
+
 /** Only what an ingredient CONTAINS and the diets that follow pass on to
  *  the recipes that use it — see lib/tagScope.ts. Course, cuisine and the
  *  like describe a dish, and used to pile onto every recipe that touched
- *  an ingredient carrying one. Same rule as the backend's tags.service.ts. */
-export async function computeAutoTagNames(client: LocalClient, recipeId: string): Promise<string[]> {
+ *  an ingredient carrying one. Same rule as the backend's tags.service.ts.
+ *
+ *  A diet is dropped, not just left out, when the recipe contradicts it:
+ *  a save keeps the tags the recipe already had, so "Vegetarian" stamped
+ *  before the speck went in would otherwise stay for good. It is dropped
+ *  too when its exclusion list names an id this library has never had —
+ *  ids another device minted before tags moved to portable ids
+ *  (db/rekeyNameEntities.ts) — because then nothing could ever exclude it,
+ *  and every recipe, wild boar stew included, came out vegan. */
+export async function computeAutoTags(client: LocalClient, recipeId: string): Promise<AutoTags> {
   const presentRows = await client.query<{ id: string; name: string }>(
     `SELECT DISTINCT t.id, t.name
      FROM recipe_ingredients ri
@@ -427,29 +448,77 @@ export async function computeAutoTagNames(client: LocalClient, recipeId: string)
      WHERE ri.recipe_id = $1 AND ri.ingredient_id IS NOT NULL AND t.deleted_at IS NULL`,
     [recipeId]
   );
-  // Live tags only: a deleted diet tag kept being stamped back onto every
-  // recipe saved afterwards, where it resurfaced as a "custom" tag.
-  const catalogRows = await client.query<{ id: string; name: string; group_name: string | null; exclude_tag_ids: string }>(
-    `SELECT id, name, group_name, exclude_tag_ids FROM tags WHERE deleted_at IS NULL`
+  // Deleted rows too, only to tell an exclusion of a deleted tag (no longer
+  // checked) from one of an id never seen here. Only live tags are stamped:
+  // a deleted diet tag kept being stamped back onto every recipe saved
+  // afterwards, where it resurfaced as a "custom" tag.
+  const catalogRows = await client.query<{ id: string; name: string; group_name: string | null; exclude_tag_ids: string; deleted_at: string | null }>(
+    `SELECT id, name, group_name, exclude_tag_ids, deleted_at FROM tags`
   );
-  const isIngredientTag = ingredientTagFilter(catalogRows.rows);
-  const catalogById = new Map(catalogRows.rows.map(r => [r.id, r]));
+  const knownIds = new Set(catalogRows.rows.map(r => r.id));
+  const live = catalogRows.rows.filter(r => !r.deleted_at);
+  const isIngredientTag = ingredientTagFilter(live);
+  const liveById = new Map(live.map(r => [r.id, r]));
 
+  // A diet left on an ingredient says nothing about the dish: avocado is
+  // vegan, guacamole with bacon is not.
   const present = presentRows.rows.filter(r => {
-    const tag = catalogById.get(r.id);
-    return !!tag && isIngredientTag(tag);
+    const tag = liveById.get(r.id);
+    return !!tag && isIngredientTag(tag) && excludeIds(tag).length === 0;
   });
   const presentTagIds = new Set(present.map(r => r.id));
-  const names = new Set(present.map(r => r.name));
+  const add = new Set(present.map(r => r.name));
+  const drop = new Set<string>();
 
-  for (const tag of catalogRows.rows) {
-    const excludeIds: string[] = JSON.parse(tag.exclude_tag_ids || '[]');
-    if (excludeIds.length === 0) continue;
-    const excluded = excludeIds.some(id => presentTagIds.has(id));
-    if (!excluded) names.add(tag.name);
+  for (const tag of live) {
+    const exclusions = excludeIds(tag);
+    if (exclusions.length === 0) continue;
+    const unverifiable = exclusions.some(id => !knownIds.has(id));
+    if (unverifiable || exclusions.some(id => presentTagIds.has(id))) drop.add(tag.name);
+    else add.add(tag.name);
   }
 
-  return Array.from(names);
+  return { add: Array.from(add), drop: Array.from(drop) };
+}
+
+/** `tags` with the verdict applied: contradicted diets out, the rest in. */
+export function applyAutoTags(tags: string[], auto: AutoTags): string[] {
+  const drop = new Set(auto.drop.map(n => n.trim().toLowerCase()));
+  return unionTagNames(tags.filter(t => !drop.has(t.trim().toLowerCase())), auto.add);
+}
+
+/** Re-applies the verdict to recipes already saved (all of them when
+ *  `recipeIds` is omitted). A save is the only other place it runs, so a
+ *  diet's exclusions or an ingredient's tags changing left every existing
+ *  recipe with the verdict of its last save. */
+export async function refreshRecipeAutoTags(recipeIds?: string[]): Promise<{ recipesUpdated: number }> {
+  if (recipeIds && recipeIds.length === 0) return { recipesUpdated: 0 };
+  const changed = await withTransaction(async (client) => {
+    const rows: Array<{ id: string; tags: string }> = [];
+    if (recipeIds) {
+      for (const ids of chunk(recipeIds)) {
+        const params: unknown[] = [];
+        const sql = `SELECT id, tags FROM recipes WHERE sync_status != 'deleted' AND id IN (${inPlaceholders(params, ids)})`;
+        rows.push(...(await client.query<{ id: string; tags: string }>(sql, params)).rows);
+      }
+    } else {
+      rows.push(...(await client.query<{ id: string; tags: string }>("SELECT id, tags FROM recipes WHERE sync_status != 'deleted'")).rows);
+    }
+    const out: string[] = [];
+    for (const r of rows) {
+      const tags: string[] = JSON.parse(r.tags ?? '[]');
+      const next = applyAutoTags(tags, await computeAutoTags(client, r.id));
+      if (JSON.stringify(next) === JSON.stringify(tags)) continue;
+      await client.query("UPDATE recipes SET tags=$1, updated_at=now() WHERE id=$2", [next, r.id]);
+      out.push(r.id);
+    }
+    return out;
+  });
+  if (changed.length > 0) {
+    const { syncRecipeInBackground } = await import('./recipes.local');
+    for (const id of changed) syncRecipeInBackground(id);
+  }
+  return { recipesUpdated: changed.length };
 }
 
 /** Case-insensitive union, keeping the first-seen casing for each name. */

@@ -5,7 +5,7 @@
 // exception is what a food CONTAINS (meat, gluten, lactose…) and the diets
 // that follow from it (vegetarian, vegan): those are facts about the
 // ingredient, and are what auto-tagging passes on to every recipe that
-// uses it (services/tags.local.ts computeAutoTagNames()).
+// uses it (services/tags.local.ts computeAutoTags()).
 //
 // Every other tag used to be passed on too, so one "Comfort food" or
 // "Piemonte" on an ingredient landed on every recipe that touched it, and
@@ -30,7 +30,9 @@ export interface ScopedTag {
   exclude_tag_ids?: string[] | string | null;
 }
 
-function excludeIds(tag: ScopedTag): string[] {
+/** A tag's exclusion list, read safely from either storage shape. A tag
+ *  with exclusions is a diet. */
+export function excludeIds(tag: ScopedTag): string[] {
   const raw = tag.exclude_tag_ids;
   if (Array.isArray(raw)) return raw;
   if (typeof raw === 'string' && raw.trim()) {

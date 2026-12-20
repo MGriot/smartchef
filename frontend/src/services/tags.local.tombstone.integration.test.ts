@@ -82,14 +82,49 @@ describe('deleteTag', () => {
   });
 });
 
-describe('computeAutoTagNames', () => {
+describe('computeAutoTags', () => {
   it('never stamps a deleted tag back onto a recipe', async () => {
     const query = await seed();
     await query(`UPDATE tags SET deleted_at = now() WHERE id = 'tag-vegano'`);
     await query(`INSERT INTO recipes (id, title) VALUES ('r1', 'Insalata')`);
-    const { computeAutoTagNames } = await import('./tags.local');
+    const { computeAutoTags } = await import('./tags.local');
     const client = { query: async (sql: string, params?: unknown[]) => ({ rows: await query(sql, params) }) };
 
-    expect(await computeAutoTagNames(client as never, 'r1')).toEqual([]);
+    expect((await computeAutoTags(client as never, 'r1')).add).toEqual([]);
+  });
+});
+
+// 2026-12-21: 76 of 100 recipes said "Vegan" — the diet's exclusions named
+// ids this library never had, and every save kept the old stamp.
+describe('diet tags on recipes already saved', () => {
+  async function stampedFrittata() {
+    const query = await seed();
+    const [cat] = await query<{ id: string }>(`SELECT id FROM ingredient_categories LIMIT 1`);
+    await query(`INSERT INTO ingredients (id, category_id, name) VALUES ('egg', $1, 'Egg')`, [cat.id]);
+    await query(`INSERT INTO recipes (id, title, tags) VALUES ('r1', 'Frittata', '["Secondo","Vegano"]')`);
+    await query(`INSERT INTO recipe_ingredients (id, recipe_id, ingredient_id, sort_order) VALUES ('ri1', 'r1', 'egg', 0)`);
+    const tagsOf = async () => JSON.parse((await query<{ tags: string }>(`SELECT tags FROM recipes WHERE id = 'r1'`))[0].tags);
+    return { query, tagsOf };
+  }
+
+  it("lose a diet once the diet's exclusions are corrected", async () => {
+    const { query, tagsOf } = await stampedFrittata();
+    await query(`INSERT INTO ingredient_tags (ingredient_id, tag_id) VALUES ('egg', 'tag-uova')`);
+    await query(`UPDATE tags SET exclude_tag_ids = '["legacy-uova"]' WHERE id = 'tag-vegano'`);
+    const { updateTag } = await import('./tags.local');
+
+    await updateTag('tag-vegano', { name: 'Vegano', groupName: 'Dieta', excludeTagIds: ['tag-uova'] });
+
+    expect(await tagsOf()).toEqual(['Secondo', 'Uova']);
+  });
+
+  it('lose a diet once an ingredient is tagged with what it contains', async () => {
+    const { tagsOf } = await stampedFrittata();
+    const [cat] = await (await import('../db/local')).query<{ id: string }>(`SELECT id FROM ingredient_categories LIMIT 1`);
+    const { updateIngredient } = await import('./ingredients.local');
+
+    await updateIngredient('egg', { name: 'Egg', categoryId: cat.id, tagIds: ['tag-uova'] } as never);
+
+    expect(await tagsOf()).toEqual(['Secondo', 'Uova']);
   });
 });

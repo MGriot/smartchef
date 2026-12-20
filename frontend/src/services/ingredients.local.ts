@@ -744,8 +744,17 @@ export async function updateIngredient(id: string, d: IngredientInput): Promise<
       }
     }
   }
+  const tagsBefore = d.tagIds
+    ? (await query<{ tag_id: string }>("SELECT tag_id FROM ingredient_tags WHERE ingredient_id=$1", [id])).map(r => r.tag_id).sort()
+    : [];
   await upsertIngredientTags(id, d.tagIds);
   syncIngredientInBackground(id);
+  // What an ingredient contains decides the diets of every recipe using it.
+  if (d.tagIds && JSON.stringify([...new Set(d.tagIds)].sort()) !== JSON.stringify(tagsBefore)) {
+    const users = await query<{ recipe_id: string }>("SELECT DISTINCT recipe_id FROM recipe_ingredients WHERE ingredient_id=$1", [id]);
+    const { refreshRecipeAutoTags } = await import('./tags.local');
+    await refreshRecipeAutoTags(users.map(r => r.recipe_id));
+  }
 }
 
 export async function deleteIngredient(id: string): Promise<void> {
