@@ -1,0 +1,1 @@
+Gli ingredienti senza unità non mostrano più il numero due volte ("8 8" ora è "8"; "¼ 1/4 tazza" ora è "¼ tazza").
