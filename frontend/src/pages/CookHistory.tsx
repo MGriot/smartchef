@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import AppLayout from '../components/AppLayout';
 import CoverImage from '../components/CoverImage';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 
 interface CookLogEntry {
   id: string;
@@ -30,16 +31,17 @@ export default function CookHistory() {
   const [loading, setLoading] = useState(true);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
-  useEffect(() => {
+  const fetchEntries = () => {
     const from = toDateKey(month);
     const to = toDateKey(new Date(month.getFullYear(), month.getMonth() + 1, 0));
-    setLoading(true);
     apiFetch(`/api/cook-log?from=${from}&to=${to}`)
       .then((res) => res.json())
       .then((json) => setEntries(json.data || []))
       .catch(() => setEntries([]))
       .finally(() => setLoading(false));
-  }, [month]);
+  };
+  useEffect(() => { setLoading(true); fetchEntries(); }, [month]);
+  useOnSynced(fetchEntries);
 
   const entriesByDay = useMemo(() => {
     const map = new Map<string, CookLogEntry[]>();

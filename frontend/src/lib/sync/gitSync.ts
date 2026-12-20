@@ -51,6 +51,7 @@ import { mergeRemoteIntoLocal, readRemoteSnapshot, applyRemoteSnapshot, type Rep
 import { overlayPendingConflicts, autoResolvePendingConflicts, listLocalEntityIds } from '../../services/conflicts.local';
 import { recordSynced, forgetSynced, queueRepair, markAllInSync, publishRowsAheadOfRepo, pullRepoIntoDatabase, repairUnknownUnitRefs, repairCategories, listStuckEntities, type PullOutcome } from '../../services/syncReconcile.local';
 import { reportSyncStarted, reportSyncFinished, LAST_SYNC_KEY } from './syncStatus';
+import { createOpenSync } from './syncOnOpen';
 import { copyImagesIntoClone, materializeImagesFromCommit } from './imageSync';
 import { IMAGES_SUBDIR } from '../localImages';
 
@@ -1355,13 +1356,10 @@ export async function getSyncHistory(limit = 50): Promise<SyncCommit[]> {
   }));
 }
 
-// ── Watcher — sync on app resume, plus a periodic fallback. No
-// connectivity listener — a shared folder being "reachable" is a
-// filesystem question, not a network one, and a git-remote server being
-// reachable is checked by just trying; whatever keeps the Sync Folder
-// current (an OS-level cloud client, or nothing at all for a git remote)
-// does its own thing on its own schedule, so a fixed timer is all there
-// is to trigger a re-check with. Mode-agnostic — syncNow() itself branches
+// ── Watcher — sync whenever the app is opened (syncOnOpen.ts), plus a
+// periodic fallback: whatever keeps a Sync Folder current does its own
+// thing on its own schedule, so a timer is all there is to notice that
+// with. Mode-agnostic — syncNow() itself branches
 // on the configured sync mode, so this watcher drives both the same way.
 // Named for its original folder-only design; kept for the one existing
 // call site in App.tsx rather than a purely cosmetic rename. ────────────
@@ -1369,24 +1367,28 @@ export async function getSyncHistory(limit = 50): Promise<SyncCommit[]> {
 let watcherStarted = false;
 let watcherIntervalId: ReturnType<typeof setInterval> | null = null;
 
-function runWatcherTick(): void {
-  syncNow().catch((err) => console.error('SmartChef periodic sync failed:', err));
-}
+const openSync = createOpenSync({
+  sync: () => syncNow(),
+  isHidden: () => typeof document !== 'undefined' && document.hidden,
+});
 
 export async function startFolderSyncWatcher(): Promise<void> {
   if (watcherStarted) return;
   watcherStarted = true;
 
-  syncNow().catch((err) => console.error('SmartChef initial sync failed:', err));
+  openSync.opened();
 
   const minutes = await getSyncIntervalMinutes();
-  watcherIntervalId = setInterval(runWatcherTick, minutes * 60_000);
+  watcherIntervalId = setInterval(openSync.tick, minutes * 60_000);
 
+  // Back from the background (Android), or restored after being minimized.
   import('@capacitor/app').then(({ App }) => {
-    App.addListener('resume', () => {
-      syncNow().catch((err) => console.error('SmartChef resume sync failed:', err));
-    });
+    App.addListener('resume', openSync.opened);
   }).catch(() => {});
+  // A desktop window left open behind others never goes to the background:
+  // clicking it again is what opening the app is there.
+  window.addEventListener('focus', openSync.opened);
+  window.addEventListener('online', openSync.online);
 }
 
 /** Applies a newly-chosen interval immediately, without needing an app
@@ -1397,5 +1399,5 @@ export async function startFolderSyncWatcher(): Promise<void> {
 export function applySyncIntervalChange(minutes: number): void {
   if (!watcherStarted) return;
   if (watcherIntervalId) clearInterval(watcherIntervalId);
-  watcherIntervalId = setInterval(runWatcherTick, minutes * 60_000);
+  watcherIntervalId = setInterval(openSync.tick, minutes * 60_000);
 }

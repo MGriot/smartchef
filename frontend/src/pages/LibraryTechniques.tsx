@@ -6,6 +6,7 @@ import AppLayout from '../components/AppLayout';
 import ImageUrlsEditor from '../components/ImageUrlsEditor';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import { TECHNIQUE_ICONS } from '../lib/icons';
 import Modal, { ModalCancelButton, ModalDeleteButton, ModalSubmitButton } from '../components/Modal';
 import { Field, FormSection, IconPicker } from '../components/Form';
@@ -48,6 +49,7 @@ export default function LibraryTechniques() {
   useEffect(() => {
     fetchTechniques();
   }, [contentLang]);
+  useOnSynced(fetchTechniques);
 
   const handleOpenModal = (technique: any = null) => {
     if (technique) {

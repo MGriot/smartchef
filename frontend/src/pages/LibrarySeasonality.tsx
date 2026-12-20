@@ -4,6 +4,7 @@ import AppLayout from '../components/AppLayout';
 import RenderFaIcon from '../components/RenderFaIcon';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import { LibraryToolbar } from '../components/LibraryViewControls';
 import { useLibraryView } from '../hooks/useLibraryView';
 import { sortLibraryItems } from '../lib/librarySort';
@@ -37,11 +38,12 @@ export default function LibrarySeasonality() {
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const { view, setView, sort, setSort } = useLibraryView('seasonality', 'grid');
-  // Bumped after "Seasonality with AI" applies, to refetch.
+  // Bumped after "Seasonality with AI" applies, or a sync, to refetch.
   const [reload, setReload] = useState(0);
+  useOnSynced(() => setReload((n) => n + 1));
 
   useEffect(() => {
-    setLoading(true);
+    if (ingredients.length === 0) setLoading(true);
     apiFetch(`/api/ingredients${contentLang ? `?lang=${contentLang}` : ''}`)
       .then(res => res.json())
       .then(json => {

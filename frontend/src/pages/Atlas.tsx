@@ -6,6 +6,7 @@ import AtlasMap from '../components/AtlasMap';
 import CoverImage from '../components/CoverImage';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import { countryDisplayName, flagEmoji, isCountryCode } from '../lib/countries';
 
 interface TagDisplay {
@@ -46,22 +47,21 @@ export default function Atlas() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      try {
-        const params = new URLSearchParams();
-        if (contentLang) params.set('lang', contentLang);
-        const res = await apiFetch(`/api/recipes?${params.toString()}`);
-        const json = await res.json();
-        setRecipes(json.data || []);
-      } catch (err) {
-        console.error('Error fetching recipes for the atlas:', err);
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [contentLang]);
+  const fetchRecipes = async () => {
+    try {
+      const params = new URLSearchParams();
+      if (contentLang) params.set('lang', contentLang);
+      const res = await apiFetch(`/api/recipes?${params.toString()}`);
+      const json = await res.json();
+      setRecipes(json.data || []);
+    } catch (err) {
+      console.error('Error fetching recipes for the atlas:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => { setLoading(true); void fetchRecipes(); }, [contentLang]);
+  useOnSynced(() => { void fetchRecipes(); });
 
   // One pass over the library: a recipe tagged with three countries counts
   // once for each of them, so the counts sum to more than the recipe total.

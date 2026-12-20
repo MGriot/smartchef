@@ -29,6 +29,7 @@ import { applyMachineTranslation, completeness, languagesIn, libraryNameIn, mach
 import TagPicker from '../components/TagPicker';
 import { pickIngredientName } from '../lib/ingredientDisplay';
 import { applyNewIngredients, coerceIngredients, coerceSteps, coerceNamedEntities, isNewIngredient, linkDraftIngredients, newIngredientNames } from '../lib/recipeDraftCoercion';
+import { useOnSynced } from '../hooks/useOnSynced';
 import NewIngredientsDialog, { type NewIngredientsResult } from '../components/NewIngredientsDialog';
 import RegionPicker from '../components/RegionPicker';
 import RegionsMap from '../components/RegionsMap';
@@ -612,9 +613,18 @@ const RecipeDetail: React.FC = () => {
   // Kept out of `recipe` (and so out of the draft the editor saves).
   const [subRecipeIngredients, setSubRecipeIngredients] = useState<Record<string, Ingredient[]> | null>(null);
   const shownJson = useRef<string | null>(null);
-  const fetchRecipe = useCallback(async () => {
+  // A sync that lands while the recipe is being edited or cooked waits:
+  // the page takes it on going back to reading.
+  const syncWaiting = useRef(false);
+  const modeNow = useRef(mode);
+  modeNow.current = mode;
+  /** `quiet` refreshes the page being read: no spinner, and the servings
+   *  the reader picked stay. */
+  const fetchRecipe = useCallback(async (quiet = false) => {
     if (!id) return;
     const show = (data: Recipe & { sub_recipe_ingredients?: Record<string, Ingredient[]> }) => {
+      // Editing began while this was on its way: the draft is the user's now.
+      if (quiet && modeNow.current !== 'view') { syncWaiting.current = true; return; }
       const text = JSON.stringify(data);
       // A refetch that changed nothing must not reset the draft or re-render.
       if (text === shownJson.current) return;
@@ -622,14 +632,14 @@ const RecipeDetail: React.FC = () => {
       const { sub_recipe_ingredients, ...rest } = data;
       setSubRecipeIngredients(sub_recipe_ingredients ?? null);
       setRecipe(rest as Recipe);
-      setServings(rest.servings);
+      if (!quiet) setServings(rest.servings);
       setDraft(rest as Recipe);
     };
     // The copy from last time (or from the gallery's prefetch) paints now;
     // the fresh one replaces it when it lands.
     const cached = readRecipe<Recipe>(id, shownLang);
     if (cached) show(cached);
-    else setLoading(true);
+    else if (!quiet) setLoading(true);
     try {
       await pendingRecipe(id, shownLang);
       const res = await apiFetch(recipeDetailPath(id, shownLang));
@@ -646,6 +656,16 @@ const RecipeDetail: React.FC = () => {
   }, [id, shownLang]);
 
   useEffect(() => { fetchRecipe(); }, [fetchRecipe]);
+
+  useOnSynced(() => {
+    if (mode === 'view') void fetchRecipe(true);
+    else syncWaiting.current = true;
+  });
+  useEffect(() => {
+    if (mode !== 'view' || !syncWaiting.current) return;
+    syncWaiting.current = false;
+    void fetchRecipe(true);
+  }, [mode, fetchRecipe]);
 
   /* ── Offline download status (native only — Android/Electron server-mode
      offline cache, opt-in per recipe alongside the whole-library cache) ── */

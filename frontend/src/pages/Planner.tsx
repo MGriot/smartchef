@@ -10,6 +10,7 @@ import AppLayout from '../components/AppLayout';
 import Autocomplete from '../components/Autocomplete';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import Modal, { ModalCancelButton, ModalSubmitButton } from '../components/Modal';
 import { Field } from '../components/Form';
 import EventMenu, { parseMenuDate, MEAL_BADGE, applyMealPlan } from '../components/planner/EventMenu';
@@ -249,7 +250,7 @@ export default function Planner() {
   const [savingItem, setSavingItem] = useState(false);
 
   const fetchMenus = async () => {
-    setLoadingMenus(true);
+    if (menus.length === 0) setLoadingMenus(true);
     try {
       const res = await apiFetch('/api/menus');
       const json = await res.json();
@@ -279,6 +280,10 @@ export default function Planner() {
   };
 
   useEffect(() => { fetchMenus(); }, []);
+  useOnSynced(() => {
+    void fetchMenus();
+    if (selectedMenuId) void fetchMenuDetail(selectedMenuId);
+  });
 
   useEffect(() => {
     if (selectedMenuId) {

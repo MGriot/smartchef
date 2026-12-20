@@ -8,6 +8,7 @@ import Autocomplete from '../components/Autocomplete';
 import CoverImage from '../components/CoverImage';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import { useFileExport } from '../hooks/useFileExport';
 import { slugForFilename } from '../lib/fileExport';
 import Modal, { ModalCancelButton, ModalSubmitButton } from '../components/Modal';
@@ -60,7 +61,8 @@ export default function CollectionDetail() {
   const [adding, setAdding] = useState(false);
 
   const fetchCollection = async () => {
-    setLoading(true);
+    // Refresh in place after a change — see LibraryIngredients' fetchData.
+    if (collection?.id !== id) setLoading(true);
     try {
       const res = await apiFetch(`/api/collections/${id}`);
       if (!res.ok) { setCollection(null); return; }
@@ -74,6 +76,7 @@ export default function CollectionDetail() {
   };
 
   useEffect(() => { fetchCollection(); }, [id]);
+  useOnSynced(() => { void fetchCollection(); });
 
   useEffect(() => {
     (async () => {

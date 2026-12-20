@@ -6,6 +6,7 @@ import RenderFaIcon from '../components/RenderFaIcon';
 import Autocomplete from '../components/Autocomplete';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import { canPrint } from '../lib/print';
 import { useFileExport } from '../hooks/useFileExport';
 import { slugForFilename } from '../lib/fileExport';
@@ -107,6 +108,17 @@ export default function ShoppingList() {
       } catch (err) { console.error('Failed to fetch recipes:', err); }
     })();
   }, [contentLang]);
+
+  useOnSynced(() => {
+    void fetchMenus();
+    void fetchPastLists();
+    if (!activeList) return;
+    // In place: whichever way the list is being read stays.
+    apiFetch(`/api/shopping/${activeList.id}`)
+      .then((res) => res.json())
+      .then((json) => setActiveList((open) => (open?.id === activeList.id ? json.data ?? null : open)))
+      .catch((err) => console.error('Failed to refresh the shopping list:', err));
+  });
 
   const openList = async (id: string) => {
     try {

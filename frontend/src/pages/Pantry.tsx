@@ -9,6 +9,7 @@ import { ResolvedImage } from '../components/CoverImage';
 import { Field } from '../components/Form';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 
 interface PantryRow {
   id: string;
@@ -87,6 +88,7 @@ export default function Pantry() {
   };
 
   useEffect(() => { void load(); }, [contentLang]);
+  useOnSynced(() => { void load(); });
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault();

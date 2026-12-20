@@ -5,6 +5,7 @@ import RenderFaIcon from '../components/RenderFaIcon';
 import { CatalogMergeModal, CatalogNamingSection } from '../components/LibraryCatalog';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import { useTagGroupLabels } from '../hooks/useTagGroupLabels';
 import { TAG_ICONS } from '../lib/icons';
 import Modal, { ModalCancelButton, ModalDeleteButton, ModalSubmitButton } from '../components/Modal';
@@ -68,6 +69,7 @@ export default function LibraryTags() {
     fetchTags();
     fetchCustomTags();
   }, [contentLang]);
+  useOnSynced(() => { fetchTags(); fetchCustomTags(); });
 
   const handleAddCustomToCatalog = async (name: string) => {
     setAddingCustom(name);

@@ -13,6 +13,7 @@ import SynonymsEditor from '../components/SynonymsEditor';
 import TagPicker from '../components/TagPicker';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import { INGREDIENT_ICONS } from '../lib/icons';
 import Modal, { ModalCancelButton, ModalDeleteButton, ModalSubmitButton } from '../components/Modal';
 import { AddLangButton, Field, FieldRow, FormSection, IconPicker, TranslationRows } from '../components/Form';
@@ -169,6 +170,7 @@ export default function LibraryIngredients() {
   useEffect(() => {
     fetchData();
   }, [contentLang]);
+  useOnSynced(() => { void fetchData(); });
 
   /* ─── INGREDIENT ACTIONS ───────────────────── */
   const handleOpenModal = (ing: any = null) => {

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import AppLayout from '../components/AppLayout';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import Modal, { ModalCancelButton, ModalSubmitButton } from '../components/Modal';
 import { AddLangButton, Field, FieldRow, FormSection, TranslationRows } from '../components/Form';
 import { LibraryToolbar } from '../components/LibraryViewControls';
@@ -51,6 +52,7 @@ export default function LibraryUnits() {
   useEffect(() => {
     fetchUnits();
   }, [contentLang]);
+  useOnSynced(fetchUnits);
 
   const handleOpenModal = (u: any = null) => {
     if (u) {
