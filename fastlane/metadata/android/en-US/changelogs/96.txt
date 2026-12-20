@@ -1,0 +1,1 @@
+The button that saves a new recipe now says Save Recipe, as when you edit one.
