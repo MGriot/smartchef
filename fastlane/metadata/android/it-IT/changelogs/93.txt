@@ -1,0 +1,1 @@
+Il numero di volte in cui hai cucinato una ricetta ora è uguale su tutti i tuoi dispositivi, e se la cucini su due dispositivi contano entrambe le volte. I conteggi troppo bassi si correggono da soli quando apri la app aggiornata.
