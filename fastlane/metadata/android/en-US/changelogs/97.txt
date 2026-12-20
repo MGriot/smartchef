@@ -1,0 +1,1 @@
+A new ingredient created from a recipe is named in the recipe's language: no more English name to type. The AI adds the English one and the other languages.
