@@ -715,6 +715,7 @@
     "pluralPlaceholder": "ej. huevos",
     "descriptionOptional": "Descripción (opcional)",
     "moreDetailsLaterHint": "Puedes añadir información nutricional, sinónimos y más después, desde la biblioteca de ingredientes.",
+    "newIngredientNamesHint": "Write it in the recipe's language: the AI adds the English name and the other languages. Nutrition, synonyms and the rest can follow later, from the ingredient library.",
     "entryTypeIngredient": "Ingrediente",
     "entryTypeRecipe": "Receta",
     "subRecipeCycleWarning": "No se detectan referencias circulares más profundas (A contiene B que contiene A) — evita anidar una receta dentro de una de sus propias subrecetas.",

@@ -1779,13 +1779,14 @@ const RecipeDetail: React.FC = () => {
           const res = await apiFetch('/api/ingredients', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: c.name, categoryId, autoTranslate: true }),
+            // The fix names it in the recipe's own language.
+            body: JSON.stringify({ name: c.name, categoryId, nameLang: libraryLang || undefined, autoTranslate: true }),
             timeoutMs: 650_000,
           });
           const json = await res.json();
           if (!res.ok) throw new Error(typeof json.error === 'string' ? json.error : t('errors.couldNotCreateIngredient'));
           const created = { id: json.data.id as string, name: c.name };
-          setAllIngredients(prev => [...prev, created]);
+          setAllIngredients(prev => prev.some(i => i.id === created.id) ? prev : [...prev, created]);
           out[c.id] = { ingredientId: created.id, ingredientName: created.name };
         } catch (err) {
           window.alert(err instanceof Error ? err.message : t('errors.couldNotCreateIngredient'));
@@ -2056,6 +2057,8 @@ const RecipeDetail: React.FC = () => {
             categoryId: pendingIngredient.categoryId,
             pluralName: pendingIngredient.pluralName || undefined,
             description: pendingIngredient.description || undefined,
+            // Typed in the recipe's language — see RecipeCreate.tsx.
+            nameLang: libraryLang || undefined,
             autoTranslate: true,
           }),
           timeoutMs: 650_000,
@@ -2063,7 +2066,7 @@ const RecipeDetail: React.FC = () => {
         const json = await res.json();
         if (!res.ok) throw new Error(typeof json.error === 'string' ? json.error : t('errors.couldNotCreateIngredient'));
         const newIngredient = { id: json.data.id, name: pendingIngredient.name };
-        setAllIngredients(prev => [...prev, newIngredient]);
+        setAllIngredients(prev => prev.some(i => i.id === newIngredient.id) ? prev : [...prev, newIngredient]);
         updateIngredient(pendingIngredient.idx, 'ingredientId', newIngredient.id);
         updateIngredient(pendingIngredient.idx, 'ingredientName', newIngredient.name);
         setPendingIngredient(null);
@@ -2487,7 +2490,7 @@ const RecipeDetail: React.FC = () => {
                           {pendingIngredient?.idx === idx && (
                             <div className="mt-2 bg-primary/5 border border-primary/20 rounded-lg p-3 space-y-2">
                               <div>
-                                <label className="block text-[9px] uppercase font-bold text-zinc-400 dark:text-zinc-500 mb-1">{t('import.newNameEnglish')}</label>
+                                <label className="block text-[9px] uppercase font-bold text-zinc-400 dark:text-zinc-500 mb-1">{t('import.newName')}</label>
                                 <input
                                   type="text"
                                   value={pendingIngredient.name}
@@ -2529,7 +2532,7 @@ const RecipeDetail: React.FC = () => {
                                   className="w-full text-xs bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-700 px-2 py-1.5"
                                 />
                               </div>
-                              <p className="text-[9px] text-zinc-400 dark:text-zinc-500">{t('recipeDetail.moreDetailsLaterHint')}</p>
+                              <p className="text-[9px] text-zinc-400 dark:text-zinc-500">{t('recipeDetail.newIngredientNamesHint')}</p>
                               <div className="flex gap-2 justify-end">
                               <button
                                 type="button"

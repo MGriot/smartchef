@@ -73,7 +73,7 @@ export default function LibraryIngredients() {
   // Ingredient form
   const [editingIng, setEditingIng] = useState<any>(null);
   const emptyNutrition = { caloriesKcal: '', proteinG: '', carbsG: '', fatG: '', fiberG: '', sugarG: '', sodiumMg: '' };
-  const [form, setForm] = useState({ name: '', categoryId: '', description: '', icon: 'egg', imageUrls: [] as string[], tagIds: [] as string[], seasonalMonths: [] as number[], synonyms: [] as string[], parentIngredientId: null as string | null, density: '' as string | number, nutrition: { ...emptyNutrition } });
+  const [form, setForm] = useState({ name: '', categoryId: '', description: '', icon: '', imageUrls: [] as string[], tagIds: [] as string[], seasonalMonths: [] as number[], synonyms: [] as string[], parentIngredientId: null as string | null, density: '' as string | number, nutrition: { ...emptyNutrition } });
   const [parentQuery, setParentQuery] = useState('');
   const [translations, setTranslations] = useState<{lang: string, text: string}[]>([]);
   // AI naming (standalone mode only — the routes live in localRouter.ts).
@@ -180,7 +180,7 @@ export default function LibraryIngredients() {
         name: ing.name,
         categoryId: ing.category_id,
         description: ing.description || '',
-        icon: ing.icon || 'egg',
+        icon: ing.icon || '',
         imageUrls: ing.image_urls || [],
         tagIds: (ing.tags || []).map((tg: any) => tg.id),
         seasonalMonths: ing.seasonal_months || [],
@@ -205,7 +205,7 @@ export default function LibraryIngredients() {
         name: '',
         categoryId: categories[0]?.id || '',
         description: '',
-        icon: 'egg',
+        icon: '',
         imageUrls: [],
         tagIds: [],
         seasonalMonths: [],

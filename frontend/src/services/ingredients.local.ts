@@ -303,6 +303,37 @@ export async function createIngredient(d: IngredientInput): Promise<{ id: string
   return { id };
 }
 
+/** The live ingredient whose base (English) name is `name`, ignoring case
+ *  and surrounding spaces — the oldest one if there are duplicates. */
+export async function findLiveIngredientByName(name: string): Promise<string | null> {
+  const key = name.trim();
+  if (!key) return null;
+  const row = await queryOne<{ id: string }>(
+    "SELECT id FROM ingredients WHERE sync_status != 'deleted' AND LOWER(TRIM(name)) = LOWER($1) ORDER BY created_at LIMIT 1",
+    [key]
+  );
+  return row?.id ?? null;
+}
+
+/** Gives an ingredient its name in `lang` when it has none yet. A name it
+ *  already has is the user's and is left alone. */
+export async function addMissingIngredientTranslation(id: string, lang: string, text: string): Promise<void> {
+  const name = text.trim();
+  if (!name || lang.toLowerCase() === 'en') return;
+  const have = await queryOne<{ x: number }>(
+    "SELECT 1 AS x FROM ingredient_translations WHERE ingredient_id=$1 AND LOWER(language_code)=LOWER($2) AND TRIM(translated_name) != ''",
+    [id, lang]
+  );
+  if (have) return;
+  await query("DELETE FROM ingredient_translations WHERE ingredient_id=$1 AND LOWER(language_code)=LOWER($2)", [id, lang]);
+  await query(
+    'INSERT INTO ingredient_translations (id, ingredient_id, language_code, translated_name) VALUES ($1, $2, $3, $4)',
+    [newId(), id, lang.toLowerCase(), name]
+  );
+  await query('UPDATE ingredients SET updated_at=now() WHERE id=$1', [id]);
+  syncIngredientInBackground(id);
+}
+
 /** A variant can't be its own parent, directly or by way of one of its
  *  own descendants — walk up from the proposed parent and refuse if this
  *  ingredient's own id shows up, rather than silently creating a cycle

@@ -715,6 +715,7 @@
     "pluralPlaceholder": "e.g. eggs",
     "descriptionOptional": "Description (optional)",
     "moreDetailsLaterHint": "You can add nutrition info, synonyms, and more later from the ingredient library.",
+    "newIngredientNamesHint": "Write it in the recipe's language: the AI adds the English name and the other languages. Nutrition, synonyms and the rest can follow later, from the ingredient library.",
     "entryTypeIngredient": "Ingredient",
     "entryTypeRecipe": "Recipe",
     "subRecipeCycleWarning": "Deeper circular references (A contains B contains A) aren't detected — avoid nesting a recipe inside one of its own sub-recipes.",

@@ -301,6 +301,42 @@ async function fillNamingWithAi(input: any): Promise<void> {
   }
 }
 
+/** A new ingredient typed in the recipe's own language (`lang`, not
+ *  English): the typed text is its name in THAT language, and the English
+ *  base name is the AI's to find, never something the user has to type.
+ *  Without a reachable AI the typed text stands in as the base name too —
+ *  the Library's "Tidy with AI" gives it an English one later.
+ *
+ *  Returns the id of an ingredient that is already in the catalog under the
+ *  resulting base name (the AI is told to reuse catalog names), after
+ *  giving it the typed name for `lang` if it had none: the recipe then
+ *  points at that one instead of a second "Walnuts". Null means create. */
+async function nameFromLanguage(input: any, lang: string, useAi: boolean): Promise<string | null> {
+  const typed = typeof input?.name === 'string' ? input.name.trim() : '';
+  if (!typed) return null;
+  input.name = typed;
+  const others = (Array.isArray(input.translations) ? input.translations : [])
+    .filter((t: any) => typeof t?.text === 'string' && t.text.trim() && String(t.lang).toLowerCase() !== lang);
+  input.translations = [{ lang, text: typed }, ...others];
+  if (useAi) {
+    try {
+      const [s] = await ingredients.suggestIngredientNaming([{ key: 'new', text: typed }]);
+      if (s) {
+        if (s.name.trim()) input.name = s.name.trim();
+        const have = new Set<string>(input.translations.map((t: any) => String(t.lang).toLowerCase()));
+        input.translations.push(...s.translations.filter((t) => !have.has(t.lang.toLowerCase())));
+        if (!input.parentIngredientId && s.parentId) input.parentIngredientId = s.parentId;
+      }
+    } catch (err) {
+      console.warn('AI naming of a new ingredient failed, keeping the typed name as its base name:', err);
+    }
+  }
+  const existing = await ingredients.findLiveIngredientByName(input.name);
+  if (!existing) return null;
+  await ingredients.addMissingIngredientTranslation(existing, lang, typed);
+  return existing;
+}
+
 async function dispatchIngredients(segments: string[], method: string, sp: URLSearchParams, init?: RequestInit): Promise<LocalDispatchResult | typeof NOT_HANDLED> {
   const [, first, second] = segments; // segments[0] === 'ingredients'
 
@@ -323,8 +359,14 @@ async function dispatchIngredients(segments: string[], method: string, sp: URLSe
   if (!first) {
     if (method === 'GET') return { status: 200, data: await ingredients.listIngredients({ q: sp.get('q') ?? undefined, lang: sp.get('lang') ?? undefined }) };
     if (method === 'POST') {
-      const { autoTranslate, ...input } = parseBody(init) ?? {};
-      if (autoTranslate) await fillNamingWithAi(input);
+      const { autoTranslate, nameLang, ...input } = parseBody(init) ?? {};
+      const lang = typeof nameLang === 'string' ? nameLang.trim().toLowerCase() : '';
+      if (lang && lang !== 'en') {
+        const existing = await nameFromLanguage(input, lang, !!autoTranslate);
+        if (existing) return { status: 200, data: { id: existing, existing: true } };
+      } else if (autoTranslate) {
+        await fillNamingWithAi(input);
+      }
       return { status: 200, data: await ingredients.createIngredient(input) };
     }
     return NOT_HANDLED;

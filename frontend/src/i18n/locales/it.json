@@ -715,6 +715,7 @@
     "pluralPlaceholder": "es. uova",
     "descriptionOptional": "Descrizione (opzionale)",
     "moreDetailsLaterHint": "Puoi aggiungere nutrienti, sinonimi e altro dopo, dalla libreria ingredienti.",
+    "newIngredientNamesHint": "Scrivilo nella lingua della ricetta: il nome inglese e le altre lingue li aggiunge l'AI. Nutrienti, sinonimi e il resto puoi completarli dopo, dalla libreria ingredienti.",
     "entryTypeIngredient": "Ingrediente",
     "entryTypeRecipe": "Ricetta",
     "subRecipeCycleWarning": "I riferimenti circolari più profondi (A contiene B che contiene A) non vengono rilevati — evita di annidare una ricetta dentro una delle sue stesse sotto-ricette.",
