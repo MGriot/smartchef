@@ -1,0 +1,1 @@
+On a phone, the top bar of a new recipe fits on one line again, and the Create Recipe button is no longer cut off.
