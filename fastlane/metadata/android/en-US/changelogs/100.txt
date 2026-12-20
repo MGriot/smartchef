@@ -1,0 +1,1 @@
+A recipe with no ingredients no longer gets the Vegan or Vegetarian tag.
