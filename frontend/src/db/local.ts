@@ -17,6 +17,7 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
+import { addUnloggedCooks, RECOUNT_COOKS_SQL } from './cookCounts';
 
 const DB_NAME = 'smartchef_local';
 
@@ -539,7 +540,10 @@ CREATE TABLE IF NOT EXISTS recipes (
   sources         TEXT DEFAULT '[]',
   is_component    INTEGER DEFAULT 0,
   language_code   TEXT,
+  -- times_cooked is worked out: unlogged_cooks plus the cook_log rows. See
+  -- db/cookCounts.ts, also for what unlogged_cooks holds.
   times_cooked    INTEGER NOT NULL DEFAULT 0,
+  unlogged_cooks  INTEGER,
   creator_name    TEXT,
   -- "Come conservare" / "Consigli" — see
   -- db/migrations/033_recipe_storage_and_tips.sql. Backfilled onto
@@ -1238,12 +1242,14 @@ export async function initLocalSchema(): Promise<void> {
     await addColumnIfMissing(db, 'recipes', 'cookbook_id', 'TEXT');
     await migrateChangeLogScopes(db);
     await dropDanglingForeignKeys(db);
+    await addUnloggedCooks(db);
     // Indexes for the reads the gallery and the recipe page make: the sort
     // orders (no temporary sort tree per gallery page), the reverse lookups
     // that only had a composite key starting on the other column, the
     // creator-avatar lookup by name and the tag lookup by lower(name).
     // One execute for all of them (one bridge call), after the table
     // rebuilds above and the column additions they depend on (cookbook_id).
+    // The recount rides along: it repairs any count that was left behind.
     await db.execute(`
       CREATE INDEX IF NOT EXISTS idx_recipes_updated_at ON recipes(updated_at);
       CREATE INDEX IF NOT EXISTS idx_recipes_created_at ON recipes(created_at);
@@ -1254,6 +1260,7 @@ export async function initLocalSchema(): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_cook_log_cooked_at ON cook_log(cooked_at);
       CREATE INDEX IF NOT EXISTS idx_profiles_name ON profiles(name);
       CREATE INDEX IF NOT EXISTS idx_tags_lower_name ON tags(lower(name));
+      ${RECOUNT_COOKS_SQL};
     `);
     const seeded = await db.query('SELECT COUNT(*) as count FROM units');
     if ((seeded.values?.[0]?.count ?? 0) === 0) {

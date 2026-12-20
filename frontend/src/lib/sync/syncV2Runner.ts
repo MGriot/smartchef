@@ -138,9 +138,10 @@ export async function syncNowV2(): Promise<SyncResult> {
  *  tool) are recorded before the cycle, so they travel in it. */
 export async function publishRowsAhead(): Promise<void> {
   try {
-    const { publishRowsAheadOfRepo, publishUnrecordedDeletions } = await import('../../services/syncReconcile.local');
+    const { publishRowsAheadOfRepo, publishUnrecordedDeletions, publishUnloggedCooks } = await import('../../services/syncReconcile.local');
     await publishRowsAheadOfRepo();
     await publishUnrecordedDeletions();
+    await publishUnloggedCooks();
   } catch (err) {
     console.warn('SmartChef: recording local changes before sync failed:', err);
   }

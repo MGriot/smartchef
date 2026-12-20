@@ -180,6 +180,24 @@ export async function publishUnrecordedDeletions(): Promise<number> {
   return rows.length;
 }
 
+/** Sync v2: unlogged cooks the change log doesn't hold yet — worked out
+ *  when an older library was upgraded (db/cookCounts.ts), which is no save
+ *  and leaves updated_at alone. Only that field is recorded, so a row that
+ *  is behind the log in another one does not publish it. */
+export async function publishUnloggedCooks(): Promise<number> {
+  const rows = await query<{ id: string; unlogged_cooks: number }>(
+    `SELECT r.id, r.unlogged_cooks FROM recipes r
+      WHERE r.unlogged_cooks > 0 AND NOT EXISTS (
+        SELECT 1 FROM field_state f WHERE f.scope = '' AND f.entity_type = 'recipe' AND f.entity_id = r.id
+           AND f.path = 'unlogged_cooks' AND CAST(f.value AS INTEGER) >= r.unlogged_cooks)`
+  );
+  if (rows.length === 0) return 0;
+  const [{ recordEntityChange, isChangeLogEnabled }, { getDeviceId }] = await Promise.all([import('./changeLog.local'), import('../lib/sync/gitSync')]);
+  if (!(await isChangeLogEnabled())) return 0;
+  for (const r of rows) await recordEntityChange('recipe', r.id, { unlogged_cooks: r.unlogged_cooks }, await getDeviceId());
+  return rows.length;
+}
+
 /** Every column that references a unit — the list db/local.ts's portable
  *  rekey rewrites too. */
 const UNIT_REFERENCES = [

@@ -17,11 +17,14 @@
 // user under the "ask" policy, exactly like a three-way merge conflict
 // today; under "newest" the newest simply wins. Set members never conflict:
 // two adds or an add and a remove are not a disagreement anyone needs to
-// settle (the old set merge never asked either). Pure.
+// settle (the old set merge never asked either). Nor does a counter that
+// only grows (LARGEST_WINS_FIELDS): there the larger value wins, not the
+// newer one, which every device also agrees on in any order. Pure.
 // ════════════════════════════════════════════════════════════════════════
 
 import { compareHlc } from './hlc';
 import { pathInfo, pathValuesEqual } from './fieldPaths';
+import { LARGEST_WINS_FIELDS, isLarger } from '../mergeNormalize';
 
 /** What this device last recorded for one path, and who wrote it. */
 export interface PathState {
@@ -56,6 +59,9 @@ export function decide(local: PathState | undefined, incoming: IncomingChange, s
   if (!local) return { action: 'apply', concurrent: false };
   const order = compareHlc(incoming.hlc, local.hlc);
   if (order === 0) return { action: 'ignore' };
+  if (LARGEST_WINS_FIELDS.has(incoming.path)) {
+    return isLarger(incoming.value, local.value) ? { action: 'apply', concurrent: false } : { action: 'ignore' };
+  }
   const info = pathInfo(incoming.path);
   const concurrent = info.kind !== 'member'
     && local.device !== incoming.device

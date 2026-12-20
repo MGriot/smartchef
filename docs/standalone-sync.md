@@ -329,7 +329,7 @@ A **shared cookbook** keeps recipes in sync, both ways, between *separate* libra
 What each library keeps to itself:
 
 - **Its catalog.** A shared recipe's ingredients, tools and techniques are matched by exact name, translation, synonym or plural to the receiving library's own; a new one is created only when nothing matches, under the same id on every device of that library, so no duplicates appear.
-- **Personal fields.** Rating and times cooked sync only between a library's own devices.
+- **Personal fields.** Rating and times cooked sync only between a library's own devices. Times cooked is counted from the cook log on each device, so cooks logged on two devices at the same time add up.
 
 Edits made at the same time by two members go through the same conflict rules as two of your own devices. **Taking a recipe out**, or **leaving** the cookbook, keeps a private copy; **deleting** a shared recipe deletes it for every member. Removing a member means starting a new cookbook — with no server, a key already handed out cannot be taken back. Each of your devices joins separately, or all at once through the Setup File.
 

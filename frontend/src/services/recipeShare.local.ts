@@ -345,7 +345,7 @@ export async function importShareFile(file: ShareFile): Promise<ShareImportRepor
       : null;
     const now = new Date().toISOString();
     await createEntity('recipe', id, {
-      ...fields, yield_unit_id: yieldUnit?.id ?? null, sync_status: 'local', rating: null, times_cooked: 0, created_at: now, updated_at: now,
+      ...fields, yield_unit_id: yieldUnit?.id ?? null, sync_status: 'local', rating: null, unlogged_cooks: null, created_at: now, updated_at: now,
       sources: JSON.stringify(sources), ingredients, steps, toolIds: r.toolIds,
     });
     created.push(['recipe', id]);
