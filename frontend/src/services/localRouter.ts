@@ -846,7 +846,7 @@ async function dispatchGeocode(sp: URLSearchParams): Promise<LocalDispatchResult
 // Standalone mode has no account row and no session, so almost nothing
 // under /api/auth means anything here — but the AI Provider settings card
 // (Account.tsx's LlmProviderCard) is rendered in BOTH modes and talks to
-// exactly two of these endpoints. Without them the card fell through to
+// these endpoints (config, save, model list). Without them the card fell through to
 // the network path and failed with "No server configured — connect to your
 // SmartChef server first", which is both wrong (this device deliberately
 // has no server) and a dead end: there was no way to save a Gemini/
@@ -863,6 +863,37 @@ async function dispatchAuth(segments: string[], method: string, init?: RequestIn
 
   if (action === 'llm-config' && method === 'GET') {
     return { status: 200, data: await getLlmConfigSummary() };
+  }
+
+  // The provider's own model list, for the card's model picker. A POST so
+  // a key typed but not saved yet can travel in the body, never in a URL;
+  // without one, the key this device has saved is used.
+  if (action === 'llm-models' && method === 'POST') {
+    const body = parseBody(init) ?? {};
+    const { getLlmSettings, DEFAULT_OLLAMA_URL, LLM_PROVIDERS } = await import('../lib/llmSettings');
+    const { listAvailableModels, ModelListError } = await import('../lib/llmModels');
+    const provider = (LLM_PROVIDERS as readonly string[]).includes(body.provider) ? body.provider as (typeof LLM_PROVIDERS)[number] : null;
+    if (!provider) return { status: 400, error: 'Unknown provider' };
+    const settings = await getLlmSettings();
+    const typedUrl = typeof body.ollamaUrl === 'string' ? body.ollamaUrl.trim() : '';
+    const ollamaUrl = typedUrl || settings.ollamaUrl || DEFAULT_OLLAMA_URL;
+    let apiKey: string | undefined;
+    if (provider !== 'ollama') {
+      apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : settings.keys[provider] ?? '';
+      if (!apiKey) return { status: 400, error: i18n.t('account.llm.modelsNeedKey') };
+    }
+    try {
+      return { status: 200, data: { models: await listAvailableModels(provider, { apiKey, ollamaUrl }) } };
+    } catch (err) {
+      const { isConnectionRefused } = await import('./llmParser.local');
+      if (provider === 'ollama' && isConnectionRefused(err)) {
+        return { status: 502, error: i18n.t('account.llm.ollamaNotRunning', { url: ollamaUrl.replace(/\/+$/, '') }) };
+      }
+      if (err instanceof ModelListError && (err.statusCode === 400 || err.statusCode === 401 || err.statusCode === 403)) {
+        return { status: 502, error: i18n.t('account.llm.modelsBadKey', { detail: err.message }) };
+      }
+      return { status: 502, error: err instanceof Error ? err.message : String(err) };
+    }
   }
 
   if (action === 'account' && method === 'PUT') {
@@ -933,7 +964,7 @@ export async function dispatchLocal(path: string, init?: RequestInit): Promise<L
 
   if (result === NOT_HANDLED) {
     // /api/auth is the one PARTIAL namespace here: dispatchAuth claims only
-    // the two LLM-settings endpoints, and everything else under it has to
+    // the LLM-settings endpoints, and everything else under it has to
     // keep falling through to apiFetch's pre-existing handling rather than
     // becoming a hard 501 — /api/auth/status in particular, whose
     // tryServeFromCache() branch serves the cached account offline.

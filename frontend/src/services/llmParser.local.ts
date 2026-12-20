@@ -37,50 +37,17 @@ import i18n from '../i18n';
 import type { TemplateParseResult } from './recipeTemplateParser';
 import { loadImportCatalog, type ImportCatalog } from './importCatalog.local';
 import { getLlmSettings, DEFAULT_OLLAMA_URL, type LlmProvider } from '../lib/llmSettings';
+import { DEFAULT_MODELS, OLLAMA_VISION_MODELS } from '../lib/llmModels';
 import { checkMediaForProvider, mediaKindFor, type MediaKind } from '../lib/llmMedia';
 import { nativeHttpPostJson } from '../lib/nativeHttp';
 import { fetchPageHtml, extractSocialCaption, extractPageImage, absoluteImageUrl } from './pageFetcher';
 
 // ── Model choices ───────────────────────────────────────────────────────
-// The same cheap/fast tier each provider's backend default picks
-// (llm.providers.ts). Recipe parsing is structured extraction, not
-// frontier reasoning, and unlike the backend these are per-user spend the
-// moment someone pastes a key — so the default matters.
-const ANTHROPIC_MODEL = 'claude-haiku-5-5';
+// The defaults live in lib/llmModels.ts, next to the suggestions the
+// Account card offers, so the card can name the model an empty field
+// stands for. They match the backend's own (llm.providers.ts).
 /** Room for Claude's thinking plus the answer; see callAnthropic(). */
 const ANTHROPIC_MAX_TOKENS = 16000;
-// gemini-2.0-flash was retired mid-2026 and now answers HTTP 404 with
-// "no longer available ... use models/gemini-3.6-flash" — Google's own
-// response names the successor, which is where this value comes from.
-// Worth knowing that a retired model is a HARD failure of Smart Import in
-// a shipped desktop installer, with no env var to work around it the way
-// the backend has (llm.providers.ts reads GEMINI_MODEL) — so if this
-// recurs, the durable fix is an optional per-provider model field in
-// lib/llmSettings.ts rather than another constant bump.
-const GEMINI_MODEL = 'gemini-3.6-flash';
-const OPENAI_MODEL = 'gpt-4o-mini';
-const OLLAMA_MODEL = 'llama3.1:8b';
-// Ollama accepts an `images` array against ANY model, and a text-only one
-// silently drops the picture and answers from the prompt alone — which
-// looked exactly like the model hallucinating a recipe. So the local
-// provider gets a SECOND default, used only when there is something to
-// look at. This is what makes scanning work offline with no cloud key at
-// all, which is the whole point of having Ollama in the list.
-//
-// Neither model is bundled; `ollama pull llama3.2-vision` is the user's
-// job, and the error text says so.
-const OLLAMA_VISION_MODEL = 'llama3.2-vision:11b';
-
-/** What each provider answers with when nothing is configured, and the one
- *  to try when that model is busy or gone. Account → AI Provider overrides
- *  the first; the second is what keeps a 503 from stopping the work, since
- *  "high demand" is per-model rather than per-account. */
-const MODEL_DEFAULTS: Record<LlmProvider, { model: string; fallback: string | null }> = {
-  anthropic: { model: ANTHROPIC_MODEL, fallback: 'claude-sonnet-5-5' },
-  gemini: { model: GEMINI_MODEL, fallback: 'gemini-2.5-flash' },
-  openai: { model: OPENAI_MODEL, fallback: 'gpt-4o' },
-  ollama: { model: OLLAMA_MODEL, fallback: null },
-};
 
 /** The models to try in order: the configured one (or the default), then
  *  the fallback — skipped when the user named a model themselves, since
@@ -90,8 +57,8 @@ function modelsFor(provider: LlmProvider, configured: string | null, hasMedia = 
   // Ollama is the only provider whose default cannot read a picture, so it
   // is the only one that needs a different one when there is a picture.
   // The cloud models are all multimodal already.
-  if (provider === 'ollama' && hasMedia) return [OLLAMA_VISION_MODEL, 'llava:13b'];
-  const { model, fallback } = MODEL_DEFAULTS[provider];
+  if (provider === 'ollama' && hasMedia) return [...OLLAMA_VISION_MODELS];
+  const { model, fallback } = DEFAULT_MODELS[provider];
   return fallback ? [model, fallback] : [model];
 }
 

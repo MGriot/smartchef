@@ -38,6 +38,8 @@ import { checkTokenShape } from '../lib/sync/tokenShape';
 import { ExportSetupFileDialog, ImportSetupFileDialog } from '../components/SetupFileDialog';
 import type { AppliedSetup } from '../lib/setupFileTransfer';
 import { useFileExport } from '../hooks/useFileExport';
+import LlmModelPicker from '../components/LlmModelPicker';
+import type { LlmProvider } from '../lib/llmSettings';
 
 // How each verdict reads. Only 'writable' is a success; the amber group is
 // "this works for reading and will never upload", which is precisely the
@@ -1848,6 +1850,9 @@ function LlmProviderCard() {
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [models, setModels] = useState<Record<string, string | null>>({});
+  // Only standalone mode answers with `models`, and only it can list a
+  // provider's models: the server has no such endpoint.
+  const [canListModels, setCanListModels] = useState(false);
 
   useEffect(() => {
     apiFetch('/api/auth/llm-config')
@@ -1859,6 +1864,7 @@ function LlmProviderCard() {
           setOllamaUrl(json.data.ollamaUrl ?? '');
           setSavedOllamaUrl(json.data.ollamaUrl ?? '');
           setModels(json.data.models ?? {});
+          setCanListModels(json.data.models !== undefined);
           const current = json.data.models?.[json.data.provider] ?? '';
           setModel(current);
           setSavedModel(current);
@@ -1984,17 +1990,15 @@ function LlmProviderCard() {
           </div>
         )}
 
-        <div>
-          <label className="block text-[10px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest mb-2">{t('account.llm.model')}</label>
-          <input
-            type="text"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder={t('account.llm.modelPlaceholder')}
-            className="w-full bg-zinc-50 dark:bg-zinc-900 rounded-2xl border-none focus:ring-2 focus:ring-primary/20 text-zinc-900 dark:text-zinc-100 font-medium p-4"
-          />
-          <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-2">{t('account.llm.modelHint')}</p>
-        </div>
+        <LlmModelPicker
+          provider={provider as LlmProvider}
+          value={model}
+          onChange={setModel}
+          canListLive={canListModels}
+          typedKey={cloudProvider && keyTouched[cloudProvider] ? keyValue[cloudProvider] : undefined}
+          hasSavedKey={cloudProvider ? hasKey[cloudProvider] : false}
+          ollamaUrl={ollamaUrl}
+        />
 
         {error && <p className="text-sm text-red-600 font-medium">{error}</p>}
         <button

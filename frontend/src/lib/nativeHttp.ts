@@ -72,6 +72,24 @@ export async function nativeHttpRequest(req: NativeHttpRequest): Promise<NativeH
   return { statusCode: res.statusCode, headers: res.headers, body: base64ToBytes(res.body ?? '') };
 }
 
+/** GET a JSON response: a provider's model list. Same raw-text-alongside
+ *  contract as nativeHttpPostJson below. */
+export async function nativeHttpGetJson(
+  url: string,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<{ statusCode: number; text: string; json: unknown }> {
+  const res = await nativeHttpRequest({ url, method: 'GET', headers, timeoutMs });
+  const text = new TextDecoder('utf-8').decode(res.body);
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = undefined;
+  }
+  return { statusCode: res.statusCode, text, json };
+}
+
 /** POST a JSON body and read a JSON response, the shape every LLM provider
  *  call in llmParser.local.ts needs. Returns the raw text alongside the
  *  parsed value so an error path can quote what the provider actually said
