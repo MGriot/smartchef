@@ -1,0 +1,1 @@
+SmartChef now syncs every time you open it, also when it was still open in the background, and tries again if there is no connection yet. The screen you are looking at updates by itself when something new arrives.

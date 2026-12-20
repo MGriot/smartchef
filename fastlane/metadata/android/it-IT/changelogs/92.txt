@@ -1,0 +1,1 @@
+SmartChef ora si sincronizza ogni volta che la apri, anche se era rimasta aperta in background, e riprova se la connessione non c'è ancora. La schermata che stai guardando si aggiorna da sola quando arriva qualcosa di nuovo.
