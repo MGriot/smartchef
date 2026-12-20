@@ -35,6 +35,7 @@
 
 import { Preferences } from '@capacitor/preferences';
 import { query, queryOne } from '../db/local';
+import { RECOUNT_COOKS_SQL } from '../db/cookCounts';
 import { HlcClock, parseHlc } from '../lib/changeLog/hlc';
 import { assembleFields, diffEntity, pathInfo } from '../lib/changeLog/fieldPaths';
 import { decide, type IncomingChange, type PathState } from '../lib/changeLog/resolve';
@@ -223,6 +224,10 @@ export async function writeEntity(w: EntityWrite): Promise<void> {
       // A recipe in a shared cookbook: the library's own log carries only
       // its personal fields, and the cookbook creates it
       // (sharedCookbooks.local.ts), taking those from field_state.
+    } else if (entityType === 'cook_log' && !(await entityExists('recipe', String(w.everything.recipe_id)))) {
+      // A cook of a recipe that isn't here yet (one in a shared cookbook
+      // comes with the cookbook, after this). The row would break its
+      // foreign key and be lost; settleCooks() writes it once it can.
     } else if (Object.keys(w.everything).length > 0) {
       await createEntity(entityType, entityId, remoteUpdatedAt ? { ...w.everything, created_at: remoteUpdatedAt, updated_at: remoteUpdatedAt } : w.everything);
     }
@@ -302,6 +307,29 @@ async function applyRows(rows: AuthoredChange[], seen: Record<string, number>, o
       report.failed.push({ entityType, entityId: changes[0].entityId, error: err instanceof Error ? err.message : String(err) });
     }
   }
+  if (entities.some(([first]) => first.entityType === 'recipe' || first.entityType === 'cook_log')) await settleCooks();
+}
+
+/** Cook-log rows still waiting for their recipe are written, then every
+ *  count is worked out again (db/cookCounts.ts). Once per batch of changes
+ *  rather than per row: each statement crosses Android's bridge. */
+async function settleCooks(): Promise<void> {
+  const waiting = await query<{ id: string }>(
+    `SELECT f.entity_id AS id FROM field_state f
+       JOIN recipes r ON r.id = substr(f.value, 2, length(f.value) - 2)
+      WHERE f.scope = '' AND f.entity_type = 'cook_log' AND f.path = 'recipe_id'
+        AND NOT EXISTS (SELECT 1 FROM cook_log c WHERE c.id = f.entity_id)`,
+  );
+  for (const { id } of waiting) {
+    try {
+      const state = await loadState('cook_log', id, '');
+      const at = new Date(Math.max(...[...state.values()].map((s) => parseHlc(s.hlc)?.ms ?? 0))).toISOString();
+      await createEntity('cook_log', id, { ...assembleFields(new Map([...state].map(([p, s]) => [p, s.value]))), created_at: at, updated_at: at });
+    } catch (err) {
+      console.warn(`SmartChef: writing cook-log entry ${id} failed:`, err); // tried again next time
+    }
+  }
+  await query(RECOUNT_COOKS_SQL);
 }
 
 async function applyEntityChanges(
@@ -314,6 +342,7 @@ async function applyEntityChanges(
   const touched = new Set<string>();
   /** Paths whose incoming value disagrees with a local one it never saw. */
   const disputed = new Map<string, unknown>();
+  const allowed = new Set(getMergeableFieldNames(entityType) ?? []);
   let applied = 0;
   let ignored = 0;
 
@@ -323,7 +352,9 @@ async function applyEntityChanges(
     const local = state.get(change.path);
     const decision = decide(local, incoming, seen);
     const field = pathInfo(change.path).field;
-    if (decision.action !== 'ignore' && decision.concurrent && policy === 'ask') disputed.set(change.path, change.value);
+    // Only over a field that can be written here: nobody can settle the rest
+    // (the times_cooked a device on v1.20.11 or older records, say).
+    if (decision.action !== 'ignore' && decision.concurrent && policy === 'ask' && allowed.has(field)) disputed.set(change.path, change.value);
     if (decision.action !== 'apply') { ignored += 1; continue; }
     const next: PathState = { value: change.value, hlc: change.hlc, device: change.device, seq: change.seq };
     state.set(change.path, next);
@@ -333,7 +364,6 @@ async function applyEntityChanges(
   }
 
   const conflictedFields = new Set([...disputed.keys()].map((p) => pathInfo(p).field));
-  const allowed = new Set(getMergeableFieldNames(entityType) ?? []);
   // The real edit time, not the time of this sync: the "newest" policy and
   // the Conflicts card both read updated_at.
   const newestMs = Math.max(...changes.map((ch) => parseHlc(ch.hlc)?.ms ?? 0));

@@ -31,6 +31,14 @@ export const SET_FIELDS = new Set([
   'tags', 'regions', 'image_urls', 'seasonal_months', 'toolIds', 'exclude_tag_ids', 'synonyms', 'tag_ids',
 ]);
 
+/** Counters that only ever grow: of two values the larger one knows more,
+ *  whichever was written last, and there is never anything to ask. */
+export const LARGEST_WINS_FIELDS = new Set(['unlogged_cooks']);
+
+export function isLarger(a: unknown, b: unknown): boolean {
+  return (Number(a) || 0) > (Number(b) || 0);
+}
+
 /** Columns stored as JSON text in SQLite — parsed before comparing. */
 export const JSON_TEXT_FIELDS = new Set([
   'tags', 'regions', 'region_coords', 'sources', 'image_urls', 'seasonal_months',

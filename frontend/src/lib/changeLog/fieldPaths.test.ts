@@ -30,6 +30,13 @@ describe('diffEntity', () => {
     expect(diffEntity(recorded, { title: 'Pane', tips: '' })).toEqual([{ path: 'tips', value: null }]);
   });
 
+  it('never records the count of cooks, and its unlogged part only when it grew', () => {
+    expect(diffEntity(new Map([['times_cooked', 2]]), { times_cooked: 0, unlogged_cooks: null })).toEqual([]);
+    const recorded = recordedFrom({ unlogged_cooks: 3 });
+    expect(diffEntity(recorded, { unlogged_cooks: null })).toEqual([]);
+    expect(diffEntity(recorded, { unlogged_cooks: 5 })).toEqual([{ path: 'unlogged_cooks', value: 5 }]);
+  });
+
   it('tracks translations per language', () => {
     const recorded = recordedFrom({ translations: [{ lang: 'en', title: 'Bread' }, { lang: 'fr', title: 'Pain' }] });
     const changes = diffEntity(recorded, { translations: [{ lang: 'en', title: 'Loaf' }] });

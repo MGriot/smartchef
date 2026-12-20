@@ -164,6 +164,9 @@ const ENTITY_CONFIG: Record<string, EntityConfig> = {
       'sources', 'creator_name', 'storage_instructions', 'tips',
       // The shared cookbook it is in (services/sharedCookbooks.local.ts).
       'cookbook_id',
+      // The synced part of the count of cooks. times_cooked is not here on
+      // purpose: each device works it out (db/cookCounts.ts).
+      'unlogged_cooks',
       // The deletion marker ('local' | 'deleted'). Left out, a recipe
       // deleted on one device never disappeared anywhere else, and one that
       // arrived already deleted was created live.

@@ -22,12 +22,15 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import {
-  JSON_TEXT_FIELDS, KEYED_LIST_FIELDS, SET_FIELDS, fieldValuesEqual, isEmptyValue, keyedEntries, setMemberKey, setMembers,
+  JSON_TEXT_FIELDS, KEYED_LIST_FIELDS, LARGEST_WINS_FIELDS, SET_FIELDS, fieldValuesEqual, isEmptyValue, isLarger, keyedEntries, setMemberKey, setMembers,
 } from '../mergeNormalize';
 
 /** Row bookkeeping that is not content: ids are the path's owner, the two
- *  timestamps are replaced by the change's own stamp. */
-const NOT_CONTENT = new Set(['id', 'created_at', 'updated_at']);
+ *  timestamps are replaced by the change's own stamp. times_cooked is worked
+ *  out on each device from rows that sync themselves (db/cookCounts.ts):
+ *  recorded, a device that had not caught up yet published its old count as
+ *  the newest one. */
+const NOT_CONTENT = new Set(['id', 'created_at', 'updated_at', 'times_cooked']);
 
 const SET_SEP = '[]';
 const KEY_SEP = '{}';
@@ -97,6 +100,7 @@ export function diffEntity(recorded: Map<string, unknown>, next: Record<string, 
       if (recorded.get(path) !== true) changes.push({ path, value: true });
       continue;
     }
+    if (LARGEST_WINS_FIELDS.has(path) && !isLarger(value, recorded.get(path))) continue;
     const empty = info.kind === 'field' && isEmptyValue(value);
     if (!recorded.has(path)) {
       if (!empty) changes.push({ path, value });
