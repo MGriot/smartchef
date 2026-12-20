@@ -808,8 +808,8 @@ const RecipeCreate: React.FC = () => {
             disabled={saving || (!rawTextMode && !draft.title)}
             className="flex items-center gap-2 px-4 sm:px-5 py-2 bg-primary text-white rounded-full font-bold text-sm whitespace-nowrap hover:bg-primary/90 transition-all disabled:opacity-50"
           >
-            <span className="material-symbols-outlined text-sm">{saving ? 'sync' : 'add'}</span>
-            {saving ? t('recipeCreate.creating') : t('recipeCreate.createRecipe')}
+            <span className="material-symbols-outlined text-sm">{saving ? 'sync' : 'save'}</span>
+            {saving ? t('recipeDetail.saving') : t('recipeDetail.saveRecipe')}
           </button>
         </div>
         <WindowControls className="ml-3 -mr-4" />

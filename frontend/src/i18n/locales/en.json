@@ -983,7 +983,6 @@
   "recipeCreate": {
     "newRecipe": "New Recipe",
     "creating": "Creating…",
-    "createRecipe": "Create Recipe",
     "failedToCreate": "Failed to create recipe: {{error}}",
     "failedToConnect": "Failed to connect to the server. Please check your connection."
   },

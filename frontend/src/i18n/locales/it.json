@@ -1019,7 +1019,6 @@
   "recipeCreate": {
     "newRecipe": "Nuova Ricetta",
     "creating": "Creazione…",
-    "createRecipe": "Crea Ricetta",
     "failedToCreate": "Impossibile creare ricetta: {{error}}",
     "failedToConnect": "Impossibile connettersi al server. Controlla la tua connessione."
   },
