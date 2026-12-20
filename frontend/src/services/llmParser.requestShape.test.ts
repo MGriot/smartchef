@@ -62,10 +62,19 @@ describe('JSON-only answers', () => {
   });
 
   it('OpenAI asks for a json_object; gpt-4o gets a low temperature', async () => {
-    prefs = { 'smartchef.llm.provider': 'openai', 'smartchef.llm.openaiKey': 'k' };
+    prefs = { 'smartchef.llm.provider': 'openai', 'smartchef.llm.openaiKey': 'k', 'smartchef.llm.openaiModel': 'gpt-4o' };
     const body = await send();
     expect(body.response_format).toEqual({ type: 'json_object' });
     expect(body.temperature).toBe(0.2);
+    expect(body.max_tokens).toBeUndefined();
+  });
+
+  it('the OpenAI default is gpt-6-luna, a reasoning model: json_object, no temperature, no max_tokens', async () => {
+    prefs = { 'smartchef.llm.provider': 'openai', 'smartchef.llm.openaiKey': 'k' };
+    const body = await send();
+    expect(body.model).toBe('gpt-6-luna');
+    expect(body.response_format).toEqual({ type: 'json_object' });
+    expect('temperature' in body).toBe(false);
     expect(body.max_tokens).toBeUndefined();
   });
 

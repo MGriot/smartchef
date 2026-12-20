@@ -112,7 +112,8 @@ export default function LlmModelPicker({ provider, value, onChange, canListLive,
 
   // A cloud suggestion the provider no longer lists is gone, not "to
   // download" — drop it. An Ollama one stays, marked as needing a pull.
-  const suggestions = SUGGESTED_MODELS[provider].filter((s) => isOllama || !models || byId.has(s.id));
+  // The default has its own row above them.
+  const suggestions = SUGGESTED_MODELS[provider].filter((s) => s.id !== defaults.model && (isOllama || !models || byId.has(s.id)));
 
   const installedBadge = (id: string, sizeGb?: number) => {
     if (!isOllama || !models) return null;

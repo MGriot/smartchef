@@ -7,7 +7,7 @@
 //     at once, with no key and no network, so the Account card always has
 //     something to offer. It is also what goes stale first: model names
 //     change every few months (gemini-2.0-flash was retired mid-2026,
-//     gpt-4o-mini shuts down on 2027-01-14).
+//     gpt-4o and gpt-4o-mini on 2027-01-14).
 //   - listAvailableModels(), the provider's own list, asked with the
 //     user's key (or the local Ollama). That one is never stale, and the
 //     card uses it to drop a suggestion the provider no longer offers.
@@ -27,11 +27,12 @@ import { nativeHttpGetJson, nativeHttpPostJson } from './nativeHttp';
  *  The cheap/fast tier on purpose: recipe parsing is structured
  *  extraction, not frontier reasoning, and a cloud key is the user's own
  *  spend. gemini-3.6-flash is the successor Google's 404 for the retired
- *  gemini-2.0-flash named. */
+ *  gemini-2.0-flash named; gpt-6-luna is the one OpenAI's deprecation
+ *  notice names for gpt-4o-mini and gpt-4o, both shut down 2027-01-14. */
 export const DEFAULT_MODELS: Record<LlmProvider, { model: string; fallback: string | null }> = {
   anthropic: { model: 'claude-haiku-5-5', fallback: 'claude-sonnet-5-5' },
   gemini: { model: 'gemini-3.6-flash', fallback: 'gemini-2.5-flash' },
-  openai: { model: 'gpt-4o-mini', fallback: 'gpt-4o' },
+  openai: { model: 'gpt-6-luna', fallback: 'gpt-6.1-terra' },
   ollama: { model: 'llama3.1:8b', fallback: null },
 };
 
@@ -68,7 +69,6 @@ export const SUGGESTED_MODELS: Record<LlmProvider, ModelSuggestion[]> = {
     { id: 'claude-fable-5-2', note: 'mostCapable' },
   ],
   openai: [
-    { id: 'gpt-6-luna', note: 'openaiLuna' },
     { id: 'gpt-6.1-terra', note: 'fast' },
     { id: 'gpt-6.2-sol', note: 'balanced' },
     { id: 'gpt-6.3-astra', note: 'mostCapable' },

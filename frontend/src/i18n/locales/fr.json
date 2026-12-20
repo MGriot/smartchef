@@ -2018,7 +2018,6 @@
         "precise": "Plus précis, coûte plus cher",
         "mostCapable": "Le plus puissant et le plus cher",
         "fast": "Rapide et économique",
-        "openaiLuna": "Le plus économique ; remplace gpt-4o-mini, qu’OpenAI arrête le 14 janvier 2027",
         "ollamaQwen": "Très bon pour les recettes, lit aussi les photos",
         "ollamaGemma": "L’alternative de Google, lit aussi les photos",
         "ollamaLight": "Léger, pour les ordinateurs sans carte graphique",
