@@ -25,6 +25,7 @@ import { query, queryOne } from '../db/local';
 import { getEntityTable, resyncEntityToGit, forceApplyEntity, getEntityDisplayName, resolveAlias } from './conflicts.local';
 import { unitSymbolsFromSteps } from '../lib/sync/referenceHeal';
 import { parseTimestamp } from '../lib/mergeNormalize';
+import { parseHlc } from '../lib/changeLog/hlc';
 
 /** Every synced entity type, in the order writes must happen: categories
  *  and units before the ingredients that name them, and so on — the same
@@ -46,6 +47,17 @@ export async function recordSynced(entityType: string, entityId: string, updated
        ON CONFLICT(entity_type, entity_id) DO UPDATE SET updated_at = excluded.updated_at`,
       [entityType, entityId, typeof updatedAt === 'string' ? updatedAt : null]
     );
+  } catch (err) {
+    console.warn('SmartChef: recording sync state failed:', err);
+  }
+}
+
+/** The opposite: the row counts as never published, whatever its
+ *  updated_at. That column has one-second steps, so a save that failed to
+ *  publish can carry the very time of the one before it. */
+export async function forgetSynced(entityType: string, entityId: string): Promise<void> {
+  try {
+    await query(`DELETE FROM sync_index WHERE entity_type = $1 AND entity_id = $2`, [entityType, entityId]);
   } catch (err) {
     console.warn('SmartChef: recording sync state failed:', err);
   }
@@ -128,6 +140,44 @@ export async function publishRowsAheadOfRepo(options: { repairBehind?: boolean }
     }
   }
   return ahead.length;
+}
+
+/** Sync v2: rows deleted here that the change log still holds as alive.
+ *  Until v1.20.11 a deletion could fail to be recorded and be marked as
+ *  published all the same (see recordEntityChange()), which leaves nothing
+ *  else to notice it. A recorded value newer than the row's own last change
+ *  is left alone: another device restored it since. */
+export async function findUnrecordedDeletions(): Promise<RowRef[]> {
+  const found: RowRef[] = [];
+  for (const entityType of RECONCILE_TYPES) {
+    const info = getEntityTable(entityType);
+    if (!info?.hasUpdatedAt || !info.deletionField) continue;
+    const byStatus = info.deletionField === 'sync_status';
+    // A recipe in a shared cookbook has its deletion in the cookbook's log.
+    const scope = entityType === 'recipe' ? `COALESCE(t.cookbook_id, '')` : `''`;
+    const rows = await query<{ id: string; updated_at: string | null; hlc: string | null }>(
+      `SELECT t.id, t.updated_at, f.hlc FROM ${info.table} t
+         LEFT JOIN field_state f ON f.scope = ${scope} AND f.entity_type = $1 AND f.entity_id = t.id AND f.path = '${info.deletionField}'
+        WHERE ${byStatus ? `t.sync_status = 'deleted'` : `t.deleted_at IS NOT NULL`}
+          AND ${byStatus ? `f.value IS NOT '"deleted"'` : `f.value IS NULL`}
+          AND EXISTS (SELECT 1 FROM field_state k WHERE k.scope = ${scope} AND k.entity_type = $1 AND k.entity_id = t.id)
+          AND NOT EXISTS (SELECT 1 FROM sync_repair r WHERE r.entity_type = $1 AND r.entity_id = t.id)`,
+      [entityType]
+    );
+    for (const r of rows) {
+      const recordedAt = r.hlc ? parseHlc(r.hlc)?.ms ?? 0 : 0;
+      // updated_at is cut to the second, the log's stamps are not.
+      if (recordedAt < (parseTimestamp(r.updated_at) ?? 0) + 1000) found.push({ entityType, entityId: r.id });
+    }
+  }
+  return found;
+}
+
+/** Records the deletions found above, so the next upload carries them. */
+export async function publishUnrecordedDeletions(): Promise<number> {
+  const rows = await findUnrecordedDeletions();
+  for (const { entityType, entityId } of rows) await resyncEntityToGit(entityType, entityId);
+  return rows.length;
 }
 
 /** Every column that references a unit — the list db/local.ts's portable

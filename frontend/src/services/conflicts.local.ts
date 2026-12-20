@@ -277,11 +277,14 @@ const ENTITY_CONFIG: Record<string, EntityConfig> = {
 // shorthand for the concept; the real entity JSON's key is toolIds).
 const ARRAY_FIELDS = new Set(['steps', 'ingredients', 'toolIds']);
 
-/** Table behind a synced entity type, and whether it has updated_at —
- *  for the two-way reconciliation in syncReconcile.local.ts. */
-export function getEntityTable(entityType: string): { table: string; hasUpdatedAt: boolean } | null {
+/** Table behind a synced entity type, whether it has updated_at, and the
+ *  column that says a row is deleted — for the two-way reconciliation in
+ *  syncReconcile.local.ts. */
+export function getEntityTable(entityType: string): { table: string; hasUpdatedAt: boolean; deletionField: 'sync_status' | 'deleted_at' | null } | null {
   const config = ENTITY_CONFIG[entityType];
-  return config ? { table: config.table, hasUpdatedAt: config.hasUpdatedAt !== false } : null;
+  if (!config) return null;
+  const deletionField = (['sync_status', 'deleted_at'] as const).find((f) => config.scalarFields.has(f)) ?? null;
+  return { table: config.table, hasUpdatedAt: config.hasUpdatedAt !== false, deletionField };
 }
 
 /** The full set of field names Structured Merge should compare for an

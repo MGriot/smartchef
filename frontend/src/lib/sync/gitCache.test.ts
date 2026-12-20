@@ -60,6 +60,8 @@ const FILES = [
   'lib/sync/firstRunProbe.ts',
   'lib/sync/gitRemoteTransport.ts',
   'lib/sync/gitPacking.ts',
+  'lib/changeLog/gitStore.ts',
+  'lib/changeLog/gitStoreRemote.ts',
 ];
 
 describe('every object-reading git call passes the shared cache', () => {
@@ -68,7 +70,7 @@ describe('every object-reading git call passes the shared cache', () => {
       const source = read(rel);
       const missing = gitCalls(source)
         .filter((c) => OBJECT_READING.has(c.method))
-        .filter((c) => !/\bcache\s*:/.test(c.args))
+        .filter((c) => !/\bcache\s*[:,]/.test(c.args))
         .map((c) => c.method);
 
       // A miss here means that call re-reads and re-indexes the packfile

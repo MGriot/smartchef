@@ -62,7 +62,19 @@ async function resolveExistingId(client: LocalClient, table: string, id: string 
 // normal path, so the affected recipes' entity files (which embed their
 // full ingredients array per ADR 0002) need an explicit re-sync afterward
 // or the merge would never propagate through Folder Sync to other devices.
-export async function syncRecipe(id: string): Promise<void> {
+export function syncRecipe(id: string): Promise<void> {
+  // One at a time per recipe, reading it only when its turn comes: of two
+  // overlapping saves, the one that read the recipe first could be written
+  // last, and put back what the other had just changed or deleted.
+  const next = (recipeSyncs.get(id) ?? Promise.resolve()).then(() => syncRecipeNow(id));
+  recipeSyncs.set(id, next);
+  void next.then(() => { if (recipeSyncs.get(id) === next) recipeSyncs.delete(id); });
+  return next;
+}
+
+const recipeSyncs = new Map<string, Promise<void>>();
+
+async function syncRecipeNow(id: string): Promise<void> {
   try {
     const entity = await buildRecipeEntity(id);
     if (!entity) return;

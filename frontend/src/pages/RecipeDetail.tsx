@@ -28,7 +28,8 @@ import RecipeTranslationPanel from '../components/RecipeTranslationPanel';
 import { applyMachineTranslation, completeness, languagesIn, libraryNameIn, machineTranslationInput, withoutLanguage, type TranslatableDraft } from '../lib/recipeTranslationDraft';
 import TagPicker from '../components/TagPicker';
 import { pickIngredientName } from '../lib/ingredientDisplay';
-import { coerceIngredients, coerceSteps, coerceNamedEntities } from '../lib/recipeDraftCoercion';
+import { applyNewIngredients, coerceIngredients, coerceSteps, coerceNamedEntities, isNewIngredient, linkDraftIngredients, newIngredientNames } from '../lib/recipeDraftCoercion';
+import NewIngredientsDialog, { type NewIngredientsResult } from '../components/NewIngredientsDialog';
 import RegionPicker from '../components/RegionPicker';
 import RegionsMap from '../components/RegionsMap';
 import RenderStepText from '../components/RenderStepText';
@@ -512,6 +513,9 @@ const RecipeDetail: React.FC = () => {
   // editor — see RecipeCreate.tsx's identical pattern.
   const [pendingIngredient, setPendingIngredient] = useState<{ idx: number; name: string; categoryId: string; pluralName: string; description: string } | null>(null);
   const [creatingPendingIngredient, setCreatingPendingIngredient] = useState(false);
+  // The draft waiting to be saved while its new ingredients are added to
+  // the library (NewIngredientsDialog).
+  const [awaitingIngredients, setAwaitingIngredients] = useState<Partial<Recipe> | null>(null);
   const [newToolName, setNewToolName] = useState('');
   const { t, i18n } = useTranslation();
   const isOnline = useOnlineStatus();
@@ -867,6 +871,13 @@ const RecipeDetail: React.FC = () => {
   const handleSave = async (explicitDraft?: Partial<Recipe>) => {
     const draft = explicitDraft ?? outerDraft;
     if (!id || !draft.title) return;
+    // A row is saved by its library id alone, so a name the library doesn't
+    // have would vanish: those are shown and added first.
+    if (newIngredientNames(draft.ingredients || []).length > 0) {
+      setDraft(draft);
+      setAwaitingIngredients(draft);
+      return;
+    }
     setSaving(true);
     try {
       // Any tool not already in the library (pasted from raw-text JSON,
@@ -955,6 +966,16 @@ const RecipeDetail: React.FC = () => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const finishNewIngredients = ({ resolved, created, complete }: NewIngredientsResult) => {
+    const waiting = awaitingIngredients;
+    setAwaitingIngredients(null);
+    if (!waiting) return;
+    if (created.length > 0) setAllIngredients(prev => [...prev, ...(created as LibraryIngredient[])]);
+    const next = { ...waiting, ingredients: applyNewIngredients(waiting.ingredients || [], resolved) };
+    setDraft(next);
+    if (complete) void handleSave(next);
   };
 
   /* ── Rate recipe ────────────────────────────────────────────────── */
@@ -1558,7 +1579,17 @@ const RecipeDetail: React.FC = () => {
         // which is what used to crash every .map() in the form below to a
         // blank screen.
         const merged: Partial<Recipe> = { ...draft, ...parsed };
-        if ('ingredients' in parsed) merged.ingredients = coerceIngredients(parsed.ingredients) as unknown as Ingredient[];
+        if ('ingredients' in parsed) {
+          if (!Array.isArray(parsed.ingredients)) throw new Error(t('errors.expectedIngredientList'));
+          const rows = linkDraftIngredients(coerceIngredients(parsed.ingredients), draft.ingredients || [], allIngredients, allUnits) as unknown as Ingredient[];
+          merged.ingredients = rows;
+          // These are kept by row number, and the rows may have moved: a new
+          // ingredient must not land on a row set to "recipe", or folded away.
+          setIngredientEntryTypes({});
+          setPendingIngredient(null);
+          setCollapsedIngredients(prev => new Set(prev.size === 0 ? [] : rows.flatMap((ing, at) => (isNewIngredient(ing) ? [] : [at]))));
+          if (rows.some(isNewIngredient)) setIngredientsFolded(false);
+        }
         if ('steps' in parsed) merged.steps = coerceSteps(parsed.steps) as unknown as Step[];
         if ('tools' in parsed) merged.tools = coerceNamedEntities(parsed.tools) as unknown as Tool[];
         if ('techniques' in parsed) merged.techniques = coerceNamedEntities(parsed.techniques) as unknown as Technique[];
@@ -2172,6 +2203,15 @@ const RecipeDetail: React.FC = () => {
             loadingText: t('recipeDetail.aiMerge.merging'),
           } : {})}
         />
+        {awaitingIngredients && (
+          <NewIngredientsDialog
+            names={newIngredientNames(awaitingIngredients.ingredients || [])}
+            library={allIngredients}
+            categories={categories}
+            lang={awaitingIngredients.language_code || recipe.language_code || 'en'}
+            onFinish={finishNewIngredients}
+          />
+        )}
         <RecipeMergeTextDialog open={mergeTextOpen} onClose={() => setMergeTextOpen(false)} onSubmit={runAiMerge} />
 
         {!rawTextMode && (
@@ -2311,6 +2351,11 @@ const RecipeDetail: React.FC = () => {
                   </button>
                 ) : (
                 <>
+                {newIngredientNames(draft.ingredients || []).length > 0 && (
+                  <p className="mb-4 rounded-xl bg-amber-50 dark:bg-amber-900/20 px-4 py-3 text-sm font-medium text-amber-800 dark:text-amber-400">
+                    {t('recipeDetail.newIngredients.notice', { count: newIngredientNames(draft.ingredients || []).length })}
+                  </p>
+                )}
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                   {(draft.ingredients || []).map((ing, idx) => (
                     /* @container: the fields inside lay themselves out from the CARD's
@@ -2336,6 +2381,11 @@ const RecipeDetail: React.FC = () => {
                           <span className="flex-1 min-w-0 truncate text-sm font-bold text-zinc-700 dark:text-zinc-300">
                             {ing.ingredientName || ing.subRecipeTitle || t('recipeDetail.unnamedIngredient')}
                           </span>
+                          {isNewIngredient(ing) && (
+                            <span className="shrink-0 rounded-full bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-500">
+                              {t('recipeDetail.newIngredients.badge')}
+                            </span>
+                          )}
                           {ing.substituteFor != null && (
                             <span className="shrink-0 rounded-full bg-sky-50 dark:bg-sky-950/40 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-sky-700 dark:text-sky-400">
                               {t('recipeDetail.substitute')}
@@ -2397,6 +2447,7 @@ const RecipeDetail: React.FC = () => {
                                 updateIngredient(idx, 'ingredientId', null);
                                 updateIngredient(idx, 'ingredientName', '');
                               }}
+                              onTextChange={ing.ingredientId ? undefined : (text) => updateIngredient(idx, 'ingredientName', text)}
                               onCreateNew={(name) => setPendingIngredient({ idx, name, categoryId: categories[0]?.id || '', pluralName: '', description: '' })}
                               createNewLabel={(name) => t('import.createNew', { name })}
                               placeholder={t('recipeDetail.typeToSearch')}
@@ -2408,7 +2459,7 @@ const RecipeDetail: React.FC = () => {
                             />
                           )}
                           {ingredientNeedsMatching(ing) && getEntryType(idx, ing) === 'ingredient' && (
-                            <p className="text-[9px] text-amber-600 dark:text-amber-500 font-bold mt-1">{t('recipeDetail.ingredientNeedsMatching')}</p>
+                            <p className="text-[9px] text-amber-600 dark:text-amber-500 font-bold mt-1">{t(isNewIngredient(ing) ? 'recipeDetail.newIngredients.rowHint' : 'recipeDetail.ingredientNeedsMatching')}</p>
                           )}
                           {getEntryType(idx, ing) === 'recipe' && (
                             <p className="text-[9px] text-zinc-400 dark:text-zinc-500 mt-1">{t('recipeDetail.subRecipeCycleWarning')}</p>

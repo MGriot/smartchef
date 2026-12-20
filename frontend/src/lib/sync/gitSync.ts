@@ -49,7 +49,7 @@ import { createAndroidRemoteTransport } from './androidRemoteTransport';
 import { getMirrorState, setSyncPauseReason } from './androidMirror';
 import { mergeRemoteIntoLocal, readRemoteSnapshot, applyRemoteSnapshot, type ReplaceOutcome } from './mergeBridge';
 import { overlayPendingConflicts, autoResolvePendingConflicts, listLocalEntityIds } from '../../services/conflicts.local';
-import { recordSynced, queueRepair, markAllInSync, publishRowsAheadOfRepo, pullRepoIntoDatabase, repairUnknownUnitRefs, repairCategories, listStuckEntities, type PullOutcome } from '../../services/syncReconcile.local';
+import { recordSynced, forgetSynced, queueRepair, markAllInSync, publishRowsAheadOfRepo, pullRepoIntoDatabase, repairUnknownUnitRefs, repairCategories, listStuckEntities, type PullOutcome } from '../../services/syncReconcile.local';
 import { reportSyncStarted, reportSyncFinished, LAST_SYNC_KEY } from './syncStatus';
 import { copyImagesIntoClone, materializeImagesFromCommit } from './imageSync';
 import { IMAGES_SUBDIR } from '../localImages';
@@ -201,8 +201,10 @@ export async function writeEntityFile(type: EntityType, id: string, data: Record
   if ((await getSyncEngine()) === 'v2') {
     const entityType = DIR_TO_ENTITY_TYPE[type];
     if (!entityType) return;
-    await recordChangeIfEnabled(entityType, id, data);
-    await recordSynced(entityType, id, data.updated_at);
+    // Marked as published only once the log holds it: the next sync's
+    // publishRowsAheadOfRepo() records again whatever is not.
+    if (await recordChangeIfEnabled(entityType, id, data)) await recordSynced(entityType, id, data.updated_at);
+    else await forgetSynced(entityType, id);
     return;
   }
   if (V2_ONLY_DIRS.has(type)) {
@@ -236,15 +238,18 @@ export async function writeEntityFile(type: EntityType, id: string, data: Record
   }, `writeEntityFile(${type})`);
 }
 
-async function recordChangeIfEnabled(entityType: string, id: string, data: Record<string, unknown>): Promise<void> {
+/** False when the log should hold this save and does not. */
+async function recordChangeIfEnabled(entityType: string, id: string, data: Record<string, unknown>): Promise<boolean> {
   try {
     const log = await import('../../services/changeLog.local');
-    if (!(await log.isChangeLogEnabled())) return;
+    if (!(await log.isChangeLogEnabled())) return true;
     // The library's own log, and a shared cookbook's for a recipe in one.
     const { recordEntityEverywhere } = await import('../../services/sharedCookbooks.local');
     await recordEntityEverywhere(entityType, id, data, await getDeviceId());
+    return true;
   } catch (err) {
     console.error(`SmartChef: change log could not record ${entityType} ${id}:`, err);
+    return false;
   }
 }
 

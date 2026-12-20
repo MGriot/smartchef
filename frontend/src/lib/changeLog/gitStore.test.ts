@@ -19,11 +19,12 @@ let server: string;
 
 const run = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
 
-function cliRemote(dir: string): GitRemoteOps {
+/** `keepPack` leaves what was fetched in a pack, as isomorphic-git does. */
+function cliRemote(dir: string, keepPack = false): GitRemoteOps {
   return {
     async fetch() {
       try {
-        run(dir, 'fetch', '--quiet', server, `+refs/heads/${V2_BRANCH}:refs/remotes/origin/${V2_BRANCH}`);
+        run(dir, ...(keepPack ? ['-c', 'fetch.unpackLimit=1'] : []), 'fetch', '--quiet', server, `+refs/heads/${V2_BRANCH}:refs/remotes/origin/${V2_BRANCH}`);
         return run(dir, 'rev-parse', `refs/remotes/origin/${V2_BRANCH}`);
       } catch {
         return null; // no branch on the server yet
@@ -128,6 +129,34 @@ describe('git store', () => {
     expect(await a.get('devices/A/log/1-2.json.gz')).toBeNull();
     await a.finish();
     expect(serverFiles()).toEqual(['devices/A/head.json']);
+  });
+
+  it('opens a fetched pack once, however many files are read from it', async () => {
+    const a = device('A');
+    await a.begin();
+    for (let i = 0; i < 40; i++) await a.put(`blobs/${i}.webp`, text(`image ${i}`));
+    await a.finish();
+
+    const dir = nodePath.join(root, 'B');
+    fs.mkdirSync(dir);
+    const reads: string[] = [];
+    const readFile = async (path: string, ...rest: unknown[]) => {
+      if (/\.(pack|idx)$/.test(path)) reads.push(nodePath.extname(path));
+      return (fs.promises.readFile as (...args: unknown[]) => Promise<unknown>)(path, ...rest);
+    };
+    const promises = new Proxy(fs.promises, { get: (t, k) => (k === 'readFile' ? readFile : t[k as keyof typeof t]) });
+    const b = createGitStore({ fs: { promises } as never, dir, remote: cliRemote(dir, true) });
+    await b.begin();
+    for (const name of await b.list('blobs')) expect(await b.get(`blobs/${name}`)).not.toBeNull();
+    expect(reads.sort()).toEqual(['.idx', '.pack']);
+
+    // A pack arriving later is still found, and the old one opened afresh.
+    await a.begin();
+    await a.put('blobs/new.webp', text('new'));
+    await a.finish();
+    await b.begin();
+    expect(read(await b.get('blobs/new.webp'))).toBe('new');
+    expect(read(await b.get('blobs/7.webp'))).toBe('image 7');
   });
 
   it('a cycle with nothing to write makes no commit', async () => {

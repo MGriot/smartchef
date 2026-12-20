@@ -136,10 +136,11 @@ export async function syncNowV2(): Promise<SyncResult> {
 
 /** Rows changed without going through writeEntityFile (bulk SQL, a merge
  *  tool) are recorded before the cycle, so they travel in it. */
-async function publishRowsAhead(): Promise<void> {
+export async function publishRowsAhead(): Promise<void> {
   try {
-    const { publishRowsAheadOfRepo } = await import('../../services/syncReconcile.local');
+    const { publishRowsAheadOfRepo, publishUnrecordedDeletions } = await import('../../services/syncReconcile.local');
     await publishRowsAheadOfRepo();
+    await publishUnrecordedDeletions();
   } catch (err) {
     console.warn('SmartChef: recording local changes before sync failed:', err);
   }

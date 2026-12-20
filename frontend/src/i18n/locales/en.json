@@ -965,6 +965,19 @@
       "sectionRecipe": "Recipe",
       "sectionShare": "Share",
       "sectionManage": "Manage"
+    },
+    "newIngredients": {
+      "title": "New ingredients",
+      "subtitle_one": "This ingredient isn’t in your library yet. Check its name and category, and it will be added with the recipe.",
+      "subtitle_other": "These {{count}} ingredients aren’t in your library yet. Check their names and categories, and they will be added with the recipe.",
+      "back": "Back to the recipe",
+      "adding": "Adding…",
+      "addAndSave": "Add and save",
+      "alreadyThere": "Already in your library: “{{name}}” will be used.",
+      "badge": "New",
+      "rowHint": "New: it will be added to your library when you save. Correct the name, or pick one you already have.",
+      "notice_one": "1 ingredient isn’t in your library yet. It will be added when you save, so check it first.",
+      "notice_other": "{{count}} ingredients aren’t in your library yet. They will be added when you save, so check them first."
     }
   },
   "recipeCreate": {
@@ -1264,7 +1277,8 @@
     "providerBusy": "{{provider}} is overloaded right now (HTTP {{status}}) and still was after several retries. This is on the provider's side — try again in a few minutes.",
     "llmReplyTruncated": "The model's reply was cut off: the last steps may be incomplete or missing their links.",
     "ollamaUnreachable": "Ollama isn't answering at {{url}}. Start Ollama, or choose a different provider under Account → AI Provider.",
-    "aiTimedOut": "{{provider}} didn't answer within {{seconds}} seconds. Long texts and slow models take longer: try pasting only the part you need, or pick a faster model under AI Provider in your account."
+    "aiTimedOut": "{{provider}} didn't answer within {{seconds}} seconds. Long texts and slow models take longer: try pasting only the part you need, or pick a faster model under AI Provider in your account.",
+    "expectedIngredientList": "“ingredients” must be a list, between [ and ]."
   },
   "shopping": {
     "otherAisle": "Other",

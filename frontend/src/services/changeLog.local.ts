@@ -70,6 +70,7 @@ let clock: HlcClock | null = null;
 async function clockFor(device: string): Promise<HlcClock> {
   if (clock && clock.device === device) return clock;
   const row = await queryOne<{ hlc: string | null }>(`SELECT MAX(hlc) AS hlc FROM field_state`);
+  if (clock && clock.device === device) return clock; // made by another caller meanwhile
   clock = new HlcClock(device, row?.hlc ?? null);
   return clock;
 }
@@ -105,9 +106,21 @@ async function writeState(entityType: string, entityId: string, path: string, s:
 
 // ── Recording this device's changes ────────────────────────────────────
 
+let recording: Promise<unknown> = Promise.resolve();
+
 /** Records what a save changed. Returns how many paths changed (0 when the
- *  save was a no-op re-write, which most re-serializations are). */
-export async function recordEntityChange(entityType: string, entityId: string, entity: Record<string, unknown>, device: string, scope = ''): Promise<number> {
+ *  save was a no-op re-write, which most re-serializations are).
+ *
+ *  One at a time, in the order asked for. Saves run in the background and
+ *  overlap; two recordings reading the same MAX(seq) gave two changes one
+ *  number, and the second was lost to the primary key. */
+export function recordEntityChange(entityType: string, entityId: string, entity: Record<string, unknown>, device: string, scope = ''): Promise<number> {
+  const result = recording.then(() => recordNow(entityType, entityId, entity, device, scope));
+  recording = result.catch(() => {});
+  return result;
+}
+
+async function recordNow(entityType: string, entityId: string, entity: Record<string, unknown>, device: string, scope: string): Promise<number> {
   const state = await loadState(entityType, entityId, scope);
   const recorded = new Map([...state].map(([path, s]) => [path, s.value]));
   // A field waiting on the user still shows this device's value while the

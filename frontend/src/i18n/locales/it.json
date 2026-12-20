@@ -965,6 +965,19 @@
       "sectionRecipe": "Ricetta",
       "sectionShare": "Condividi",
       "sectionManage": "Gestione"
+    },
+    "newIngredients": {
+      "title": "Nuovi ingredienti",
+      "subtitle_one": "Questo ingrediente non è ancora nella tua libreria. Controlla nome e categoria: verrà aggiunto insieme alla ricetta.",
+      "subtitle_other": "Questi {{count}} ingredienti non sono ancora nella tua libreria. Controlla nomi e categorie: verranno aggiunti insieme alla ricetta.",
+      "back": "Torna alla ricetta",
+      "adding": "Aggiunta in corso…",
+      "addAndSave": "Aggiungi e salva",
+      "alreadyThere": "È già nella tua libreria: verrà usato «{{name}}».",
+      "badge": "Nuovo",
+      "rowHint": "Nuovo: verrà aggiunto alla libreria quando salvi. Correggi il nome o scegline uno che hai già.",
+      "notice_one": "1 ingrediente non è ancora nella tua libreria. Verrà aggiunto quando salvi: controllalo prima.",
+      "notice_other": "{{count}} ingredienti non sono ancora nella tua libreria. Verranno aggiunti quando salvi: controllali prima."
     }
   },
   "login": {
@@ -1264,7 +1277,8 @@
     "providerBusy": "{{provider}} è sovraccarico in questo momento (HTTP {{status}}) e lo era ancora dopo vari tentativi. Il problema è del fornitore: riprova tra qualche minuto.",
     "llmReplyTruncated": "La risposta del modello è stata interrotta: gli ultimi passaggi potrebbero essere incompleti o senza collegamenti.",
     "ollamaUnreachable": "Ollama non risponde su {{url}}. Avvia Ollama, oppure scegli un altro fornitore IA in Account → Fornitore IA.",
-    "aiTimedOut": "{{provider}} non ha risposto entro {{seconds}} secondi. Testi lunghi e modelli lenti richiedono più tempo: prova a incollare solo la parte che ti serve, o scegli un modello più veloce in Provider IA nel tuo account."
+    "aiTimedOut": "{{provider}} non ha risposto entro {{seconds}} secondi. Testi lunghi e modelli lenti richiedono più tempo: prova a incollare solo la parte che ti serve, o scegli un modello più veloce in Provider IA nel tuo account.",
+    "expectedIngredientList": "“ingredients” deve essere un elenco, tra [ e ]."
   },
   "shopping": {
     "otherAisle": "Altro",

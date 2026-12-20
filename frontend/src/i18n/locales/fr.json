@@ -965,6 +965,19 @@
       "sectionRecipe": "Recipe",
       "sectionShare": "Share",
       "sectionManage": "Manage"
+    },
+    "newIngredients": {
+      "title": "Nouveaux ingrédients",
+      "subtitle_one": "Cet ingrédient n’est pas encore dans votre bibliothèque. Vérifiez son nom et sa catégorie : il sera ajouté avec la recette.",
+      "subtitle_other": "Ces {{count}} ingrédients ne sont pas encore dans votre bibliothèque. Vérifiez leurs noms et catégories : ils seront ajoutés avec la recette.",
+      "back": "Retour à la recette",
+      "adding": "Ajout en cours…",
+      "addAndSave": "Ajouter et enregistrer",
+      "alreadyThere": "Déjà dans votre bibliothèque : « {{name}} » sera utilisé.",
+      "badge": "Nouveau",
+      "rowHint": "Nouveau : il sera ajouté à votre bibliothèque à l’enregistrement. Corrigez le nom ou choisissez-en un existant.",
+      "notice_one": "1 ingrédient n’est pas encore dans votre bibliothèque. Il sera ajouté à l’enregistrement : vérifiez-le d’abord.",
+      "notice_other": "{{count}} ingrédients ne sont pas encore dans votre bibliothèque. Ils seront ajoutés à l’enregistrement : vérifiez-les d’abord."
     }
   },
   "recipeCreate": {
@@ -1264,7 +1277,8 @@
     "providerBusy": "{{provider}} est surchargé en ce moment (HTTP {{status}}), même après plusieurs tentatives. Le problème vient du fournisseur — réessayez dans quelques minutes.",
     "llmReplyTruncated": "La réponse du modèle a été coupée : les dernières étapes peuvent être incomplètes ou sans liens.",
     "ollamaUnreachable": "Ollama ne répond pas à {{url}}. Lancez Ollama ou choisissez un autre fournisseur dans Compte → Fournisseur IA.",
-    "aiTimedOut": "{{provider}} n'a pas répondu en {{seconds}} secondes. Les textes longs et les modèles lents prennent plus de temps : collez seulement la partie utile, ou choisissez un modèle plus rapide dans Fournisseur IA, dans votre compte."
+    "aiTimedOut": "{{provider}} n'a pas répondu en {{seconds}} secondes. Les textes longs et les modèles lents prennent plus de temps : collez seulement la partie utile, ou choisissez un modèle plus rapide dans Fournisseur IA, dans votre compte.",
+    "expectedIngredientList": "« ingredients » doit être une liste, entre [ et ]."
   },
   "shopping": {
     "otherAisle": "Autres",

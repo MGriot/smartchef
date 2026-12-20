@@ -965,6 +965,19 @@
       "sectionRecipe": "Recipe",
       "sectionShare": "Share",
       "sectionManage": "Manage"
+    },
+    "newIngredients": {
+      "title": "Ingredientes nuevos",
+      "subtitle_one": "Este ingrediente aún no está en tu biblioteca. Revisa el nombre y la categoría: se añadirá con la receta.",
+      "subtitle_other": "Estos {{count}} ingredientes aún no están en tu biblioteca. Revisa los nombres y las categorías: se añadirán con la receta.",
+      "back": "Volver a la receta",
+      "adding": "Añadiendo…",
+      "addAndSave": "Añadir y guardar",
+      "alreadyThere": "Ya está en tu biblioteca: se usará «{{name}}».",
+      "badge": "Nuevo",
+      "rowHint": "Nuevo: se añadirá a tu biblioteca al guardar. Corrige el nombre o elige uno que ya tengas.",
+      "notice_one": "1 ingrediente aún no está en tu biblioteca. Se añadirá al guardar: revísalo antes.",
+      "notice_other": "{{count}} ingredientes aún no están en tu biblioteca. Se añadirán al guardar: revísalos antes."
     }
   },
   "recipeCreate": {
@@ -1264,7 +1277,8 @@
     "providerBusy": "{{provider}} está saturado ahora mismo (HTTP {{status}}) y seguía así tras varios reintentos. Es un problema del proveedor: vuelve a intentarlo en unos minutos.",
     "llmReplyTruncated": "La respuesta del modelo se cortó: los últimos pasos pueden estar incompletos o sin enlaces.",
     "ollamaUnreachable": "Ollama no responde en {{url}}. Inicia Ollama o elige otro proveedor en Cuenta → Proveedor de IA.",
-    "aiTimedOut": "{{provider}} no respondió en {{seconds}} segundos. Los textos largos y los modelos lentos tardan más: prueba a pegar solo la parte que necesitas o elige un modelo más rápido en Proveedor de IA, en tu cuenta."
+    "aiTimedOut": "{{provider}} no respondió en {{seconds}} segundos. Los textos largos y los modelos lentos tardan más: prueba a pegar solo la parte que necesitas o elige un modelo más rápido en Proveedor de IA, en tu cuenta.",
+    "expectedIngredientList": "«ingredients» debe ser una lista, entre [ y ]."
   },
   "shopping": {
     "otherAisle": "Otros",
