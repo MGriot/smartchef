@@ -142,7 +142,7 @@ export default function CookHistory() {
                       src={e.coverImageUrl}
                       alt=""
                       className="w-6 h-6 rounded-lg object-cover"
-                      fallbackSrc="https://images.unsplash.com/photo-1495195129352-aec325a55b65?q=80&w=200"
+                      iconSize={14}
                     />
                   ))}
                   {dayEntries.length > MAX_THUMBS_PER_DAY && (
@@ -188,7 +188,7 @@ export default function CookHistory() {
                     src={e.coverImageUrl}
                     alt=""
                     className="w-10 h-10 rounded-lg object-cover shrink-0"
-                    fallbackSrc="https://images.unsplash.com/photo-1495195129352-aec325a55b65?q=80&w=200"
+                    iconSize={20}
                   />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">{e.recipeTitle}</p>

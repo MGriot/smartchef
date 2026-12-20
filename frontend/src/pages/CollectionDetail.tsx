@@ -247,7 +247,6 @@ export default function CollectionDetail() {
                         src={recipe.cover_image_url}
                         alt={recipe.title}
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        fallbackSrc="https://images.unsplash.com/photo-1495195129352-aec325a55b65?q=80&w=800"
                       />
                     </div>
                     <div className="p-6">
