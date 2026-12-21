@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Running a server · SmartChef</title>
+<meta name="description" content="Docker, manual setup, common problems">
+<link rel="canonical" href="https://mgriot.github.io/smartchef/server-setup.html">
+<meta property="og:title" content="Running a server · SmartChef">
+<meta property="og:description" content="Docker, manual setup, common problems">
+<meta property="og:image" content="https://mgriot.github.io/smartchef/images/portions.webp">
+<link rel="icon" href="chef.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="wrap"><nav class="top"><a class="brand" href="./"><img src="chef.svg" width="32" height="32" alt="">SmartChef</a><a href="./#guides">Guides</a><a href="https://github.com/MGriot/smartchef">Source code</a></nav></div>
+<div class="wrap docs"><nav class="side" aria-label="Guides"><details open><summary>All guides</summary><ul><li><a href="importing.html">Getting recipes in and out</a></li><li><a href="standalone-sync.html">Sync without a server</a></li><li><a href="android.html">The Android app</a></li><li><a href="server-setup.html" aria-current="page">Running a server</a></li><li><a href="status.html">What works today</a></li><li><a href="architecture.html">How it is built</a></li><li><a href="fdroid.html">Publishing on F-Droid</a></li><li><a href="privacy.html">Privacy</a></li></ul></details></nav>
+<main id="main" class="prose"><h1 id="running-smartchef-as-a-server">Running SmartChef as a server</h1>
+<p>Server mode runs Postgres, the API and the web app together, and every
+device talks to it over the network. It is the right choice when you want
+one library reachable from anywhere, or more than one person using it.</p>
+<p>If you only want the app on your own machines, you do not need any of
+this — see <a href="standalone-sync.html">Standalone mode</a>, which has no server at
+all.</p>
+<hr>
+<h2 id="how-to-start-the-app"><a class="anchor" href="#how-to-start-the-app">How to start the app</a></h2>
+<h3 id="option-1--docker-recommended"><a class="anchor" href="#option-1--docker-recommended">Option 1 — Docker (recommended)</a></h3>
+<p><strong>Prerequisites:</strong></p>
+<ul>
+<li><a href="https://www.docker.com/products/docker-desktop/">Docker Desktop</a> installed and running (or Podman — see below)</li>
+</ul>
+<pre><code class="language-bash"># 1. Enter the project folder
+cd smartchef
+
+# 2. Copy the config file
+cp docker/.env.example docker/.env
+
+# 3. Start every service (DB + Backend + Frontend + Ollama)
+cd docker
+docker compose up -d
+
+# 4. Check everything came up correctly
+docker compose ps
+</code></pre>
+<p>After ~30 seconds, open in your browser:</p>
+<div class="table" tabindex="0" role="group"><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>App (UI)</strong></td>
+<td><a href="http://localhost:8888">http://localhost:8888</a></td>
+</tr>
+<tr>
+<td><strong>Backend API</strong></td>
+<td><a href="http://localhost:3000/health">http://localhost:3000/health</a></td>
+</tr>
+<tr>
+<td><strong>MCP Server</strong></td>
+<td><a href="http://localhost:3002/mcp">http://localhost:3002/mcp</a></td>
+</tr>
+<tr>
+<td><strong>Ollama AI</strong></td>
+<td><a href="http://localhost:11434">http://localhost:11434</a></td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>The UI publishes <strong>8888</strong>, not the more obvious 8080. On Windows, WinNAT
+reserves TCP port ranges dynamically and had taken <code>7981-8080</code>, so nothing
+on the host — including WSL&#39;s port relay — could bind 8080 while the
+container inside the VM served happily. That combination reads exactly
+like a broken deploy. Check your own machine&#39;s reservations with
+<code>netsh interface ipv4 show excludedportrange protocol=tcp</code>, and change the
+port back in <code>docker/docker-compose.yml</code> if 8080 is free for you.</p>
+</blockquote>
+<pre><code class="language-bash"># 5. Pull the LLM model (first run only — a few GB)
+docker exec smartchef_ollama ollama pull gemma3:4b
+</code></pre>
+<p>The model name must match <code>OLLAMA_MODEL</code> in <code>docker/docker-compose.yml</code> (defaults to <code>gemma3:4b</code>, chosen for good multilingual output on CPU-only inference — swap both if you&#39;d rather use something else).</p>
+<p><strong>To stop everything:</strong></p>
+<pre><code class="language-bash">docker compose down
+</code></pre>
+<p><strong>To stop everything and delete the data:</strong></p>
+<pre><code class="language-bash">docker compose down -v
+</code></pre>
+<p><strong>With Podman</strong> (instead of Docker Desktop): the same commands work by swapping <code>docker</code> for <code>podman</code> — e.g. <code>podman compose up -d</code>, <code>podman compose ps</code>, <code>podman exec smartchef_ollama ollama pull gemma3:4b</code>.</p>
+<hr>
+<h3 id="option-2--local-without-docker"><a class="anchor" href="#option-2--local-without-docker">Option 2 — Local, without Docker</a></h3>
+<p><strong>Prerequisites:</strong></p>
+<ul>
+<li><a href="https://nodejs.org">Node.js 20+</a></li>
+<li><a href="https://www.postgresql.org/download/">PostgreSQL 16</a> or via Homebrew: <code>brew install postgresql@16</code></li>
+<li><a href="https://ollama.com/download">Ollama</a></li>
+</ul>
+<p><strong>1. Create the database:</strong></p>
+<pre><code class="language-bash">createdb smartchef
+for f in db/migrations/*.sql; do psql smartchef &lt; &quot;$f&quot;; done
+</code></pre>
+<p><strong>2. Start the Backend</strong> (terminal 1):</p>
+<pre><code class="language-bash">cd backend
+npm install
+
+# Create the .env file
+cp ../docker/.env.example .env
+# Open .env and set:
+#   DATABASE_URL=postgres://localhost:5432/smartchef
+#   OLLAMA_URL=http://localhost:11434
+
+npm run dev
+# → Backend available at http://localhost:3000
+</code></pre>
+<p><strong>3. Start the Frontend</strong> (terminal 2):</p>
+<pre><code class="language-bash">cd frontend
+npm install
+npm run dev
+# → App available at http://localhost:5173
+</code></pre>
+<p><strong>4. Start Ollama</strong> (terminal 3):</p>
+<pre><code class="language-bash"># Start the server
+ollama serve
+
+# In another terminal, pull the model
+ollama pull gemma3:4b
+</code></pre>
+<hr>
+<h2 id="checking-it-works"><a class="anchor" href="#checking-it-works">Checking it works</a></h2>
+<pre><code class="language-bash">curl http://localhost:3000/health
+</code></pre>
+<p>Expected response:</p>
+<pre><code class="language-json">{
+  &quot;status&quot;: &quot;ok&quot;,
+  &quot;db&quot;: true,
+  &quot;ollama&quot;: true,
+  &quot;ollamaModels&quot;: [&quot;gemma3:4b&quot;],
+  &quot;version&quot;: &quot;1.1.0&quot;
+}
+</code></pre>
+<p>Then in the browser:</p>
+<ol>
+<li>Go to <strong><a href="http://localhost:8888">http://localhost:8888</a></strong> (Docker) or <strong><a href="http://localhost:5173">http://localhost:5173</a></strong> (local)</li>
+<li>On first run, set up the instance name/password, then log in</li>
+<li>Click <strong>Smart Import</strong> in the sidebar</li>
+<li>Paste the URL of any recipe (e.g. from giallozafferano.it), or switch to raw text</li>
+<li>Click <strong>Start AI Transformation</strong> and wait for the LLM parse (CPU-only inference — can take a few minutes; a progress bar shows elapsed time)</li>
+<li>Review the matched ingredients/steps, click <strong>Create &amp; Review Recipe</strong></li>
+<li>Head back to the <strong>Gallery</strong> to see the imported recipe</li>
+</ol>
+<hr>
+<h2 id="admin-access"><a class="anchor" href="#admin-access">Admin Access</a></h2>
+<p>This instance&#39;s first (admin) account:</p>
+<div class="table" tabindex="0" role="group"><table>
+<thead>
+<tr>
+<th>Username</th>
+<th>Password</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>admin</code></td>
+<td><code>admin2026</code></td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>⚠️ <strong>Change this password</strong> (Account → Save Changes) before sharing this repo
+or its history publicly — it&#39;s a weak, default-style password and this file
+is version-controlled. Additional users can be added by an admin from
+Account → Manage Users.</p>
+</blockquote>
+<hr>
+<h2 id="common-problems"><a class="anchor" href="#common-problems">Common problems</a></h2>
+<div class="table" tabindex="0" role="group"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Solution</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Port 5432 already in use</td>
+<td><code>lsof -i :5432</code> and stop the local Postgres, or change the port in <code>docker/docker-compose.yml</code></td>
+</tr>
+<tr>
+<td>The UI port is already in use, or refuses connections</td>
+<td>Change <code>&quot;8888:80&quot;</code> in <code>docker/docker-compose.yml</code> to any free port. If the container is running and healthy but the host still refuses the connection, check <code>netsh interface ipv4 show excludedportrange protocol=tcp</code> on Windows — WinNAT reserves ranges dynamically and nothing on the host can bind a port inside one</td>
+</tr>
+<tr>
+<td>Ollama slow on first run</td>
+<td>Normal — the model is a few GB, wait for the download to finish</td>
+</tr>
+<tr>
+<td>Frontend can&#39;t reach the API</td>
+<td>Locally, check that the proxy in <code>vite.config.ts</code> points at <code>http://localhost:3000</code></td>
+</tr>
+<tr>
+<td><code>pg_trgm</code> error</td>
+<td>Run: <code>psql smartchef -c &quot;CREATE EXTENSION pg_trgm;&quot;</code></td>
+</tr>
+<tr>
+<td>Ollama responds but parsing fails</td>
+<td>Check the model is actually pulled: <code>ollama list</code></td>
+</tr>
+<tr>
+<td><code>docker compose</code> not found</td>
+<td>Update Docker Desktop to the latest version</td>
+</tr>
+<tr>
+<td>502 after rebuilding only the backend</td>
+<td>nginx caches the old backend container IP — restart the frontend too: <code>podman restart smartchef_frontend</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="running-compose-commands-from-any-folder"><a class="anchor" href="#running-compose-commands-from-any-folder">Running Compose commands from any folder</a></h2>
+<p>Besides <code>docker/docker-compose.yml</code> (the real services), an equivalent file sits at the project root (<code>./docker-compose.yml</code>) that includes it via the <code>include:</code> directive, so commands work without <code>cd docker</code> first:</p>
+<pre><code class="language-bash">podman compose -f docker-compose.yml up --build --force-recreate
+</code></pre>
+<p>Both files explicitly point at the same Compose project (<code>name: docker</code> at the top of each) — necessary because otherwise the default project name is derived from whichever folder the command is run from, and the two folders would resolve to two completely separate stacks (and two separate sets of data volumes).</p>
+<hr>
+
+<p><a href="https://github.com/MGriot/smartchef/blob/master/docs/server-setup.md">View this page on GitHub</a></p></main></div>
+<script>if (matchMedia('(max-width:860px)').matches) document.querySelector('.side details').open = false;</script>
+<footer class="wrap foot"><span>SmartChef is free software under the MIT licence.</span><a href="privacy.html">Privacy</a><a href="https://github.com/MGriot/smartchef/issues">Report a problem</a></footer>
+</body>
+</html>

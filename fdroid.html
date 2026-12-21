@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Publishing on F-Droid · SmartChef</title>
+<meta name="description" content="Where the submission stands">
+<link rel="canonical" href="https://mgriot.github.io/smartchef/fdroid.html">
+<meta property="og:title" content="Publishing on F-Droid · SmartChef">
+<meta property="og:description" content="Where the submission stands">
+<meta property="og:image" content="https://mgriot.github.io/smartchef/images/portions.webp">
+<link rel="icon" href="chef.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="wrap"><nav class="top"><a class="brand" href="./"><img src="chef.svg" width="32" height="32" alt="">SmartChef</a><a href="./#guides">Guides</a><a href="https://github.com/MGriot/smartchef">Source code</a></nav></div>
+<div class="wrap docs"><nav class="side" aria-label="Guides"><details open><summary>All guides</summary><ul><li><a href="importing.html">Getting recipes in and out</a></li><li><a href="standalone-sync.html">Sync without a server</a></li><li><a href="android.html">The Android app</a></li><li><a href="server-setup.html">Running a server</a></li><li><a href="status.html">What works today</a></li><li><a href="architecture.html">How it is built</a></li><li><a href="fdroid.html" aria-current="page">Publishing on F-Droid</a></li><li><a href="privacy.html">Privacy</a></li></ul></details></nav>
+<main id="main" class="prose"><h1 id="publishing-on-f-droid">Publishing on F-Droid</h1>
+<p>There are three ways into F-Droid. This page says where SmartChef stands with
+each one and what is left to do.</p>
+<div class="table" tabindex="0" role="group"><table>
+<thead>
+<tr>
+<th></th>
+<th>Official f-droid.org</th>
+<th>Our own repository</th>
+<th>IzzyOnDroid</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Who can find the app</td>
+<td>Everyone with F-Droid</td>
+<td>People who add our address</td>
+<td>People who enable Izzy&#39;s repository</td>
+</tr>
+<tr>
+<td>Who builds the APK</td>
+<td>F-Droid, from source</td>
+<td>We do</td>
+<td>We do</td>
+</tr>
+<tr>
+<td>Status</td>
+<td>Recipe ready and tested. Can go in from <strong>11 February 2027</strong></td>
+<td>Workflow ready, needs a signing key</td>
+<td><strong>Not possible</strong>, see below</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="the-official-repository"><a class="anchor" href="#the-official-repository">The official repository</a></h2>
+<p>An inclusion request is already open:
+<a href="https://gitlab.com/fdroid/rfp/-/work_items/4541">fdroid/rfp #4541</a>. What gets an
+app in, though, is a merge request to
+<a href="https://gitlab.com/fdroid/fdroiddata">fdroid/fdroiddata</a> that adds one file, the
+build recipe. Ours is
+<a href="https://github.com/MGriot/smartchef/blob/master/fdroid/metadata/com.smartchef.app.yml"><code>metadata/com.smartchef.app.yml</code></a>.</p>
+<h3 id="where-we-stand"><a class="anchor" href="#where-we-stand">Where we stand</a></h3>
+<div class="table" tabindex="0" role="group"><table>
+<thead>
+<tr>
+<th>F-Droid asks for</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Free licence, public source, no Google services or trackers</td>
+<td>✅ MIT</td>
+</tr>
+<tr>
+<td>Descriptions, icon, screenshots and changelogs in the repository</td>
+<td>✅ <a href="https://github.com/MGriot/smartchef/blob/master/fastlane/metadata/android/"><code>fastlane/metadata/android/</code></a>, English and Italian</td>
+</tr>
+<tr>
+<td>The app builds on their server and passes their source scanner</td>
+<td>✅ Checked by the <a href="https://github.com/MGriot/smartchef/blob/master/.github/workflows/fdroid-build.yml">F-Droid build workflow</a>, in their own container image</td>
+</tr>
+<tr>
+<td>Recipe passes <code>fdroid lint</code> and <code>rewritemeta</code></td>
+<td>✅ Same workflow</td>
+</tr>
+<tr>
+<td>Reproducible build, so F-Droid can ship our signature</td>
+<td>✅ When the release follows <a href="#releasing-so-that-f-droid-can-reproduce-it">the steps below</a></td>
+</tr>
+<tr>
+<td>Non-free network services declared</td>
+<td>✅ <code>NonFreeNet</code>: Esri map tiles, optional cloud AI and Dropbox</td>
+</tr>
+<tr>
+<td><strong>Six months of public development</strong></td>
+<td>⏳ The repository became public on 11 August 2026, so 11 February 2027</td>
+</tr>
+</tbody></table></div>
+<p>The six-month rule has an exception for apps that can show they already have
+users. Without that, a merge request sent early will be asked to wait.</p>
+<p>One thing a reviewer may ask about is the application ID, <code>com.smartchef.app</code>.
+F-Droid advises using a domain the developer owns. It cannot be changed later
+without every user reinstalling, so if it is going to change, it has to be before
+the merge request.</p>
+<h3 id="sending-the-merge-request"><a class="anchor" href="#sending-the-merge-request">Sending the merge request</a></h3>
+<p>You need a GitLab account. Everything else is prepared.</p>
+<ol>
+<li><p>Fork <a href="https://gitlab.com/fdroid/fdroiddata">fdroid/fdroiddata</a> on GitLab. Keep
+the fork public.</p>
+</li>
+<li><p>Add the recipe to a new branch. F-Droid wants the full commit hash of the
+release, not the tag, so the second-to-last command writes it in:</p>
+<pre><code class="language-bash">git clone --depth 1 https://gitlab.com/&lt;your-user&gt;/fdroiddata.git
+cd fdroiddata
+git checkout -b com.smartchef.app
+cp ../smartchef/fdroid/metadata/com.smartchef.app.yml metadata/
+HASH=$(git -C ../smartchef rev-parse &quot;$(sed -n &#39;s/^    commit: //p&#39; metadata/com.smartchef.app.yml)^{commit}&quot;)
+sed -i &quot;s/^    commit: .*/    commit: $HASH/&quot; metadata/com.smartchef.app.yml
+git add metadata/com.smartchef.app.yml
+git commit -m &quot;New app: SmartChef&quot;
+git push origin com.smartchef.app
+</code></pre>
+</li>
+<li><p>Open a merge request to <code>fdroid/fdroiddata</code> titled <strong>New app: SmartChef</strong>. The
+text to paste is in
+<a href="https://github.com/MGriot/smartchef/blob/master/docs/fdroid-submission.md">docs/fdroid-submission.md</a>.</p>
+</li>
+<li><p>Wait for the pipeline. It runs the same build as our workflow. Then answer the
+reviewer&#39;s questions in the merge request.</p>
+</li>
+</ol>
+<p>After the merge, F-Droid finds new versions by itself from the <code>v1.2.3</code> tags. You
+do not have to send anything again.</p>
+<h3 id="releasing-so-that-f-droid-can-reproduce-it"><a class="anchor" href="#releasing-so-that-f-droid-can-reproduce-it">Releasing so that F-Droid can reproduce it</a></h3>
+<p>F-Droid builds the app, compares the result with the APK on our GitHub release,
+and publishes ours if the two match. Users then get the same signature from both
+places and can switch without reinstalling. An APK built on Windows does not
+match, so the release APK comes from the workflow:</p>
+<ol>
+<li><p>Raise <code>versionCode</code> and <code>versionName</code> in <code>frontend/android/app/build.gradle</code>,
+add <code>fastlane/metadata/android/&lt;locale&gt;/changelogs/&lt;versionCode&gt;.txt</code>, and
+update the version, code and tag in the recipe.</p>
+</li>
+<li><p>Push the commit and its <code>v&lt;version&gt;</code> tag. The
+<a href="https://github.com/MGriot/smartchef/blob/master/.github/workflows/fdroid-build.yml">F-Droid build workflow</a> builds an
+unsigned APK and keeps it as the <code>unsigned-apk</code> artifact.</p>
+</li>
+<li><p>Download it and sign it on your own computer. The key never leaves it:</p>
+<pre><code class="language-bash">gh run download &lt;run-id&gt; -n unsigned-apk
+apksigner sign --ks release.jks --alignment-preserved \
+  --out SmartChef-&lt;version&gt;-android.apk com.smartchef.app_&lt;versionCode&gt;.apk
+</code></pre>
+</li>
+<li><p>Attach <code>SmartChef-&lt;version&gt;-android.apk</code> to the GitHub release. The name
+matters, because the recipe&#39;s <code>Binaries</code> line looks for it.</p>
+</li>
+</ol>
+<p>If a release goes out with an APK built some other way, nothing breaks for people
+who download it from GitHub, but F-Droid will skip that version.</p>
+<hr>
+<h2 id="our-own-repository"><a class="anchor" href="#our-own-repository">Our own repository</a></h2>
+<p>This works today, without a review. People add one address to their F-Droid app:</p>
+<pre><code>https://mgriot.github.io/smartchef/fdroid-repo/repo
+</code></pre>
+<p><a href="https://github.com/MGriot/smartchef/blob/master/.github/workflows/fdroid-repo.yml"><code>fdroid-repo.yml</code></a> builds and signs it from
+the APKs on the GitHub releases, every time a release is published. Until the key
+below exists, the workflow skips itself and the address does not answer.</p>
+<h3 id="setting-it-up-once"><a class="anchor" href="#setting-it-up-once">Setting it up, once</a></h3>
+<ol>
+<li><p>Create the repository&#39;s signing key. It is not the app&#39;s key:</p>
+<pre><code class="language-bash">keytool -genkeypair -v -keystore fdroid-repo-keystore.p12 -storetype PKCS12 \
+        -alias fdroid-repo -keyalg RSA -keysize 4096 -validity 10000
+</code></pre>
+<p>Keep a copy somewhere safe. If this key is lost, everyone has to remove the
+repository and add it again.</p>
+</li>
+<li><p>Add these under <strong>Settings → Secrets and variables → Actions</strong>:</p>
+<div class="table" tabindex="0" role="group"><table>
+<thead>
+<tr>
+<th>Secret</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>FDROID_KEYSTORE_B64</code></td>
+<td>the file in base64 (<code>base64 -w0 fdroid-repo-keystore.p12</code>)</td>
+</tr>
+<tr>
+<td><code>FDROID_KEYSTORE_PASS</code></td>
+<td>the store password</td>
+</tr>
+<tr>
+<td><code>FDROID_KEY_PASS</code></td>
+<td>the key password</td>
+</tr>
+<tr>
+<td><code>FDROID_KEY_ALIAS</code></td>
+<td>only if it is not <code>fdroid-repo</code></td>
+</tr>
+</tbody></table></div>
+<p>Avoid <code>&quot;</code> and <code>\</code> in the passwords.</p>
+</li>
+<li><p>Run the workflow once from <strong>Actions → F-Droid repository → Run workflow</strong>.</p>
+</li>
+</ol>
+<p>The <strong>dry_run</strong> option builds everything with a throwaway key and publishes
+nothing. Only APKs signed with the app&#39;s release key are included.</p>
+<hr>
+<h2 id="izzyondroid"><a class="anchor" href="#izzyondroid">IzzyOnDroid</a></h2>
+<p>Earlier versions of this page recommended it. Its
+<a href="https://izzyondroid.org/docs/general/AppInclusionPolicy/">inclusion policy</a> now
+rejects apps whose code was partly written by generative AI, and apps that
+integrate with the large AI services. SmartChef is both, so a request would be
+turned down.</p>
+<hr>
+<h2 id="signing-a-release-build-locally"><a class="anchor" href="#signing-a-release-build-locally">Signing a release build locally</a></h2>
+<p>For testing, or for a build that does not go through F-Droid. Create the app key
+once:</p>
+<pre><code class="language-bash">keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 \
+        -validity 10000 -alias release-alias
+</code></pre>
+<p>Copy <code>frontend/android/keystore.properties.example</code> to <code>keystore.properties</code> in
+the same folder and fill in the passwords. Git ignores both files. Then, with
+JDK 21:</p>
+<pre><code class="language-bash">cd frontend &amp;&amp; npm run build &amp;&amp; npx cap sync android
+cd android &amp;&amp; ./gradlew assembleRelease
+</code></pre>
+<p>Without a key the build still works and leaves the APK unsigned. Back the key up:
+Android only accepts an update signed with the same one, so losing it means every
+user has to reinstall.</p>
+
+<p><a href="https://github.com/MGriot/smartchef/blob/master/fdroid/README.md">View this page on GitHub</a></p></main></div>
+<script>if (matchMedia('(max-width:860px)').matches) document.querySelector('.side details').open = false;</script>
+<footer class="wrap foot"><span>SmartChef is free software under the MIT licence.</span><a href="privacy.html">Privacy</a><a href="https://github.com/MGriot/smartchef/issues">Report a problem</a></footer>
+</body>
+</html>

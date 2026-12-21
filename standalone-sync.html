@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sync without a server · SmartChef</title>
+<meta name="description" content="Folder, git, WebDAV and Dropbox, encryption, shared cookbooks">
+<link rel="canonical" href="https://mgriot.github.io/smartchef/standalone-sync.html">
+<meta property="og:title" content="Sync without a server · SmartChef">
+<meta property="og:description" content="Folder, git, WebDAV and Dropbox, encryption, shared cookbooks">
+<meta property="og:image" content="https://mgriot.github.io/smartchef/images/portions.webp">
+<link rel="icon" href="chef.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="wrap"><nav class="top"><a class="brand" href="./"><img src="chef.svg" width="32" height="32" alt="">SmartChef</a><a href="./#guides">Guides</a><a href="https://github.com/MGriot/smartchef">Source code</a></nav></div>
+<div class="wrap docs"><nav class="side" aria-label="Guides"><details open><summary>All guides</summary><ul><li><a href="importing.html">Getting recipes in and out</a></li><li><a href="standalone-sync.html" aria-current="page">Sync without a server</a></li><li><a href="android.html">The Android app</a></li><li><a href="server-setup.html">Running a server</a></li><li><a href="status.html">What works today</a></li><li><a href="architecture.html">How it is built</a></li><li><a href="fdroid.html">Publishing on F-Droid</a></li><li><a href="privacy.html">Privacy</a></li></ul></details></nav>
+<main id="main" class="prose"><h1 id="standalone-mode-and-multi-device-sync">Standalone mode and multi-device sync</h1>
+<p>No server, no database to run: the app keeps the whole library on the
+device and, if you want it on more than one device, replicates it through
+a folder or a git remote.</p>
+<p>The vocabulary used throughout this page — Sync Folder, Hidden Clone,
+Structured Merge, Conflict Policy — is defined once in
+<a href="https://github.com/MGriot/smartchef/blob/master/CONTEXT.md">CONTEXT.md</a>, and the decisions behind it in the
+<a href="https://github.com/MGriot/smartchef/blob/master/docs/adr/">ADRs</a>.</p>
+<hr>
+<h2 id="standalone-mode-windows--android-no-server"><a class="anchor" href="#standalone-mode-windows--android-no-server">Standalone Mode (Windows &amp; Android, No Server)</a></h2>
+<p>SmartChef runs <strong>fully offline, with no server at all</strong>: the Windows desktop app and the Android app can each keep their own local SQLite database, work indefinitely with zero connectivity, and — if you want more than one device — converge with each other through a shared folder using real git history instead of a central server.</p>
+<h3 id="building-the-apps"><a class="anchor" href="#building-the-apps">Building the apps</a></h3>
+<p>Ready-made installers are on the <a href="https://github.com/MGriot/smartchef/releases">Releases page</a>. To build your own, both come from the same <code>frontend/</code> React codebase via <a href="https://capacitorjs.com">Capacitor</a>:</p>
+<blockquote>
+<p><strong>Build prerequisite:</strong> <code>npm run build</code> regenerates the Material Symbols
+icon subset first (<code>prebuild</code> → <code>scripts/subset-material-symbols.py</code>),
+which needs Python with <code>fonttools</code> installed. Without them the build
+prints a warning and uses the committed <code>frontend/src/fonts/</code> copy, which
+is correct for the icons in the repo today — you only need Python if you
+have added new icon names to the source.</p>
+</blockquote>
+<p><strong>Windows</strong> (<code>frontend/electron/</code>, an Electron wrapper):</p>
+<pre><code class="language-bash">cd frontend
+npm install
+npm run electron:build
+</code></pre>
+<p>Produces an NSIS installer at <code>frontend/electron/dist/SmartChef Setup X.Y.Z.exe</code>.</p>
+<p><strong>Android</strong>:</p>
+<pre><code class="language-bash">cd frontend
+npx cap sync android
+cd android
+./gradlew assembleDebug
+</code></pre>
+<p>Produces <code>frontend/android/app/build/outputs/apk/debug/app-debug.apk</code> — install via <code>adb install app-debug.apk</code>, or transfer the file to the phone and open it directly (requires allowing &quot;install from unknown sources&quot;).</p>
+<blockquote>
+<p>The build needs <strong>JDK 21</strong>, and <code>gradlew</code> takes it from <code>JAVA_HOME</code>. If yours
+points at another version, set it for the one command:
+<code>JAVA_HOME=&quot;C:\Program Files\Microsoft\jdk-21.0.12.101-hotspot&quot; ./gradlew assembleDebug</code></p>
+</blockquote>
+<p>To try it on an emulator rather than a handset:</p>
+<pre><code class="language-bash">emulator -list-avds                     # pick one, or make one in Android Studio
+emulator -avd &lt;name&gt; -no-snapshot-load &amp;
+adb wait-for-device
+adb install -r frontend/android/app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n com.smartchef.app/.MainActivity
+</code></pre>
+<p>Signing a release APK and publishing on F-Droid are covered in
+<a href="fdroid.html">Publishing on F-Droid</a>.</p>
+<h3 id="something-to-look-at-on-first-run"><a class="anchor" href="#something-to-look-at-on-first-run">Something to look at on first run</a></h3>
+<p>A fresh install opens on an empty gallery. <a href="https://github.com/MGriot/smartchef/blob/master/samples/"><code>samples/</code></a> holds a real
+exported library — 46 recipes, 239 ingredients, the tag and technique
+catalogues — that loads through <strong>Account → Backup &amp; Restore → Restore from
+Backup</strong>. <a href="https://github.com/MGriot/smartchef/blob/master/samples/README.md"><code>samples/README.md</code></a> explains exactly what
+restoring does to a library you already have: it merges by id, never deletes,
+and is safe to run twice.</p>
+<h3 id="first-run-standalone-vs-server"><a class="anchor" href="#first-run-standalone-vs-server">First run: standalone vs. server</a></h3>
+<p>On first launch, both apps ask <strong>&quot;Connect to a server&quot;</strong> (the Tailscale setup described below), <strong>&quot;Use offline on this device,&quot;</strong> or <strong>&quot;I have a setup file.&quot;</strong> Choosing offline asks for a display name and an optional avatar — no password, since each device&#39;s local data is already private to whoever holds the device. The third option is for a device joining a household that is already set up — see <a href="#setup-files--configuring-a-second-device">Setup Files</a> below. It is offered only on this first-run screen, so a device that is already configured is never asked about it again.</p>
+<h3 id="household-profiles--more-than-one-person-sharing-a-standalone-library"><a class="anchor" href="#household-profiles--more-than-one-person-sharing-a-standalone-library">Household Profiles — more than one person sharing a standalone library</a></h3>
+<p>Standalone mode isn&#39;t limited to one name per device. <strong>Profiles</strong> (who&#39;s currently using the app — for labeling recipes you create and cooks you log) are their own synced entity, distinct from <strong>Local Storage</strong> and the <strong>Sync Folder</strong> below: a profile created on one device becomes pickable on every other device sharing the same Sync Folder, the same way a recipe or ingredient does.</p>
+<ul>
+<li><strong>Creating the first profile</strong>: the &quot;Use offline on this device&quot; screen asks for a name (+ optional avatar) and creates the first profile — same as any first-run today.</li>
+<li><strong>Joining an existing household</strong>: if you point a <em>new</em> device at a Sync Folder that already has profiles synced into it (choose the folder before finishing setup), the app syncs once and offers <strong>&quot;pick who you are&quot;</strong> instead of forcing a redundant new profile — pick an existing one, or still create a new one if this is genuinely a new person.</li>
+<li><strong>Switching who&#39;s using a shared device</strong>: Account → <strong>Switch Profile</strong> brings back the &quot;Who&#39;s cooking?&quot; picker without touching the local library, the Sync Folder, or any other profile — distinct from <strong>Log Out</strong>, which forgets this device&#39;s standalone setup entirely.</li>
+<li><strong>Each profile keeps its own interface language</strong>: Account → <strong>Languages</strong> → <em>Interface language</em>. Two people sharing one device no longer overwrite each other&#39;s choice, and the setting is remembered per profile rather than per device. It is separate from the <strong>recipe language</strong> (what recipes are read and written in), which was already per profile: the picker in the header still moves both at once, which is the right default, and this setting is the way to keep them apart — reading recipes in Italian with the app itself in English, say.</li>
+</ul>
+<p><img src="images/account-appearance.webp" alt="Appearance and languages in Account" loading="lazy"></p>
+<h3 id="getting-your-existing-recipes-into-a-fresh-standalone-install"><a class="anchor" href="#getting-your-existing-recipes-into-a-fresh-standalone-install">Getting your existing recipes into a fresh standalone install</a></h3>
+<p>If you already run the server-mode Docker stack with a real library built up, you don&#39;t have to re-create it by hand on a new standalone device:</p>
+<ol>
+<li>On the <strong>server-mode</strong> instance (the one with your data, e.g. <code>http://localhost:8888</code>), go to <strong>Account → Backup &amp; Restore → Export Backup</strong>. This downloads one JSON file containing your whole library — recipes, ingredients, tools, tags, ingredient categories, and cooking techniques, with all translations.</li>
+<li>On the <strong>new standalone device</strong> (Windows or Android), finish the offline first-run setup, then go to <strong>Account → Backup &amp; Restore → Restore from Backup</strong> and pick that same JSON file.</li>
+</ol>
+<p>Restoring is additive, not destructive, and safe to run more than once: every item is matched by its original id, so anything already present locally is left untouched rather than duplicated or overwritten — importing the same backup twice, or two backups that partially overlap, is a harmless no-op for whatever&#39;s already there.</p>
+<p><strong>Export Backup</strong> works the same way in standalone mode, with no connection, and makes the same kind of file. Folder Sync (below) keeps devices up to date continuously, but a backup is still worth having before a big change.</p>
+<h3 id="folder-sync--converging-multiple-standalone-devices"><a class="anchor" href="#folder-sync--converging-multiple-standalone-devices">Folder Sync — converging multiple standalone devices</a></h3>
+<p>Standalone devices never talk to each other directly, and never require both to be online at once. Local Storage — the live SQLite database + images every screen actually reads and writes — is always a fixed, per-platform location (<code>Documents/SmartChef</code> on Windows; a private app-data folder on Android), not something you pick. How devices actually exchange changes is a choice, set per device in <strong>Account → Sync &amp; sharing</strong> (or noted during first-run setup): <strong>Folder mode</strong> (the original design), <strong>Git Remote mode</strong>, <strong>WebDAV</strong> or <strong>Dropbox</strong> (both new sync engine only, see <a href="#the-new-sync-engine">below</a>).</p>
+<blockquote>
+<p><strong>Where the settings are.</strong> Account is split into sections. Everything on this page lives under <strong>Sync &amp; sharing</strong>, in a card grouped as <strong>Status</strong> (last sync, Sync Now, History), <strong>Where your library syncs</strong> (the mode and its login), <strong>How it syncs</strong> (engine, encryption, how often, conflict policy), <strong>Your devices</strong> (device name, other devices, Setup File) and a folded-away <strong>Troubleshooting</strong> (Resync All, Repair Local Data, Replace from Synced Data).</p>
+</blockquote>
+<p><strong>Folder mode</strong> points at a <em>separate</em> location — a plain local folder, a mapped network drive/SMB share, or a folder already kept in sync by <a href="https://syncthing.net">Syncthing</a>, OneDrive, Google Drive, or Dropbox&#39;s desktop client. On Android this is the system&#39;s folder picker (Storage Access Framework) instead, which can point at the same kinds of targets via whichever apps expose a folder handle to it — Syncthing is the most reliable option here, since the mainstream cloud-storage Android apps don&#39;t genuinely keep an arbitrary folder two-way synced the way their desktop clients do.</p>
+<p>Under the hood, a Folder-mode Sync Folder is a <strong>bare-style git remote</strong> — it only ever holds git objects and refs, never a checked-out working tree. Each device keeps its own private <strong>Hidden Clone</strong> (a real git repository, invisible in the UI, distinct from both Local Storage and the Sync Folder) where every local change gets committed. Syncing pulls the Hidden Clone against the Sync Folder over a hand-rolled object/ref transport (isomorphic-git&#39;s own fetch/push only speak HTTP, and a Sync Folder is just files on disk) before ever pushing — never the other way around, so a device can&#39;t overwrite the shared ref before it&#39;s looked at what&#39;s actually there — then pushes with a compare-and-swap check so a concurrent write from another device is detected and retried, not silently clobbered. Object transfers run several at a time (not strictly one-by-one) to keep sync fast even against a transport with real per-call overhead, like Android&#39;s Storage Access Framework — and if a device&#39;s own folder listing ever looks incomplete (the Google Drive/Android case above), it automatically falls back to downloading a single git-bundle-format snapshot instead of enumerating objects one by one, rather than merging against a silently partial view.</p>
+<p><strong>Git Remote mode</strong> points at a real git server instead — GitHub, GitLab, or self-hosted — reached over git&#39;s actual push/fetch protocol (Account → Sync &amp; sharing → Where your library syncs → Git Remote: repository URL, optional username, an access token). Unlike most git-in-the-browser tools, this doesn&#39;t need a CORS proxy for GitHub/GitLab — the request runs through native code (Electron&#39;s main process, or a small Android plugin), which was never subject to the browser&#39;s CORS policy in the first place, the same trick this app already uses for filesystem access. No file-sync tool is in the loop at all in this mode either way: the server owns atomic ref updates natively and always knows its own true object set, so the failure modes above (ref races, incomplete listings) don&#39;t apply. See <a href="https://github.com/MGriot/smartchef/blob/master/docs/adr/0004-git-remote-sync-mode.md">ADR 0004</a> for the full story, including the public CORS-proxy dead end this replaced.</p>
+<p>Both modes run <strong>Structured Merge</strong> — a field-by-field three-way merge, not git&#39;s textual merge — to reconcile whatever changed on both sides since they last agreed. A field genuinely edited on both devices becomes a <strong>Conflict</strong>, surfaced in its own list (<strong>Needs your attention</strong>, at the top of Account → Sync &amp; sharing) for you to resolve rather than silently auto-picked; everything else about that sync still finishes normally. Covers recipes (steps, ingredients, ingredient groups, tagged techniques included), ingredients, tools, tags, cooking techniques, and household profiles — deletions propagate as tombstones the same way any other edit does. Device-record tracking (&quot;Known Devices&quot;) is Folder-mode-only for now; Git Remote mode doesn&#39;t show it.</p>
+<p>Once two devices are pointed at the same Sync Folder or git remote — however it got that way — Account → <strong>Sync Now</strong> pushes local changes and pulls in whatever changed elsewhere; a recipe created on one device shows up on the other the next time both sync. The app syncs every time you open it, and open screens refresh with what arrived. How often it also happens in the background is also configurable there, per device — a value plus a unit (minutes/hours/days/weeks/months, e.g. &quot;every 3 days&quot;), not just minutes. The full commit history is browsable on either device at Account → Sync &amp; sharing → <strong>History</strong>. See <a href="https://github.com/MGriot/smartchef/blob/master/CONTEXT.md"><code>CONTEXT.md</code></a> for the full glossary of these terms and <a href="https://github.com/MGriot/smartchef/blob/master/docs/adr/"><code>docs/adr/</code></a> for the architecture decisions behind them.</p>
+<h3 id="setup-files--configuring-a-second-device"><a class="anchor" href="#setup-files--configuring-a-second-device">Setup Files — configuring a second device</a></h3>
+<p>Pointing the <em>second</em> device at the same place as the first means reproducing what the first one already knows, and in Git Remote mode that includes an access token: forty-odd characters of opaque base62, typed on a phone. A <strong>Setup File</strong> carries it instead.</p>
+<p>Account → Sync &amp; sharing → Your devices → <strong>Export Setup File</strong> asks for a passphrase and writes one file containing this device&#39;s Sync Mode, its auto-sync interval, its repository URL, username and access token (or WebDAV login), the sync engine, the library&#39;s encryption key and every shared cookbook it has joined. On the other device, choose <strong>&quot;I have a setup file&quot;</strong> on the first-run screen (or <strong>Use a Setup File</strong> in the same place later), pick the file, type the same passphrase, and the sync settings are filled in. In Git Remote mode the app then goes straight on to look for profiles the other devices have already synced, so the new device lands on &quot;pick who you are&quot; rather than being asked to invent a duplicate profile.</p>
+<p>Three things worth knowing:</p>
+<ul>
+<li><strong>The passphrase is the security.</strong> The file is AES-256-GCM with the key derived from your passphrase, in a format only SmartChef parses. There is no recovery — a forgotten passphrase means exporting again from the original device. A deliberate design choice, not an oversight: the alternative (a key built into the app, so the file just opens) ships that key inside every APK and installer, which would mean a leaked file gives up a token with write access to your library. <a href="https://github.com/MGriot/smartchef/blob/master/docs/adr/0005-encrypted-setup-file.md">ADR 0005</a> has the full argument.</li>
+<li><strong>The Sync Folder is not in it.</strong> A folder path on Windows and an Android folder permission are per-device handles that mean nothing anywhere else, so a Folder-mode device still picks its own folder after importing — the app says so rather than letting you discover it when nothing syncs.</li>
+<li><strong>It contains no recipes.</strong> A Setup File is configuration only; Backup &amp; Restore is what moves a library.</li>
+</ul>
+<p>The file is a real secret for as long as it exists, and it is not deleted after import — configuring several devices from one file is the normal case — so delete it yourself when you are done.</p>
+<h3 id="the-new-sync-engine"><a class="anchor" href="#the-new-sync-engine">The new sync engine</a></h3>
+<p>Since v1.15 each device can sync with one of two engines, chosen in <strong>Account → Sync &amp; sharing → How it syncs → Sync engine</strong>. Every device of a library should use the same one.</p>
+<div class="table" tabindex="0" role="group"><table>
+<thead>
+<tr>
+<th></th>
+<th>Classic (git)</th>
+<th>New engine</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>How it works</td>
+<td>Every save becomes a commit in the Hidden Clone; a sync fetches, merges whole entity files and pushes</td>
+<td>Each device keeps a small log of its own changes (one entry per changed field); a sync reads only what other devices added since last time and publishes its own</td>
+</tr>
+<tr>
+<td>Speed</td>
+<td>Slows as the library grows; a first sync of a large library on Android takes thousands of native calls</td>
+<td>A change is one or two small files; a new device starts from a snapshot of the whole library</td>
+</tr>
+<tr>
+<td>Where it syncs</td>
+<td>Sync Folder or git server</td>
+<td>Sync Folder, git server (its own <code>smartchef-v2</code> branch), <strong>WebDAV</strong> (Nextcloud, ownCloud, Koofr, a NAS…) or <strong>Dropbox</strong></td>
+</tr>
+<tr>
+<td>Privacy</td>
+<td>Readable by anyone who can open the folder or repository</td>
+<td><strong>Encrypted by default</strong> with a library key (AES-GCM); photos are stored under keyed names</td>
+</tr>
+<tr>
+<td>Shared cookbooks</td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>History</td>
+<td>Full git history</td>
+<td>Every field change with its time and device; segments older than six months that every device has read are folded into snapshots</td>
+</tr>
+</tbody></table></div>
+<p>The new engine carries more than the classic one: since v1.20 it also syncs the <strong>planner, shopping lists, pantry, collections and cook log</strong>.</p>
+<p>Conflicts follow the same rules in both: the newest edit to a field wins, and with the <strong>Ask me</strong> policy a field changed on two devices that had not seen each other&#39;s edit waits in <em>Needs your attention</em>.</p>
+<p><strong>Switching.</strong> Make a backup first (Data &amp; storage → Backup &amp; Restore). Pick <em>New engine</em> on one device: it syncs once with the classic engine, publishes the whole library in the new format, then syncs with it. Do the other devices one at a time. Switching back is possible (except on WebDAV or Dropbox, which only the new engine speaks).</p>
+<p><strong>Dropbox.</strong> Choose <em>Dropbox</em> as the sync mode, press <strong>Open Dropbox</strong> to allow SmartChef, then paste the code Dropbox shows you. Only a refresh token is kept on the device. The library lives in <code>Apps/SmartChef</code> in your Dropbox — SmartChef can see nothing else there — encrypted like any other store, and the Setup File carries the sign-in to your other devices. Builds made without a built-in app key (<code>VITE_DROPBOX_APP_KEY</code>) ask for one: create an app in the <a href="https://www.dropbox.com/developers/apps">Dropbox App Console</a> with <em>App folder</em> access and the <code>files.content.read</code>, <code>files.content.write</code> and <code>files.metadata.read</code> permissions, and paste its App key.</p>
+<p><strong>The encryption key.</strong> With encryption on, the first device to sync creates the library key. <strong>How it syncs → Encryption</strong> shows it as a recovery key to copy somewhere safe; the Setup File carries it to new devices. Without it, nobody — including you — can read the synced copy. A library created with encryption off stays readable.</p>
+<p>The design, and why it replaces the git-based merge, is in <a href="https://github.com/MGriot/smartchef/blob/master/docs/plans/2026-11-01-sync-v2-change-log.md"><code>docs/plans/2026-11-01-sync-v2-change-log.md</code></a>.</p>
+<h3 id="shared-cookbooks--recipes-in-sync-with-other-people"><a class="anchor" href="#shared-cookbooks--recipes-in-sync-with-other-people">Shared cookbooks — recipes in sync with other people</a></h3>
+<p>A <strong>shared cookbook</strong> keeps recipes in sync, both ways, between <em>separate</em> libraries — yours and a partner&#39;s, a family&#39;s, a friend&#39;s — while each library keeps its own ingredients, tools, ratings and settings. It needs the new sync engine.</p>
+<ol>
+<li><strong>Create:</strong> Account → Sync &amp; sharing → <strong>Shared cookbooks → New cookbook</strong>. It lives in a place every member can write to: a <strong>WebDAV folder</strong> (a Nextcloud public link with edit rights works for everyone without sharing your own login) or a <strong>git repository</strong> with the members as collaborators (the cookbook gets its own branch). Encrypted by default.</li>
+<li><strong>Invite:</strong> <strong>Invite</strong> saves a <code>.scinvite</code> file protected by a passphrase. It carries the cookbook&#39;s key and the storage login, so send the file one way and the passphrase another.</li>
+<li><strong>Join:</strong> the other person uses <strong>Join with an invite</strong>, picks the file, types the passphrase, and may replace the storage login with their own.</li>
+<li><strong>Share a recipe:</strong> on the recipe, <strong>Share → Shared cookbook…</strong>. Sub-recipes go in with it.</li>
+</ol>
+<p>What each library keeps to itself:</p>
+<ul>
+<li><strong>Its catalog.</strong> A shared recipe&#39;s ingredients, tools and techniques are matched by exact name, translation, synonym or plural to the receiving library&#39;s own; a new one is created only when nothing matches, under the same id on every device of that library, so no duplicates appear.</li>
+<li><strong>Personal fields.</strong> Rating and times cooked sync only between a library&#39;s own devices. Times cooked is counted from the cook log on each device, so cooks logged on two devices at the same time add up.</li>
+</ul>
+<p>Edits made at the same time by two members go through the same conflict rules as two of your own devices. <strong>Taking a recipe out</strong>, or <strong>leaving</strong> the cookbook, keeps a private copy; <strong>deleting</strong> a shared recipe deletes it for every member. Removing a member means starting a new cookbook — with no server, a key already handed out cannot be taken back. Each of your devices joins separately, or all at once through the Setup File.</p>
+<hr>
+<hr>
+<h2 id="sync-in-server-mode"><a class="anchor" href="#sync-in-server-mode">Sync in server mode</a></h2>
+<p>Two independent mechanisms exist — worth being precise about which one actually does what:</p>
+<p><strong>Folder-based sync (the one that works).</strong> Each device writes a full-library snapshot (<code>smartchef-&lt;deviceId&gt;.json</code>) into a shared folder — a plain local folder, or one kept in sync by a desktop client like OneDrive/Google Drive. On every cycle, a device reads every <em>other</em> device&#39;s file and merges each row in by id, last-write-wins on <code>updated_at</code>. No central server, no pairing handshake. Enable it with <code>SYNC_ENABLED=true</code> + <code>SYNC_FOLDER_HOST_PATH</code> in <code>docker/.env</code>; status, peer list, and a manual &quot;Sync Now&quot; (with a per-entity change summary) are on the <strong>Account</strong> page. The same snapshot format also powers the <strong>Backup &amp; Restore</strong> feature (manual export/import, independent of sync being enabled) and the native app&#39;s offline read cache.</p>
+<p><em>This is the server-mode mechanism, backed by the Docker/Postgres backend.</em> <strong>Standalone mode</strong> (no server at all — see <a href="#standalone-mode-windows--android-no-server">above</a>) has its own, separate Folder Sync built on real git commit history (<code>frontend/src/lib/sync/gitSync.ts</code>, via <code>isomorphic-git</code>) instead of snapshot files — same LWW-by-<code>updated_at</code> idea, different implementation, since there&#39;s no backend process to run the sync loop.</p>
+<p><strong>CRDT vector-clock P2P (<code>/api/sync/*</code>, removed).</strong> An earlier, more ambitious design — direct device-to-device sync with field-level conflict detection via vector clocks. No mutating route ever logged a local edit into the operation log, so there was nothing real for peers to exchange, and it was superseded by folder-based sync. Its endpoints sat outside the auth gate and accepted writes from anyone, so it was removed in October 2026 (<a href="https://github.com/MGriot/smartchef/blob/master/docs/cleanup-audit-2026-10.md">cleanup audit</a>, OBS-01). The <code>crdt_operations</code> table and <code>crdt_clock</code> columns remain in the schema but nothing syncs through them.</p>
+<p><strong>Native app offline editing.</strong> Separate again from both of the above: the Android app keeps a local SQLite cache of the whole library and a write outbox for edits made without connectivity, replayed against the real API on reconnect — see <code>frontend/src/lib/api.ts</code>, <code>offlineStore.ts</code>, <code>offlineSync.ts</code>.</p>
+
+<p><a href="https://github.com/MGriot/smartchef/blob/master/docs/standalone-sync.md">View this page on GitHub</a></p></main></div>
+<script>if (matchMedia('(max-width:860px)').matches) document.querySelector('.side details').open = false;</script>
+<footer class="wrap foot"><span>SmartChef is free software under the MIT licence.</span><a href="privacy.html">Privacy</a><a href="https://github.com/MGriot/smartchef/issues">Report a problem</a></footer>
+</body>
+</html>

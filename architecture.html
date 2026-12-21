@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How it is built · SmartChef</title>
+<meta name="description" content="Project layout, API and the engine that scales recipes">
+<link rel="canonical" href="https://mgriot.github.io/smartchef/architecture.html">
+<meta property="og:title" content="How it is built · SmartChef">
+<meta property="og:description" content="Project layout, API and the engine that scales recipes">
+<meta property="og:image" content="https://mgriot.github.io/smartchef/images/portions.webp">
+<link rel="icon" href="chef.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="wrap"><nav class="top"><a class="brand" href="./"><img src="chef.svg" width="32" height="32" alt="">SmartChef</a><a href="./#guides">Guides</a><a href="https://github.com/MGriot/smartchef">Source code</a></nav></div>
+<div class="wrap docs"><nav class="side" aria-label="Guides"><details open><summary>All guides</summary><ul><li><a href="importing.html">Getting recipes in and out</a></li><li><a href="standalone-sync.html">Sync without a server</a></li><li><a href="android.html">The Android app</a></li><li><a href="server-setup.html">Running a server</a></li><li><a href="status.html">What works today</a></li><li><a href="architecture.html" aria-current="page">How it is built</a></li><li><a href="fdroid.html">Publishing on F-Droid</a></li><li><a href="privacy.html">Privacy</a></li></ul></details></nav>
+<main id="main" class="prose"><h1 id="how-smartchef-is-put-together">How SmartChef is put together</h1>
+<p>What lives where, what the API offers, and the two pieces of machinery
+that are not obvious from the folder names.</p>
+<hr>
+<h2 id="project-structure"><a class="anchor" href="#project-structure">Project structure</a></h2>
+<pre><code>smartchef/
+├── docker/
+│   ├── docker-compose.yml              # PostgreSQL + Backend + Frontend + MCP + Ollama
+│   └── .env.example                    # Environment variables (copy to docker/.env)
+├── docker-compose.yml                  # Thin root-level entrypoint, includes docker/docker-compose.yml
+├── db/
+│   └── migrations/                     # Sequential SQL migrations — full schema history
+├── shared/
+│   └── types/index.ts                  # Shared TypeScript types (backend ⇄ frontend ⇄ MCP)
+├── backend/
+│   ├── src/
+│   │   ├── db/pool.ts                  # PostgreSQL connection pool
+│   │   ├── middleware/requireAuth.ts   # Session-cookie auth guard (mounted on all of /api except /api/auth)
+│   │   ├── routes/
+│   │   │   ├── recipes.ts              # Recipe CRUD, portion scaling, LLM parse, cook-sequence, nutrition
+│   │   │   ├── ingredients.ts          # Ingredients, categories, tools, units
+│   │   │   ├── techniques.ts           # Cooking techniques library
+│   │   │   ├── tags.ts                 # Managed tag catalog + auto-tagging rules
+│   │   │   ├── collections.ts          # Freeform recipe collections
+│   │   │   ├── menus.ts                # Weekly meal planner
+│   │   │   ├── shopping.ts             # Shopping list generation + Markdown export
+│   │   │   ├── auth.ts                 # Login/setup, multi-user (admin-invited), LLM provider config (session JWT cookie)
+│   │   │   ├── share.ts                # Export/import a recipe or collection as a portable file
+│   │   │   ├── publicShare.ts          # Public share links: an authenticated owner half, plus the app&#39;s only unauthenticated router
+│   │   │   ├── pantry.ts               # Pantry CRUD (per account)
+│   │   │   ├── sync-folder.ts          # Multi-device sync via a shared folder + native offline snapshot pull
+│   │   │   ├── backup.ts               # Manual whole-library backup export/import
+│   │   │   ├── cook-log.ts             # Cook-history calendar (GET /cook-log?from=&amp;to=)
+│   │   │   ├── geocode.ts              # Nominatim proxy for free-text region geocoding
+│   │   │   └── uploads.ts              # Image uploads (multer + sharp)
+│   │   ├── services/
+│   │   │   ├── matrioska.engine.ts     # ⭐ Recursive portion scaling across nested sub-recipes (incl. weight/volume-based sub-recipe yield)
+│   │   │   ├── llm.parser.ts           # Provider dispatch (Ollama/Anthropic/Gemini/OpenAI) — recipe extraction, translation, ingredient-name translation
+│   │   │   ├── llm.providers.ts        # Anthropic/Gemini/OpenAI API clients
+│   │   │   ├── crypto.service.ts       # AES-256-GCM encrypt/decrypt for stored LLM API keys
+│   │   │   ├── ingredient.matcher.ts   # Fuzzy match LLM output → DB (Levenshtein), auto-creates missing ones
+│   │   │   ├── tags.service.ts         # Ingredient-driven auto-tagging
+│   │   │   ├── nutrition.service.ts    # Per-serving nutrition calculation
+│   │   │   ├── pantry.service.ts       # Pantry rows + &quot;what can I cook?&quot; matching
+│   │   │   ├── importCatalog.service.ts # Library names for the import prompt to reuse instead of coining fresh wording (standalone twin: frontend/src/services/importCatalog.local.ts)
+│   │   │   ├── folder-sync.service.ts  # Whole-library snapshot export/merge (multi-device sync + backups)
+│   │   │   └── device-identity.service.ts
+│   │   └── index.ts                    # Express entry point
+│   └── Dockerfile
+├── mcp/
+│   ├── src/
+│   │   ├── backendClient.ts            # HTTP client against the backend REST API
+│   │   ├── tools.ts                    # MCP tool definitions
+│   │   └── index.ts                    # Entry point (Express + Streamable HTTP transport)
+│   └── Dockerfile
+└── frontend/
+    ├── src/
+    │   ├── pages/
+    │   │   ├── Home.tsx                 # Gallery: search/filters, sort, adjustable grid density, Collections tab
+    │   │   ├── RecipeCreate.tsx         # New recipe editor
+    │   │   ├── RecipeDetail.tsx         # View/edit + Matrioska portion calculator + kitchen mode
+    │   │   ├── RecipeImport.tsx         # AI import wizard (URL / raw text / portable-file import)
+    │   │   ├── LibraryIngredients.tsx   # Ingredients + categories + translations
+    │   │   ├── LibraryTools.tsx / LibraryUnits.tsx / LibraryTechniques.tsx / LibraryTags.tsx
+    │   │   ├── Planner.tsx              # Weekly meal planner (drag-and-drop, @dnd-kit)
+    │   │   ├── Pantry.tsx               # What&#39;s in the house + &quot;what can I cook right now?&quot;
+    │   │   ├── Atlas.tsx                # Recipes on a world map, by region
+    │   │   ├── ShoppingList.tsx         # Shopping list
+    │   │   ├── CollectionDetail.tsx     # Recipe collection view
+    │   │   ├── CookHistory.tsx          # Cook-history month calendar
+    │   │   ├── Login.tsx / Account.tsx  # Auth + account settings (avatar presets, LLM provider), Backup &amp; Restore, Multi-Device Sync
+    │   │   ├── ManageUsers.tsx          # Admin-only: invite/list/remove instance users
+    │   │   └── ServerConnect.tsx        # Native-app-only: connect to a remote SmartChef server
+    │   ├── lib/importMatching.ts         # Merges fuzzy name matches with the AI&#39;s catalog claim for the import Review Matches step
+    │   ├── lib/unitConvert.ts            # Display-only unit/temperature/tin-size conversion — never written back
+    │   ├── lib/cookTimers.ts             # Step timers, module-level so leaving cook mode doesn&#39;t cancel the roast
+    │   ├── lib/zipReader.ts              # Minimal zip/gzip reader for migration archives (DecompressionStream)
+    │   ├── hooks/useWakeLock.ts          # Keeps the screen awake in cook mode, re-acquired on visibilitychange
+    │   ├── services/recipeStructuredData.ts  # schema.org JSON-LD / microdata recipe extraction, tried before any LLM
+    │   ├── services/pageFetcher.ts       # Fetches a page&#39;s HTML via the backend or the native bridge
+    │   ├── services/migration/           # Paprika/Mealie/Crouton/Mela/Nextcloud/CopyMeThat importers, PDF text and on-device OCR
+    │   ├── services/pantry.local.ts      # Standalone pantry + filter-by-pantry
+    │   ├── components/Modal.tsx          # Shared dialog shell — pinned header/footer, one scrolling body, Escape stack, scroll lock
+    │   ├── components/Form.tsx           # Field/section/translation-row primitives the dialogs are built from
+    │   ├── fonts/                        # Generated Material Symbols subset (see scripts/subset-material-symbols.py)
+    │   ├── lib/api.ts                   # apiFetch — same-origin on web, absolute+cookie&#39;d on native, offline fallback/outbox, routes to standalone mode&#39;s local router when active
+    │   ├── lib/offlineStore.ts          # Native SQLite cache + write outbox (server-mode Android&#39;s offline read cache)
+    │   ├── lib/countries.ts             # Country code → centroid lat/lng for the region map
+    │   ├── lib/standalone.ts            # Standalone-mode profile (display name, no password) + first-run init
+    │   ├── lib/electronBridge.ts        # Renderer-side helpers for Electron&#39;s IPC bridge (folder picker, fs primitives)
+    │   ├── lib/gitfs.ts                 # isomorphic-git fs adapter — @capacitor/filesystem on Android, IPC-to-main-process on Electron
+    │   ├── lib/sync/gitSync.ts          # Folder Sync engine: git commit/pull + LWW merge for standalone mode
+    │   ├── db/local.ts                  # Local SQLite datastore (standalone mode) — same query/queryOne/withTransaction shape as backend/src/db/pool.ts
+    │   ├── services/*.local.ts          # Standalone-mode ports of the backend routes (recipes, ingredients/units/tools, backup import) — called directly, no HTTP layer
+    │   ├── services/localRouter.ts      # Dispatches apiFetch calls to the *.local.ts services when standalone mode is active
+    │   ├── components/AppLayout.tsx     # Shared header + sidebar navigation
+    │   ├── components/RegionPicker.tsx   # Recipe geolocation chip picker
+    │   ├── components/RegionsMap.tsx / AtlasMap.tsx  # Lazy shells; the Leaflet map and its 739 KB of country boundaries live in the *View.tsx files behind them
+    │   └── store/app.store.ts           # Global state (Zustand)
+    ├── scripts/subset-material-symbols.py  # Cuts the 3.9 MB icon font down to the ~350 icons the app names (run by `prebuild`)
+    ├── android/                         # Capacitor Android project (native wrapper, see below)
+    ├── electron/                        # Capacitor Electron project — the Windows desktop app (standalone mode section below)
+    ├── nginx.conf                       # SPA routing + API proxy
+    └── vite.config.ts
+</code></pre>
+<hr>
+<h2 id="api-routes"><a class="anchor" href="#api-routes">API Routes</a></h2>
+<p>All routes below live under <code>/api</code> and (aside from <code>/api/auth/*</code>) require an authenticated session cookie. This is a resource-level overview, not an exhaustive endpoint list — see <code>backend/src/routes/*.ts</code> for the full set.</p>
+<div class="table" tabindex="0" role="group"><table>
+<thead>
+<tr>
+<th>Base path</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/api/auth</code></td>
+<td>First-run setup, username/password login, logout, account settings (incl. LLM provider config), admin-only user management (<code>/users</code>)</td>
+</tr>
+<tr>
+<td><code>/api/recipes</code></td>
+<td><code>/ai-check</code>, <code>/ai-merge</code> (merge a pasted text into the editor&#39;s draft) and <code>/translate-preview</code> (AI translation returned unsaved) are standalone-only, answered by <code>localRouter.ts</code>; <code>?q=&amp;tag=&amp;tags=&amp;ingredientCategories=&amp;regions=&amp;difficulty=&amp;sort=&amp;seasonalOnly=&amp;seasonalMonth=</code>, <code>/:id/portions?servings=N</code> (Matrioska), <code>/:id/cook-sequence</code>, <code>/:id/nutrition</code>, <code>/:id/rating</code>, <code>/:id/cooked</code>, <code>/:id/translate/:lang</code> (AI translation), <code>/:id/collections</code>, <code>/parse</code> (AI import), <code>/filter-by-pantry</code> (which recipes the pantry can cover, resolved through nested sub-recipes)</td>
+</tr>
+<tr>
+<td><code>/api/ingredients</code></td>
+<td>Ingredients (incl. <code>seasonalMonths</code>), <code>/categories</code>, nested <code>/api/units</code>, <code>/api/tools</code></td>
+</tr>
+<tr>
+<td><code>/api/techniques</code></td>
+<td>Cooking techniques library</td>
+</tr>
+<tr>
+<td><code>/api/tags</code></td>
+<td>Managed tag catalog</td>
+</tr>
+<tr>
+<td><code>/api/collections</code></td>
+<td>Freeform recipe collections</td>
+</tr>
+<tr>
+<td><code>/api/menus</code></td>
+<td>Weekly meal planner</td>
+</tr>
+<tr>
+<td><code>/api/shopping</code></td>
+<td>Shopping list generation, item check-off, Markdown export</td>
+</tr>
+<tr>
+<td><code>/api/pantry</code></td>
+<td>What&#39;s in the cupboard: list, upsert by ingredient, remove</td>
+</tr>
+<tr>
+<td><code>/api/share</code></td>
+<td>Export/import a recipe, bulk recipes, or a collection as a portable <code>.smartchef.json</code> file; <code>/links/:recipeId</code> creates, reads and revokes a public share link</td>
+</tr>
+<tr>
+<td><code>/api/public</code></td>
+<td><strong>The only unauthenticated read path.</strong> <code>/recipes/:token</code> returns an allowlisted projection of one shared recipe; <code>/r/:token</code> is a server-rendered HTML page, so a link pasted into a chat gets a real preview</td>
+</tr>
+<tr>
+<td><code>/api/sync-folder</code></td>
+<td>Multi-device sync status/trigger + native app&#39;s offline-cache snapshot pull</td>
+</tr>
+<tr>
+<td><code>/api/backup</code></td>
+<td>Manual whole-library backup export/import</td>
+</tr>
+<tr>
+<td><code>/api/cook-log</code></td>
+<td>Cook-history calendar (<code>GET ?from=&amp;to=</code>), backing the &quot;I cooked this&quot; log</td>
+</tr>
+<tr>
+<td><code>/api/geocode</code></td>
+<td>Server-side Nominatim proxy for free-text region geocoding (cached)</td>
+</tr>
+<tr>
+<td><code>/api/uploads</code></td>
+<td>Image uploads</td>
+</tr>
+<tr>
+<td><code>/health</code></td>
+<td>DB + Ollama status (no auth required)</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="quantities-density-and-recipe-text"><a class="anchor" href="#quantities-density-and-recipe-text">Quantities, density and recipe text</a></h2>
+<ul>
+<li><strong>Quantities</strong> are stored as plain decimals (<code>REAL</code> / <code>NUMERIC(10,4)</code>). The editor accepts fractions and mixed numbers (<code>lib/ingredientAmount.ts</code> <code>parseQuantityStrict</code>), and every display chooses its form after scaling (<code>formatQuantity</code>: kitchen fractions for spoons, cups and pieces, decimals for g/ml), so the same 1.5 reads “1 ½ cup” and “1.5 kg”.</li>
+<li><strong>Density</strong> (<code>ingredients.density_g_per_ml</code>) existed in Postgres from the start; standalone gained the column in 1.14 (<code>addColumnIfMissing</code>) and it is on the ingredient sync allowlist (<code>conflicts.local.ts</code>). An update that omits it leaves it alone (<code>CASE WHEN</code> in both routes), so older callers cannot wipe it. <code>lib/unitConvert.ts</code> <code>toGrams()</code> converts a volume through it; the recipe scaler&#39;s <code>weightHint()</code> turns that into the small “≈ 120 g” line.</li>
+<li><strong>Markdown</strong> in recipe text is a deliberately small subset parsed by <code>lib/markdown.ts</code> and rendered by <code>components/MarkdownText.tsx</code> as React elements — there is no <code>dangerouslySetInnerHTML</code> anywhere, so text arriving by sync, share or import can never inject markup. <code>RenderStepText</code> passes the step-reference regex so <code>{{ing:N}}</code> tokens are swapped for placeholders before parsing and rendered as references afterwards.</li>
+</ul>
+<hr>
+<h2 id="matrioska-engine"><a class="anchor" href="#matrioska-engine">Matrioska Engine</a></h2>
+<p>Recipes can be nested infinitely. The engine recursively resolves every sub-recipe and aggregates ingredients scaled to the requested number of portions:</p>
+<pre><code>Gala Dinner (×10 people)
+├── 500g   Egg pasta              ← plain ingredient  (×10/4 = ×2.5)
+├── 3 srv  Mother Sauce           ← nested sub-recipe
+│   ├── 1500g  Tomatoes           ← resolved: 500g × 3
+│   └── 150ml  Olive oil          ← resolved: 50ml × 3
+└── to taste  Salt                ← vague quantity → warning
+</code></pre>
+<pre><code class="language-bash">GET /api/recipes/:id/portions?servings=10
+</code></pre>
+<hr>
+<h2 id="mcp-server"><a class="anchor" href="#mcp-server">MCP Server</a></h2>
+<p>A separate service (its own <code>package.json</code>, Dockerfile, and container — it doesn&#39;t run inside the backend process) exposes the recipe library via <a href="https://modelcontextprotocol.io">Model Context Protocol</a>, so an AI assistant can read and create recipes directly.</p>
+<ul>
+<li>Endpoint: <code>POST http://localhost:3002/mcp</code> (Streamable HTTP transport, stateless — each request opens its own MCP session)</li>
+<li>Doesn&#39;t touch the database directly: it calls the backend&#39;s own REST routes (<code>BACKEND_URL</code>, defaulting to <code>http://backend:3000</code> inside Docker)</li>
+</ul>
+<p>Exposed tools:</p>
+<div class="table" tabindex="0" role="group"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>list_recipes</code></td>
+<td>Search/filter recipes (query, tag, difficulty, components)</td>
+</tr>
+<tr>
+<td><code>get_recipe</code></td>
+<td>Full detail of a recipe (ingredients, steps, tools, techniques)</td>
+</tr>
+<tr>
+<td><code>scale_recipe_portions</code></td>
+<td>Matrioska engine: recalculates quantities for N portions, resolving nested sub-recipes</td>
+</tr>
+<tr>
+<td><code>create_recipe</code></td>
+<td>Creates a new recipe with ingredients (incl. groups), steps (incl. tagged techniques), tools, storage instructions and tips</td>
+</tr>
+<tr>
+<td><code>update_recipe</code></td>
+<td>Updates an existing recipe&#39;s fields</td>
+</tr>
+<tr>
+<td><code>delete_recipe</code></td>
+<td>Deletes a recipe</td>
+</tr>
+<tr>
+<td><code>list_ingredients</code> / <code>list_ingredient_categories</code></td>
+<td>Browse the pantry</td>
+</tr>
+<tr>
+<td><code>list_units</code></td>
+<td>Units of measure and conversion factors</td>
+</tr>
+<tr>
+<td><code>list_tools</code></td>
+<td>Kitchen tools</td>
+</tr>
+<tr>
+<td><code>list_techniques</code></td>
+<td>Cooking techniques library</td>
+</tr>
+</tbody></table></div>
+<p>To connect it to an MCP client (e.g. Claude Desktop) that requires a stdio transport, use a proxy like <a href="https://www.npmjs.com/package/mcp-remote"><code>mcp-remote</code></a> pointed at <code>http://localhost:3002/mcp</code>.</p>
+<hr>
+<hr>
+<h2 id="loading-one-piece-at-a-time"><a class="anchor" href="#loading-one-piece-at-a-time">Loading, one piece at a time</a></h2>
+<p>Two views read a list that can be slow to arrive, and both follow the same
+rule: show what this device already has, ask for the fresh copy behind it,
+and let the result land in pieces rather than behind a spinner.</p>
+<p><strong>Discover</strong> (<code>frontend/src/services/feeds.ts</code>) keeps one entry per feed in
+memory and in <code>localStorage</code> (<code>smartchef.discover.cache</code>). <code>peekDiscover</code>
+returns whatever is held, up to a week old, so the view paints on its first
+frame. <code>loadDiscover</code> then fetches only the feeds that are missing or older
+than 15 minutes (all of them on <em>Refresh</em>), empty ones first, three at a
+time, and reports each one as it settles together with a done/total count.
+Two loads that overlap share one request per site. A failed fetch keeps the
+older copy and records no error while a copy exists. The cache is read once
+and written back after a short pause, pruning entries past a week, rather
+than re-parsing the whole blob for every feed.</p>
+<p><strong>The gallery</strong> (<code>frontend/src/lib/galleryCache.ts</code>) remembers the last list
+per query (language, search, tags, categories, regions, seasonal, sort; the
+key ignores the order filters were picked in). The unfiltered list is also
+stored so a restart is not an empty screen. The request always goes out, so
+a sync is never hidden; the cached list is only what shows until it lands.
+Changing a filter keeps the previous cards on screen, dimmed, and a stale
+response is dropped. Cards are mounted twelve at first, then eight every 50 ms,
+and a refresh of the same query never hides cards already showing.</p>
+<hr>
+<h2 id="one-layout-every-width"><a class="anchor" href="#one-layout-every-width">One layout, every width</a></h2>
+<p>There is no separate mobile build and no separate mobile routes: the same
+components render from a 375px phone to a desktop window, and the places
+where that is not merely a matter of stacking are worth knowing about.</p>
+<p>The header keeps to one row at every width. Between roughly 1024px and
+1280px there is not room for all eight destinations <em>and</em> the page&#39;s own
+actions, so the three least-frequent ones (History, Import, Library) stay
+in the menu until there is — rather than letting the labels wrap the header
+onto two lines, which is what used to happen, and which was worst in
+Italian, French and Spanish where the labels are longest.</p>
+<p><img src="images/header-compact.webp" alt="The header at a narrow desktop width" loading="lazy"></p>
+<p>Below <code>lg</code>, a page&#39;s own actions leave the header entirely and become a
+floating button that fans them onto an arc
+(<code>frontend/src/components/FloatingActionBar.tsx</code>). That component carries
+one constraint worth repeating: nothing wrapping its children may use a
+<code>transform</code>, a <code>filter</code> or a <code>backdrop-filter</code>, because each of those makes
+the wrapper a containing block for <code>position: fixed</code> descendants — and the
+share and collection popovers inside those very buttons are fixed.</p>
+<p>In landscape the gallery uses the extra width rather than stretching one
+column across it.</p>
+<img src="images/phone-landscape.webp" width="420" alt="The gallery on a phone in landscape" />
+
+<p><a href="https://github.com/MGriot/smartchef/blob/master/docs/architecture.md">View this page on GitHub</a></p></main></div>
+<script>if (matchMedia('(max-width:860px)').matches) document.querySelector('.side details').open = false;</script>
+<footer class="wrap foot"><span>SmartChef is free software under the MIT licence.</span><a href="privacy.html">Privacy</a><a href="https://github.com/MGriot/smartchef/issues">Report a problem</a></footer>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Getting recipes in and out · SmartChef</title>
+<meta name="description" content="Links, photos, PDFs and other recipe apps">
+<link rel="canonical" href="https://mgriot.github.io/smartchef/importing.html">
+<meta property="og:title" content="Getting recipes in and out · SmartChef">
+<meta property="og:description" content="Links, photos, PDFs and other recipe apps">
+<meta property="og:image" content="https://mgriot.github.io/smartchef/images/portions.webp">
+<link rel="icon" href="chef.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="wrap"><nav class="top"><a class="brand" href="./"><img src="chef.svg" width="32" height="32" alt="">SmartChef</a><a href="./#guides">Guides</a><a href="https://github.com/MGriot/smartchef">Source code</a></nav></div>
+<div class="wrap docs"><nav class="side" aria-label="Guides"><details open><summary>All guides</summary><ul><li><a href="importing.html" aria-current="page">Getting recipes in and out</a></li><li><a href="standalone-sync.html">Sync without a server</a></li><li><a href="android.html">The Android app</a></li><li><a href="server-setup.html">Running a server</a></li><li><a href="status.html">What works today</a></li><li><a href="architecture.html">How it is built</a></li><li><a href="fdroid.html">Publishing on F-Droid</a></li><li><a href="privacy.html">Privacy</a></li></ul></details></nav>
+<main id="main" class="prose"><h1 id="getting-recipes-in-and-out">Getting recipes in, and out</h1>
+<p>Importing from a website, a photo, a scan or a voice note; cooking from
+what is already in the cupboard; and sharing a single recipe with someone
+who has no account.</p>
+<hr>
+<h2 id="bringing-recipes-in-from-elsewhere"><a class="anchor" href="#bringing-recipes-in-from-elsewhere">Bringing recipes in from elsewhere</a></h2>
+<p>The Import screen has four ways in, and they are tried in order of how much
+they can be trusted.</p>
+<p><strong>A URL.</strong> Most recipe sites publish their recipe as schema.org JSON-LD or
+microdata, which is the actual structured data behind the page — exact
+quantities, units, yields and ISO-8601 times. SmartChef reads that first and
+only falls back to the LLM when a page has neither. That is not a small
+difference: the LLM path truncates the page to fit a context window and
+spends minutes of CPU inference, where the structured path is a parse.</p>
+<p><strong>A file exported from another app.</strong> Paprika (<code>.paprikarecipes</code>), Mealie,
+Crouton, Mela, Nextcloud Cookbook and CopyMeThat, plus bare schema.org JSON.
+Zip and gzip archives are unpacked in the browser.</p>
+<p><strong>A PDF.</strong> Text is extracted directly when the file has a text layer.</p>
+<p><strong>A photo.</strong> OCR runs on your own device via Tesseract — no image is
+uploaded anywhere. The language model for a language is downloaded once
+(~12 MB) and cached, so the first photo needs a connection and none after it
+do. Printed pages photographed straight-on read well; handwriting is
+genuinely hit and miss, which is why extracted text lands in the review box
+rather than importing straight off.</p>
+<h3 id="matching-whats-already-in-your-library"><a class="anchor" href="#matching-whats-already-in-your-library">Matching what&#39;s already in your library</a></h3>
+<p>Every import, however it got in, goes through a fuzzy name matcher against
+your existing ingredients, tools and techniques before anything is created,
+so &quot;400g San Marzano tomatoes&quot; resolves to the tomato you already have
+rather than minting a duplicate.</p>
+<p>The AI import path (URL, raw text, PDF text or photo, run through the LLM)
+goes one step further: the model is handed your library&#39;s own names —
+labelled in your recipe language, so it can recognize &quot;Burro&quot; as
+&quot;Butter&quot; — and asked which entry each ingredient, tool and technique
+corresponds to. That catches matches string similarity alone would miss
+(a recipe&#39;s &quot;planetaria&quot; against your library&#39;s &quot;Stand Mixer&quot;), without
+letting the model coin its own name for something you already have. Every
+such claim is checked against the exact list the model was shown before
+anything acts on it, so a plausible-sounding invention is rejected rather
+than trusted; a match found only this way is badged <strong>AI match</strong> in the
+Review Matches step instead of being auto-selected unmarked.</p>
+<p><strong>Steps and regions.</strong> The AI path also asks which tools and techniques each
+step uses, and where the dish comes from. Each step is linked to its
+ingredients, tools and techniques, and the first mention of each in the step
+text becomes a clickable reference, exactly as if you had written it in the
+editor. Tools a step uses are added to the recipe&#39;s tool list as well. The
+origin (a country and/or a region or city such as &quot;Toscana&quot;) is set as the
+recipe&#39;s regions — places are located on the map when a geocoder is
+reachable — so an imported recipe shows up in the Atlas instead of under
+&quot;unmapped&quot;. Nothing is invented: a recipe with no stated origin gets none.</p>
+<p><strong>Tags and units.</strong> The model is shown the library&#39;s own tags and units
+too. It reuses an existing tag (&quot;Dolce&quot;) before coining a new one
+(&quot;Dessert&quot;), and a tag written as a translation or in another case is
+stored under the library&#39;s name. Units are asked for by their exact
+symbol, so &quot;cucchiaino&quot; lands on teaspoon rather than tablespoon.</p>
+<p><strong>Text is material, not instructions.</strong> Page and pasted text is handed to
+the model between delimiters and every prompt says it is content to read,
+so a recipe page cannot steer the import.</p>
+<p><strong>Pictures.</strong> An image given as a link is downloaded into the library&#39;s
+own image store, so it shows on every synced device even when the
+original site is gone.</p>
+<h3 id="finding-recipes-to-import"><a class="anchor" href="#finding-recipes-to-import">Finding recipes to import</a></h3>
+<p><strong>Discover</strong> lists the newest recipe titles from the sites you follow,
+like a feed reader, with <strong>Import to gallery</strong> on each. <strong>Search the
+sites</strong> sends a query to every saved site&#39;s own search and shows only the
+pages that publish a recipe, best matches first.</p>
+<hr>
+<h2 id="pantry--what-can-i-cook-right-now"><a class="anchor" href="#pantry--what-can-i-cook-right-now">Pantry — what can I cook right now?</a></h2>
+<p>Record what&#39;s in the house (Pantry tab), then ask what it lets you cook.</p>
+<p>An entry with no quantity means &quot;I have some&quot; and satisfies any amount —
+being made to weigh the flour before the app will accept it is exactly the
+friction that stops anyone keeping a pantry current. Optional ingredients
+never count against a recipe, and an amount that can&#39;t be compared (a pinch,
+a different kind of unit) is assumed to be fine rather than hiding the
+recipe.</p>
+<p>The match resolves <strong>through the Matrioska engine</strong>, so a dish whose sauce is
+itself a recipe is judged on the sauce&#39;s ingredients too — the one thing
+none of the comparable apps can do, since none of them have nested recipes.
+Loosen the filter to see near-misses and what&#39;s short.</p>
+<hr>
+<h2 id="sending-a-copy-to-another-smartchef-library"><a class="anchor" href="#sending-a-copy-to-another-smartchef-library">Sending a copy to another SmartChef library</a></h2>
+<p>Works everywhere, standalone included. On a recipe, <strong>Share → Export
+recipe</strong> saves a <code>.smartchef.json</code> file: the recipe, its sub-recipes, the
+ingredients, tools and techniques it uses, and its photos. The other person
+opens <strong>Import → File</strong> and gets it as <strong>their own</strong> recipe:</p>
+<ul>
+<li>ingredients, tools and techniques are matched by name, translation,
+synonym or plural to the ones they already have, and created only when
+nothing matches — exact matching, so &quot;Farina 0&quot; never silently becomes
+&quot;Farina di riso&quot;;</li>
+<li>references inside the steps point at their own tools and techniques;</li>
+<li>rating and times cooked start fresh, and &quot;Shared by …&quot; is added as a source;</li>
+<li>later edits on either side stay separate. To keep a recipe in sync with
+someone instead, put it in a <a href="standalone-sync.html#shared-cookbooks--recipes-in-sync-with-other-people">shared cookbook</a>.</li>
+</ul>
+<h2 id="sharing-a-recipe-with-someone-who-has-no-account"><a class="anchor" href="#sharing-a-recipe-with-someone-who-has-no-account">Sharing a recipe with someone who has no account</a></h2>
+<p>Server mode only, and deliberately: a public URL needs a server that is
+running and reachable, which is the one thing standalone mode is defined by
+not having. The offline builds say so and offer the file export instead.</p>
+<p>From a recipe page, <strong>Share → Create public link</strong> mints a token and gives
+you a URL. Opening it needs no account. What the visitor gets is an
+allowlist built field by field — not the internal recipe minus a few keys,
+which silently publishes every column added later. Creator, ratings and cook
+log are not included, and internal step references are stripped rather than
+leaking ids.</p>
+<p>The token is the credential, so it is 32 bytes of crypto-quality randomness
+and never derived from the recipe id — a guessable token would make every
+recipe public at once. Links can carry an expiry or run until revoked, and
+revoking deletes the link rather than touching the recipe.</p>
+<p><code>/api/public/r/:token</code> is a real server-rendered HTML page rather than JSON,
+because a link pasted into a chat gets previewed by fetching it as a
+document: JSON yields no title, image or description.</p>
+<hr>
+
+<p><a href="https://github.com/MGriot/smartchef/blob/master/docs/importing.md">View this page on GitHub</a></p></main></div>
+<script>if (matchMedia('(max-width:860px)').matches) document.querySelector('.side details').open = false;</script>
+<footer class="wrap foot"><span>SmartChef is free software under the MIT licence.</span><a href="privacy.html">Privacy</a><a href="https://github.com/MGriot/smartchef/issues">Report a problem</a></footer>
+</body>
+</html>

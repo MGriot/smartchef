@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What works today · SmartChef</title>
+<meta name="description" content="Every feature and its state">
+<link rel="canonical" href="https://mgriot.github.io/smartchef/status.html">
+<meta property="og:title" content="What works today · SmartChef">
+<meta property="og:description" content="Every feature and its state">
+<meta property="og:image" content="https://mgriot.github.io/smartchef/images/portions.webp">
+<link rel="icon" href="chef.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="wrap"><nav class="top"><a class="brand" href="./"><img src="chef.svg" width="32" height="32" alt="">SmartChef</a><a href="./#guides">Guides</a><a href="https://github.com/MGriot/smartchef">Source code</a></nav></div>
+<div class="wrap docs"><nav class="side" aria-label="Guides"><details open><summary>All guides</summary><ul><li><a href="importing.html">Getting recipes in and out</a></li><li><a href="standalone-sync.html">Sync without a server</a></li><li><a href="android.html">The Android app</a></li><li><a href="server-setup.html">Running a server</a></li><li><a href="status.html" aria-current="page">What works today</a></li><li><a href="architecture.html">How it is built</a></li><li><a href="fdroid.html">Publishing on F-Droid</a></li><li><a href="privacy.html">Privacy</a></li></ul></details></nav>
+<main id="main" class="prose"><h1 id="what-works-today">What works today</h1>
+<hr>
+<h2 id="implementation-status"><a class="anchor" href="#implementation-status">Implementation status</a></h2>
+<div class="table" tabindex="0" role="group"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Description</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Docker + DB schema + Matrioska Engine</td>
+<td>Recursive portion scaling, nested sub-recipes</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Gallery — search, filters, sort, density</td>
+<td>Search across title/description/ingredients, tag + ingredient-category filters, sort (recent/newest/oldest/A-Z), adjustable 2–7 column grid. The gallery opens on the list the same query returned last time (<code>lib/galleryCache.ts</code>; the unfiltered one also survives a restart) and still refetches behind it; changing a filter keeps the old cards, dimmed, instead of collapsing to a spinner, and cards are mounted a batch at a time so the first ones are on screen while the rest arrive. The column selector is shown only where a multi-column grid applies (landscape on a phone, either orientation on a tablet or desktop) rather than sitting inert in phone portrait; the filters open as a sheet that fits the screen below <code>sm</code>, instead of a fixed 380px popover wider than the phone</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Discover</td>
+<td>A feed reader for recipe sites (<code>/discover</code>): the newest titles from the sites you follow, as rows on a phone and cards from <code>md</code> up, each with <strong>Import to gallery</strong> (hands the page to the normal import flow) or open in the browser. Sources are added and removed in Settings and sync between devices (<code>discover.sources</code>). Search matches the loaded titles at once and, from three characters, also asks each site that has a WordPress-style search (<code>/?s=…&amp;feed=rss2</code>); sites without one are listed as not searchable. <strong>Loading:</strong> the view opens on the copy of each feed this device already holds (<code>peekDiscover</code>, any age up to a week), then refreshes only the feeds older than 15 minutes, three at a time, so cards arrive one site at a time under a &quot;Loading sources 3/11&quot; line instead of behind a spinner; skeleton cards stand in until the first feed lands. Overlapping loads share one request per site, a failed refresh keeps showing the older copy, and the cache is read once and saved debounced (<code>services/feeds.ts</code>)</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Gallery card menu</td>
+<td>Every recipe card has a ⋮ menu with the same actions as the recipe page — edit, add to shopping list, add to a collection <strong>or a planner menu</strong>, mark as cooked, share link, print/PDF, JSON export, Cookidoo text, offline download (native) and merge (standalone) and delete — so a recipe can be filed without opening it. The menu hangs off <code>&lt;body&gt;</code> (the card clips its content) and becomes a bottom sheet on a phone</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Day &amp; meal menus</td>
+<td>A planner menu is a weekly plan, or a <strong>day/meal menu</strong> laid out by course. A day menu can hold <strong>several meals</strong> (breakfast, lunch, dinner, snack): name a meal when creating it, or leave it open for a plain menu, then use <em>Add a meal</em>. Each meal has its own courses and dishes, a coloured heading, and its own section on the printed menu card; removing meals down to one returns to a plain menu. The menu switcher is a list grouped into <em>Weekly plans</em> and <em>Day &amp; meal menus</em>, with an icon, kind/meal badges and the date in aligned columns, instead of a single dropdown. Meals are opt-in: a menu with none chosen is a plain menu and shows no meal controls anywhere. Meals are picked in <em>Edit details</em> (none, one, or several), a meal&#39;s heading is a picker that swaps it for another keeping its dishes, and removing one asks first. A course carries an optional <code>mealType</code>, so menus saved before this still open unchanged</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Recipe AI check</td>
+<td>An <strong>AI</strong> button in the recipe editor audits the whole recipe against its own text: fixes ingredient quantities a step contradicts, links each step&#39;s ingredients, tools and techniques (inline, with amounts only when quoted), fills step durations, servings, prep/cook/rest times, yield, tags and regions. The model must quote the recipe for every change and the quote and numbers are verified in code (<code>lib/recipeCheck.ts</code>); anything unproven is dropped, and names missing from the library are reported rather than created. Changes are shown in a review dialog with checkboxes and only reach the draft when applied. <strong>Ingredients vs steps:</strong> when the steps name ingredients the list lacks (two recipes merged, one from raw ingredients and one from a bought one), the dialog asks <em>Follow the steps</em> or <em>Follow the ingredients</em>; a second call then fixes the other side — adds/removes ingredient rows (amounts the steps do not state are flagged as AI estimates), or rewrites/removes only the contradicting steps as a red/green diff (<code>lib/recipeConsistency.ts</code>, <code>lib/recipeMismatchFix.ts</code>, <code>POST /recipes/ai-check/resolve</code>). A merge that takes steps and ingredients from different recipes turns the step references back into plain words instead of pointing at the wrong ingredient. AI import follows the same no-invention rule, reads the yield, and now asks the model for the exact words each step uses for its ingredients, tools and techniques; code verifies each against the step text and links every mention (output budget raised to 4096 tokens, and a truncated reply is flagged)</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Merge text with AI</td>
+<td><strong>Merge text with AI</strong> in the recipe editor (standalone): paste anything about the dish — another version, a comment, notes — and the model proposes only what that text adds: ingredients and missing amounts, new steps or extra detail for a step, times, servings, a paragraph for description/tips/storage, dish tags, places, and the <strong>sources</strong> the text names (links, books, authors). The mirror image of the AI check: every proposal must quote the <em>pasted</em> text, numbers must be in the quote, a rewritten step must keep most of what it said, a URL must be written in the text, and nothing is ever removed (<code>lib/recipeMerge.ts</code>, <code>POST /recipes/ai-merge</code>). Proposals open in the same review dialog</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Print views</td>
+<td>Recipes, event menus, weekly plans and shopping lists each print from their own page (<code>/recipe/:id/report</code>, <code>/planner/menu/:id/print</code>): a white sheet on screen that is exactly what comes out, not the live page with its controls hidden. A recipe flows over as many sheets as it needs without cutting a step or an ingredient row; a day menu starts each further meal on a fresh sheet; a weekly plan is a <strong>landscape grid</strong> (a column per day, a row per meal) whose header row repeats on every sheet; a shopping list (<code>/shopping/:id/print</code>) flows its aisles into two columns without splitting one, with a tick box per row, a by-ingredient / by-recipe switch and an <em>unchecked only</em> option. The toolbar switches <strong>A4 / Letter</strong> (remembered; Letter is the default only for US/CA English and US/MX Spanish) and, in Electron, <em>Save PDF</em> uses the same size and orientation. The sheet contents are pure and tested (<code>lib/menuPrint.ts</code>, <code>lib/weekPrint.ts</code>, <code>lib/shoppingPrint.ts</code>, <code>lib/paperSize.ts</code>). The Planner remembers which menu was open, so Back from a print view returns to it</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Print branding</td>
+<td>Printed recipes end with a SmartChef icon + name watermark (every page of a saved PDF in Electron); printed menus open with a refined monochrome mark, both at 50% opacity</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Add to collection / menu</td>
+<td>One picker (<code>AddToCollectionPicker</code>) on the recipe page and each gallery card: tick collections, or file the recipe into a planner menu — a weekly plan (pick the day and meal) or an event menu (pick the course). The offline recipe→collections lookup, which answered 501, now works in standalone mode</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Floating action bar</td>
+<td>Recipe actions on a phone fan out from one button. The share and collection popovers are rendered outside the bar, so they no longer vanish when the bar closes on the same tap (previously a sub-button had to be pressed twice). The header&#39;s &quot;Create recipe&quot; button is hidden on a recipe page, and the phone menu is opaque with a scrim so the page never shows through it</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Quantities as fractions</td>
+<td>Amount fields take whole numbers, decimals with either separator, fractions and mixed numbers (<code>2</code>, <code>1,5</code>, <code>3/4</code>, <code>1 1/2</code>, <code>½</code>) — strict parse, an invalid entry is flagged and never stored (<code>components/QuantityInput.tsx</code>, <code>parseQuantityStrict</code>). Display picks the form per unit <strong>after scaling</strong>: kitchen fractions (½ ⅓ ¼ ⅛ …) for spoons, cups, pieces and unit-less amounts, decimals for grams and millilitres (<code>formatQuantity</code>)</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Volume → weight</td>
+<td>An ingredient can carry its specific weight (<code>density_g_per_ml</code>, g/ml; synced, backed up, shared). A volume amount (cup, spoon, ml) then shows its weight in small text under it — “≈ 125 g”, scaled with the portions and in ounces for imperial readers — on the recipe page and the printed sheet. <em>Tidy with AI</em> proposes a density, and the planner&#39;s nutrition now counts volume lines through it</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Markdown in text</td>
+<td>Descriptions, steps, chef&#39;s notes, tips, storage, ingredient/tool/technique notes, collection descriptions and menu notes understand a Markdown subset: <strong>bold</strong>, <em>italic</em>, <del>strike</del>, <code>code</code>, links (and bare URLs), lists, headings, quotes, rules. Parsed in-house (<code>lib/markdown.ts</code>) and rendered as React elements, never HTML, so synced or shared text cannot inject markup; step references are set aside before parsing. Line breaks are kept everywhere; clamped previews show the text with the markup stripped</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Editing translations</td>
+<td>A language bar at the top of the recipe editor: the original language, one chip per translation with how much is filled in (<code>7/12</code>), and <strong>+ Language</strong>. Picking a translation switches to a panel listing every translatable field — title, description, step titles/text/notes, ingredient notes — with the original above each and missing ones flagged; amounts, units and tools stay with the original. <strong>Fill the gaps with AI</strong> translates the unsaved draft and writes only empty fields (<code>POST /recipes/translate-preview</code>, standalone; a server translates and saves as before). Replaces the per-row lists where a language was a free-text code (<code>lib/recipeTranslationDraft.ts</code>)</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Recipe editor</td>
+<td>Ingredients (with optional sub-groups), steps (taggable with techniques), tools, storage instructions &amp; tips, inline step↔ingredient references (&quot;Bimby-style&quot;, live-scaled quantities), translations, ratings, ingredient substitutes, cook counter, delete. Both long lists fold: each ingredient/step card collapses to a one-line summary, the whole section folds, and &quot;add another&quot; sits at the bottom of the list rather than in the header. Every long-text box grows with its content (<code>AutoTextarea</code>) — measured in JS, because the one-line CSS answer (<code>field-sizing: content</code>) was inert in the Electron builds up to v1.18 (Chromium 114) and still is on older Android WebViews, which is the one place it was needed</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Dialog focus on old WebViews</td>
+<td>Dialogs animate in from <code>opacity: 0</code>, and focusing the first field on that frame is accepted by Chromium 114 (what Electron 25 shipped, up to v1.18) without key events ever reaching it — the dialog looked focused and silently refused to type until something forced a focus re-commit, such as alt-tabbing away or taking a screenshot. <code>Modal</code> now waits for the entry animation to finish (<code>getAnimations()</code>, with a timeout fallback for <code>prefers-reduced-motion</code>) before focusing anything</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Inline step references</td>
+<td><code>{{ing:N}}</code> / <code>{{tool:id}}</code> / <code>{{tech:id}}</code> tokens expanded in the step text (<code>frontend/src/lib/stepRefs.ts</code>). A reference prints the amount <strong>that step</strong> uses — 500 g of the 620 g of flour, not the recipe&#39;s total — and <code>as=</code> re-labels it with any of the entity&#39;s synonyms, so a sentence can read &quot;setaccia la farina&quot; while still pointing at &quot;Farina di grano tipo 00&quot;. <code>q=</code> with an empty value prints the name alone. The picker offers only what is still unspoken for at that step (with one click to see the rest) and shows what is left rather than the recipe total. The editor keeps the token&#39;s amount in step with the step&#39;s own ingredient row, and re-numbers every reference when an ingredient is deleted</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Ingredient substitutes</td>
+<td>An ingredient row can be marked as an <strong>alternative to</strong> another one (&quot;or 100 g of margarine&quot;) rather than a further thing the recipe needs: shown indented under the ingredient it replaces, and dropped from everything built on the matrioska engine — the shopping list, the nutrition totals and the pantry matcher — so an either/or is never bought, counted or demanded twice</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Scaling warnings</td>
+<td>Flags when a requested portion count scales a recipe more than 3x up or down from its original yield, since ingredient ratios/cook times stop being reliable past that range</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Library (Ingredients/Tools/Units/Techniques/Tags)</td>
+<td>Full CRUD + translation editors; managed tag catalog with ingredient-driven auto-tagging. A diet tag is removed when an ingredient contradicts it, looking inside sub-recipes too. <strong>Tags describe the dish:</strong> an ingredient passes on to its recipes only what it <em>contains</em> (allergens, meat, fish…) and the diets that follow (vegetarian, vegan) — <code>lib/tagScope.ts</code>, mirrored in <code>tags.service.ts</code>. Course, cuisine and other dish tags left on an ingredient no longer spread to every recipe using it; the ingredient tag picker and <em>Tidy with AI</em> offer only contains/diet tags, and AI import and the AI check are told tags are for the dish, at most 5</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Nutrition</td>
+<td>Per-serving calculation from ingredient nutrition data, resolved through nested sub-recipes</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Collections &amp; Meal Planner &amp; Shopping List</td>
+<td>Freeform recipe collections; weekly planner; synced between standalone devices by the new engine since v1.20; shopping list from a saved menu or an ad-hoc cart, aggregated or grouped view, Markdown export</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>AI recipe import</td>
+<td>Real Ollama-backed parsing (URL/raw text) with fuzzy ingredient/tool matching, source-language detection, progress feedback, fills every recipe field (ingredient groups, storage instructions, tips included), links each step to its ingredients, <strong>tools and techniques</strong> (inline <code>{{tool:…}}</code> / <code>{{tech:…}}</code> references) and sets the dish&#39;s <strong>regions</strong> of origin for the Atlas; portable-file import/export for sharing between instances</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Structured-data URL import</td>
+<td>schema.org JSON-LD and microdata parsed before the LLM is ever called — exact quantities, units, yields and ISO-8601 times instead of a page truncated to fit a context window. Falls back to the LLM only when a page publishes neither</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Migration importers</td>
+<td>Paprika (<code>.paprikarecipes</code>), Mealie, Crouton, Mela, Nextcloud Cookbook, CopyMeThat and bare schema.org JSON; zip/gzip unpacked in the browser via <code>DecompressionStream</code>. Imports run through the existing fuzzy matcher rather than trusting foreign ids, so they can&#39;t mint duplicate ingredients</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>PDF &amp; photo/OCR import</td>
+<td>Text extracted directly from a PDF&#39;s text layer; photos read on-device with Tesseract (nothing uploaded — the language model downloads once, ~12 MB, then works offline). Extracted text lands in the review box rather than importing straight off</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Cook mode, timers &amp; wake lock</td>
+<td>Full-screen kitchen mode, including a variant that interleaves a sub-recipe&#39;s steps with the main recipe&#39;s; each step&#39;s ingredients as a tickable checklist showing the amount that step takes and how much of it is left afterwards; step timers held in a module-level store so leaving the screen doesn&#39;t cancel the roast; screen kept awake, re-acquired after the app is backgrounded</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Unit / temperature / tin-size converter</td>
+<td>Metric ⇄ imperial, affine temperature, area-based tin scaling. Display-only and never written back, so a converted view can&#39;t corrupt the recipe</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Pantry &amp; &quot;what can I cook?&quot;</td>
+<td>Per-account pantry; matching resolves through nested sub-recipes, so a dish whose sauce is itself a recipe is judged on the sauce&#39;s ingredients too. A quantity-less entry means &quot;I have some&quot;, optional ingredients never count against a recipe, and an incomparable amount is assumed fine rather than hiding the recipe</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Public share links</td>
+<td>Server mode only. A revocable, optionally-expiring token (32 random bytes, never derived from the recipe id) exposes one recipe through an allowlisted projection, plus a server-rendered HTML page so a pasted link previews properly in a chat</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Drag-and-drop planner</td>
+<td>Week grid on <code>@dnd-kit</code>; the dead, deprecated <code>react-beautiful-dnd</code> dependency was removed rather than replaced with its fork</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Auth</td>
+<td>Username/password login, admin-invited multi-user accounts (recipes stay a shared household cookbook — accounts drive attribution + private shopping list/planner/collections, not access control), session JWT cookie</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Cloud LLM providers</td>
+<td>Optional Anthropic/Gemini/OpenAI for recipe-import parsing and AI translation, per-instance encrypted API keys (Account page); local Ollama stays the default. Account suggests models for each provider and can list what your key, or your Ollama, can run. The provider choice syncs; the key never does</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>AI recipe translation</td>
+<td>One-click translate a recipe&#39;s title/description/steps/ingredient notes into another language via whichever LLM provider is configured</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Cook-history calendar</td>
+<td>Month-view log of &quot;I cooked this&quot; events per recipe, linked from the recipe page</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Recipe geolocation</td>
+<td>Chip-based region picker that searches <strong>real places</strong>, not just the ~195 countries: type three letters and the Nominatim proxy offers matching cities and sub-regions, each with its full address so two places of the same name can be told apart, and picking one stores its coordinates there and then. A hand-typed name still works and is geocoded in the background, as before. Leaflet map (CARTO tiles, degrades gracefully offline), Gallery region filter; the Atlas&#39;s &quot;no region&quot; counter opens the recipes behind it, straight into the editor</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Ingredient seasonality</td>
+<td>Per-ingredient in-season months set from the Library, a calendar-style browse page (Library → Seasonality), and a Gallery &quot;in season&quot; filter — an ingredient with no seasonality data never excludes a recipe</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Sub-recipe-as-ingredient</td>
+<td>Pick an existing recipe as an ingredient line from the recipe editor UI; optional recipe &quot;yield&quot; field lets sub-recipe amounts be specified by weight/volume instead of only by servings</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Avatar presets</td>
+<td>Original cartoon-chef SVGs, adaptively discovered from <code>frontend/src/assets/avatars/</code> (drop in a new file, no code change)</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>i18n</td>
+<td>English and Italian UI (French and Spanish files exist but are no longer offered) + content translations (recipes, steps, categories, units, tools, tags, ingredients); ingredient names auto-translated to match a recipe&#39;s language. The Account/settings screen is included — it was ~2,500 lines of hardcoded English until every string moved into the <code>account.*</code> namespace, counts and relative times included, so &quot;1 recipe&quot; and &quot;3 recipes&quot; inflect per language instead of having an <code>s</code> appended</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>PWA</td>
+<td>Manifest, service worker, icons, installable — service worker only registers on web; the native Android build skips it (files are already bundled in the APK)</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>MCP Server</td>
+<td>Exposes the recipe library via Model Context Protocol (port 3002)</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Native Android app</td>
+<td>Capacitor wrapper, Tailscale-based remote HTTPS access, offline read cache + write outbox, native back-gesture handling</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Multi-device sync &amp; backup</td>
+<td>Folder-based whole-library snapshot sync (peer status + manual trigger on the Account page) and manual backup export/restore, both LWW-merged by <code>updated_at</code></td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Standalone mode (no server)</td>
+<td>Local SQLite datastore ported from the server routes (<code>frontend/src/db/local.ts</code> + <code>services/*.local.ts</code>), first-run &quot;use offline on this device&quot; flow, no password</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Startup &amp; download weight</td>
+<td>Route-level code splitting (main bundle 1939 KB → 476 KB); the 925 KB world-boundary chunk moved behind a lazy map shell so it is no longer reachable from a recipe page; the Material Symbols font subset from 3868 KB to 240 KB by build script, since it ships all ~4,300 icons at <code>font-display: block</code> and the app names about 350; the PWA precache trimmed 6797 KB → 2107 KB by fetching the OCR core, pdf.js, the world map and the git transport on demand and runtime-caching them instead</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Standalone read-path query counts</td>
+<td><code>getRecipe()</code> resolved translations per row — three queries per ingredient, two per step — and now batches them: ~110 reads → 11 for a 20-ingredient recipe. <code>filterByPantry()</code> resolves the whole library from two preloaded queries instead of walking each recipe&#39;s sub-recipe tree. <code>exportSnapshot()</code> is 19 reads flat. Each has a test asserting the count does not grow with the input, which is what actually holds the line</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Standalone gallery list performance</td>
+<td>Batches tag lookups for the whole recipe list into 2 queries total instead of one query pair per tag per recipe (<code>services/recipes.local.ts</code>&#39;s <code>buildTagsDisplayBatch()</code>) — the old per-tag loop meant every gallery load paid <code>recipes × tags</code> sequential round-trips through <code>@capacitor-community/sqlite</code>&#39;s native plugin bridge, visibly slow on Android as the library grew</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Local git object packing (Folder Sync)</td>
+<td>Packs+prunes loose Hidden Clone objects into one local packfile after each sync cycle&#39;s push confirms them durably on the remote (<code>lib/sync/gitPacking.ts</code>), instead of leaving thousands of tiny loose files behind forever — isomorphic-git reads packed objects transparently, so local <code>commit</code>/<code>merge</code>/<code>checkout</code> get faster as the library grows without any other call site changing; see <code>docs/plans/2026-08-22-android-performance-plan.md</code> for the full safety argument and its one documented tradeoff</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Household Profiles</td>
+<td>More than one named profile per shared standalone library (<code>profiles</code> table, synced like any other entity); &quot;who&#39;s cooking?&quot; picker on a device with no active profile yet, joining an existing Sync Folder offers its existing profiles instead of forcing a new one, Account → Switch Profile to change who a shared device is using without touching local data</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Windows desktop app</td>
+<td>Electron wrapper (<code>frontend/electron/</code>) around the same React frontend, real native SQLite via <code>better-sqlite3-multiple-ciphers</code>, native folder-picker for Folder Sync</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Folder Sync (standalone git sync)</td>
+<td>Real <code>isomorphic-git</code> commit history pushed/pulled between a private per-device Hidden Clone and a bare-style Sync Folder (local/network-share/cloud-synced, native picker on Windows, SAF picker on Android); field-level Structured Merge with surfaced Conflicts on genuine double-edits; covers recipes, ingredients, tools, tags, techniques and profiles; object transfers run concurrently (not one-by-one) for real-world speed; live push/pull progress and a per-entity-type summary on the Account page; commit history browsable per device</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Standalone Backup &amp; Restore</td>
+<td>Export and Restore both work fully offline in standalone mode now (export was previously server-only); idempotent by id</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Ingredient/Tag catalog management</td>
+<td>Merge two duplicate ingredients or catalog tags (repoints every recipe/association, tombstones the loser); merge, rename or remove a whole tag group at once (removing one leaves its tags in place, ungrouped); delete a tag (catalog or free-text/&quot;custom&quot;) from every recipe carrying it; surfaces free-text recipe tags that were never added to the catalog with one-click &quot;add to catalog&quot;</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Ingredient varieties &amp; synonyms</td>
+<td>Optional &quot;variety of&quot; self-reference (e.g. Red Apple → Apple, purely organizational — no inherited fields) shown nested in the Library; optional alternate names (synonyms) on tags/ingredients/tools/techniques, matched by every existing name search</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Ingredients library UX</td>
+<td>Grid/list view toggle (photo-forward cards vs. dense table) and a read-only detail card (photo, nutrition, seasonality, synonyms, translations, tags) separate from the edit form</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Git Remote sync mode</td>
+<td>A second Folder Sync transport, chosen per device (Account → Sync &amp; sharing): a real git server (GitHub/GitLab/self-hosted) over git&#39;s actual push/fetch protocol instead of a file-sync-tool-mirrored folder — no ref races or listing truncation, since the server owns atomic ref updates natively; configurable auto-sync interval for both modes; see <a href="https://github.com/MGriot/smartchef/blob/master/docs/adr/0004-git-remote-sync-mode.md">ADR 0004</a>. Device-record tracking (&quot;Known Devices&quot;) is Folder-mode-only for now</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Responsive chrome</td>
+<td>The header holds one row at every width: below <code>lg</code> it is a menu button, between <code>lg</code> and <code>xl</code> the five primary destinations plus a menu for the rest, and the full eight from <code>xl</code> — replacing a flat <code>lg</code> cutover whose labels wrapped the header into two lines in the 1024–1280 band, worst in the languages with the longest labels. Phone layout fixes alongside it: safe-area padding on the fixed bottom nav (it is <code>fixed</code>, so it inherits none from <code>body</code>), a search field that no longer shrinks under its own content, and page padding that does not spend 64px of a 360px screen on margins</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Per-profile interface language</td>
+<td>The UI language is stored per profile (<code>smartchef.&lt;profileId&gt;.uiLang</code>), matching what the recipe-content language already did, so two people sharing a device keep their own. Set from Account → Languages → <em>Interface language</em>; the header picker still moves interface and content language together as the friendly default. Consolidated two copies of the switch handler that had drifted — only one of them checked for a translation bundle, so picking a user-added language from a recipe page threw the whole interface back to English</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Setup File</td>
+<td>One passphrase-encrypted file (AES-256-GCM over PBKDF2, app-specific container) carrying Sync Mode, auto-sync interval and the Git Remote URL/username/token to another device — offered on the first-run chooser and at Account → Sync &amp; sharing → Your devices. Since v1.17 it also carries the sync engine, the library key and joined shared cookbooks. Excludes the Sync Folder, which is a per-device native handle. Native save dialog on Windows; written through <code>@capacitor/filesystem</code> on Android, where the blob-download trick is a silent no-op. See <a href="https://github.com/MGriot/smartchef/blob/master/docs/adr/0005-encrypted-setup-file.md">ADR 0005</a></td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>New sync engine (v2)</td>
+<td>Per-device change log with hybrid-logical-clock stamps and per-field last-writer-wins; version vectors detect concurrent edits for the <em>Ask me</em> policy. Stores: Sync Folder, git server (<code>smartchef-v2</code> branch, real commits), WebDAV and Dropbox. Snapshots every 5,000 changes, so a new device starts from one file; segments older than six months that every device has read are compacted. Switching per device from Account → Sync &amp; sharing; tested against real SQLite and real git, not yet on hardware</td>
+<td>✅ Complete (new)</td>
+</tr>
+<tr>
+<td>End-to-end encryption</td>
+<td>New engine only, on by default: AES-GCM with a 256-bit library key, file paths bound as associated data, photos under HMAC&#39;d names. Recovery key shown in Account; carried by the Setup File</td>
+<td>✅ Complete (new)</td>
+</tr>
+<tr>
+<td>Send a copy</td>
+<td>Share → Export recipe writes a share file (recipe, sub-recipes, catalog, photos); Import → File adds it as the receiver&#39;s own recipe, catalog matched by exact name/translation/synonym/plural (<code>services/recipeShare.local.ts</code>)</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Shared cookbooks</td>
+<td>Recipes in sync both ways between separate libraries through a WebDAV folder or git repository, on their own change-log scope; each library keeps its catalog (<code>cookbook_map</code>) and personal fields; passphrase-protected invites (<code>services/sharedCookbooks.local.ts</code>)</td>
+<td>✅ Complete (new)</td>
+</tr>
+<tr>
+<td>Account page sections</td>
+<td>Account is split into Sync &amp; sharing, Profile, Appearance &amp; languages, AI &amp; sources, Data &amp; storage (<code>?tab=</code> in the URL); the sync card is grouped into Status, Where, How, Devices and Troubleshooting with one-line explanations</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Moving the library between offline and a server</td>
+<td>Account → <strong>Where your library lives</strong> migrates in both directions, copying rather than moving so the side you leave is never emptied. Long present but unreachable in standalone mode: the boot path flattened every standalone profile&#39;s role to <code>user</code> when populating the account, so the admin-only card it is gated behind never rendered for anyone</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Merging recipes</td>
+<td>Merge any number of copies of a dish into the one you keep, comparing each side by side and keeping both sides&#39; ingredients and steps rather than losing a list. <strong>Merge with AI</strong> writes one unified recipe from all versions and the pages they cite, explains its reasoning, raises doubts it cannot settle and refines the draft in a chat before anything is saved; every merge path keeps the sources of all recipes</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Library AI tidy</td>
+<td><em>Tidy with AI</em> for ingredients, tools, techniques and units: English name, a name per language, description, groups, synonyms and (for ingredients) density and contains/diet tags, each change reviewed with its own checkbox. Runs in batches of 20 that back off on a busy provider, skip rows already reviewed and unchanged, and resume where a stopped run left off. Seasonality gets in-season months per ingredient for a chosen region</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>AI pictures</td>
+<td><em>Draw pictures</em> paints a picture for every ingredient, tool or technique without one (Gemini or OpenAI), in the style of a reference image from the library, stored as a 512 px WebP. Stops at once on a key or quota error</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Linked images stored locally</td>
+<td>An image given as a URL is downloaded into the content-addressed image store, so it reaches every device through image sync instead of each device having to load the link; a failed download keeps the URL and retries after three days</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Search the sites</td>
+<td>A query goes to each saved Discover site&#39;s own search (declared SearchAction/OpenSearch, WordPress, common results pages, or a search address you set); only pages that publish a recipe are shown, best matches first</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Paged gallery &amp; faster recipe page</td>
+<td>The gallery loads 24 recipes at a time as it scrolls; a recipe page paints at once from an in-memory cache and a prefetch from its gallery card, nested recipes&#39; ingredients come in one batched read, and the tool/technique catalogs are fetched only when needed</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Windows title bar</td>
+<td>No native frame: the app header carries round minimise / maximise / close buttons in its own style and drags the window, keeping snapping, resize edges and the hidden menu&#39;s shortcuts (Ctrl+R, zoom, F11, DevTools)</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Dropbox sync store</td>
+<td>New sync engine only: the library in its own Dropbox app folder. OAuth 2 PKCE with a pasted code, only the refresh token is kept; the app key is built in when <code>VITE_DROPBOX_APP_KEY</code> is set at build time, or a device can enter its own. Travels in the Setup File</td>
+<td>✅ Complete (new)</td>
+</tr>
+<tr>
+<td>Legacy CRDT vector-clock P2P sync (<code>/api/sync/*</code>)</td>
+<td>Removed in October 2026: no write path ever logged local edits, and its endpoints accepted unauthenticated writes. Superseded by folder-based sync. See the <a href="https://github.com/MGriot/smartchef/blob/master/docs/cleanup-audit-2026-10.md">cleanup audit</a>, OBS-01</td>
+<td>🗑️ Removed</td>
+</tr>
+</tbody></table></div>
+<hr>
+
+<p><a href="https://github.com/MGriot/smartchef/blob/master/docs/status.md">View this page on GitHub</a></p></main></div>
+<script>if (matchMedia('(max-width:860px)').matches) document.querySelector('.side details').open = false;</script>
+<footer class="wrap foot"><span>SmartChef is free software under the MIT licence.</span><a href="privacy.html">Privacy</a><a href="https://github.com/MGriot/smartchef/issues">Report a problem</a></footer>
+</body>
+</html>

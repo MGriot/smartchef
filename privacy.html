@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy · SmartChef</title>
+<meta name="description" content="What leaves your device, and when">
+<link rel="canonical" href="https://mgriot.github.io/smartchef/privacy.html">
+<meta property="og:title" content="Privacy · SmartChef">
+<meta property="og:description" content="What leaves your device, and when">
+<meta property="og:image" content="https://mgriot.github.io/smartchef/images/portions.webp">
+<link rel="icon" href="chef.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="wrap"><nav class="top"><a class="brand" href="./"><img src="chef.svg" width="32" height="32" alt="">SmartChef</a><a href="./#guides">Guides</a><a href="https://github.com/MGriot/smartchef">Source code</a></nav></div>
+<div class="wrap docs"><nav class="side" aria-label="Guides"><details open><summary>All guides</summary><ul><li><a href="importing.html">Getting recipes in and out</a></li><li><a href="standalone-sync.html">Sync without a server</a></li><li><a href="android.html">The Android app</a></li><li><a href="server-setup.html">Running a server</a></li><li><a href="status.html">What works today</a></li><li><a href="architecture.html">How it is built</a></li><li><a href="fdroid.html">Publishing on F-Droid</a></li><li><a href="privacy.html" aria-current="page">Privacy</a></li></ul></details></nav>
+<main id="main" class="prose"><h1 id="privacy">Privacy</h1>
+<p>SmartChef has no accounts with us, no analytics and no telemetry. Your library lives on your device (or on a server you run yourself). Nothing is sent to the author.</p>
+<h2 id="what-leaves-your-device-and-only-when-you-use-the-feature"><a class="anchor" href="#what-leaves-your-device-and-only-when-you-use-the-feature">What leaves your device, and only when you use the feature</a></h2>
+<div class="table" tabindex="0" role="group"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Sent to</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AI import, recipe check, translation (Anthropic, Google Gemini, OpenAI)</td>
+<td>The provider you chose and entered a key for</td>
+<td>Recipe text, photos or media you submit, and the names of the ingredients, tools and techniques in your library (used for matching). Subject to that provider&#39;s own terms.</td>
+</tr>
+<tr>
+<td>AI with Ollama</td>
+<td>Your own Ollama host</td>
+<td>Recipe content only; your library&#39;s ingredient names are not sent.</td>
+</tr>
+<tr>
+<td>Recipe origin maps</td>
+<td>Esri (map tiles), OpenStreetMap Nominatim (place search)</td>
+<td>Map tile requests and the place names you search for; your IP address is visible to them.</td>
+</tr>
+<tr>
+<td>Git Remote, WebDAV or Dropbox sync</td>
+<td>The service you configure</td>
+<td>Your library. The new sync engine encrypts it by default; the classic one (git and folders) does not.</td>
+</tr>
+<tr>
+<td>Shared cookbooks</td>
+<td>The storage the cookbook lives on, and its members</td>
+<td>The recipes you put in the cookbook, encrypted by default.</td>
+</tr>
+<tr>
+<td>Photo/PDF text recognition</td>
+<td>One-time download of the Tesseract language model (~12 MB)</td>
+<td>Nothing about you. Recognition runs on the device.</td>
+</tr>
+<tr>
+<td>Discover, Search the sites, import from a link</td>
+<td>The recipe sites involved</td>
+<td>A normal page request, with your search words when you search.</td>
+</tr>
+</tbody></table></div>
+<h2 id="api-keys"><a class="anchor" href="#api-keys">API keys</a></h2>
+<p>Keys for cloud AI providers stay on the device (standalone mode) or are stored encrypted on your own server (server mode). They are excluded from backups and sync.</p>
+<h2 id="your-data"><a class="anchor" href="#your-data">Your data</a></h2>
+<p>Export or delete everything at any time through backup/restore and by removing the app&#39;s data. Because there is no central service, the author cannot access, recover or delete it for you.</p>
+<h2 id="server-mode"><a class="anchor" href="#server-mode">Server mode</a></h2>
+<p>If you run the server, you are the data controller for the accounts and recipes on it. Choose real values for <code>SESSION_SECRET</code> and <code>LLM_KEY_ENCRYPTION_SECRET</code>, and put the API behind HTTPS when it is reachable from the internet.</p>
+
+<p><a href="https://github.com/MGriot/smartchef/blob/master/PRIVACY.md">View this page on GitHub</a></p></main></div>
+<script>if (matchMedia('(max-width:860px)').matches) document.querySelector('.side details').open = false;</script>
+<footer class="wrap foot"><span>SmartChef is free software under the MIT licence.</span><a href="privacy.html">Privacy</a><a href="https://github.com/MGriot/smartchef/issues">Report a problem</a></footer>
+</body>
+</html>

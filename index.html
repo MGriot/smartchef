@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SmartChef: a recipe library that works offline</title>
+<meta name="description" content="A free recipe manager for Windows and Android. Works offline, keeps your recipes on your device, and scales recipes made of other recipes.">
+<link rel="canonical" href="https://mgriot.github.io/smartchef/">
+<link rel="alternate" hreflang="en" href="https://mgriot.github.io/smartchef/">
+<link rel="alternate" hreflang="it" href="https://mgriot.github.io/smartchef/it/">
+<meta property="og:title" content="SmartChef: a recipe library that works offline">
+<meta property="og:description" content="A free recipe manager for Windows and Android. Works offline, keeps your recipes on your device, and scales recipes made of other recipes.">
+<meta property="og:image" content="https://mgriot.github.io/smartchef/images/portions.webp">
+<link rel="icon" href="chef.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="wrap"><nav class="top"><a class="brand" href="./"><img src="chef.svg" width="32" height="32" alt="">SmartChef</a><a href="#guides">Guides</a><a href="https://github.com/MGriot/smartchef">Source code</a><a href="it/" hreflang="it" lang="it">Italiano</a></nav></div>
+<main id="main">
+<section class="wrap hero">
+  <div>
+    <h1>Some recipes are made of other recipes</h1>
+    <p class="lead">A lasagne is fresh pasta, ragù and béchamel. SmartChef keeps each one as its own recipe and scales them together. It works offline, and your library stays on your device.</p>
+    <div class="actions"><a class="btn main" href="https://github.com/MGriot/smartchef/releases/latest">Download SmartChef</a><a class="btn" href="#guides">Read the guides</a></div>
+    <p class="small">Free and open source, for Windows and Android. No account.</p>
+  </div>
+  <div class="dish" id="dish">
+    <header><h2>Lasagne</h2><output for="portions">6 portions</output></header>
+    <input id="portions" type="range" min="1" max="12" value="6" aria-label="Portions" autocomplete="off">
+    <div class="parts"><div class="part tall"><h3>Bolognese ragù</h3><ul><li><span>Beef</span><b data-q="500" data-u="g">500 g</b></li><li><span>Pancetta</span><b data-q="150" data-u="g">150 g</b></li><li><span>Tomatoes</span><b data-q="400" data-u="g">400 g</b></li><li><span>Red wine</span><b data-q="120" data-u="ml">120 ml</b></li><li><span>Milk</span><b data-q="150" data-u="ml">150 ml</b></li></ul></div><div class="part"><h3>Fresh egg pasta</h3><ul><li><span>Flour</span><b data-q="400" data-u="g">400 g</b></li><li><span>Eggs</span><b data-q="4" data-u="">4</b></li></ul></div><div class="part"><h3>Béchamel</h3><ul><li><span>Butter</span><b data-q="60" data-u="g">60 g</b></li><li><span>Flour</span><b data-q="60" data-u="g">60 g</b></li><li><span>Milk</span><b data-q="800" data-u="ml">800 ml</b></li></ul></div></div>
+    <ul><li><span>Parmigiano Reggiano</span><b data-q="150" data-u="g">150 g</b></li><li><span>Butter</span><b data-q="20" data-u="g">20 g</b></li></ul>
+  </div>
+</section>
+<div class="wrap"><section class="row"><div><h2>Every step knows its amounts</h2><p>The method says how much of each ingredient that step takes, and the number follows the portions. Times and temperatures stand out, so you can find your place with floury hands.</p></div><img class="shot" src="images/portions.webp" width="1600" height="1000" loading="lazy" alt="A lasagne recipe set to 12 portions, with the ingredients of its pasta and ragù listed inside it"></section>
+<section class="row"><div><h2>Cook with the screen on</h2><p>Kitchen mode fills the screen with the steps in large type, runs the timers and keeps the display on. It starts with the recipes inside the recipe.</p></div><img class="shot" src="images/kitchen-mode.webp" width="1600" height="1000" loading="lazy" alt="Kitchen mode showing the first step of the fresh pasta"></section>
+<section class="row"><div><h2>Know what you can cook</h2><p>Tell SmartChef what is in the kitchen, and it sorts your recipes by how little you are missing. The rest goes on a shopping list, grouped by aisle.</p></div><img class="shot" src="images/pantry.webp" width="1600" height="1000" loading="lazy" alt="The pantry page with recipes sorted by missing ingredients"></section></div>
+<section class="wrap sec"><h2>The same library on your phone</h2>
+  <div class="phones" tabindex="0" role="group" aria-label="The same library on your phone"><figure><img src="images/en/phone-recipe.webp" width="540" height="1170" loading="lazy" alt="Recipe"><figcaption>Recipe</figcaption></figure><figure><img src="images/en/phone-method.webp" width="540" height="1170" loading="lazy" alt="Steps with their amounts"><figcaption>Steps with their amounts</figcaption></figure><figure><img src="images/en/phone-planner.webp" width="540" height="1170" loading="lazy" alt="Weekly planner"><figcaption>Weekly planner</figcaption></figure><figure><img src="images/en/phone-shopping.webp" width="540" height="1170" loading="lazy" alt="Shopping list"><figcaption>Shopping list</figcaption></figure></div>
+</section>
+<section class="wrap row"><div><h2>Your devices, without a server</h2></div><div><p style="margin-top:0">Sync through a folder you already share, a private git repository, WebDAV such as Nextcloud, or Dropbox. Edits made on two devices merge field by field, and the new sync engine encrypts the copy it leaves there.</p><p><a href="standalone-sync.html">Set up sync</a></p></div></section>
+<section class="get"><div class="wrap sec"><h2>Get SmartChef</h2>
+  <div class="ways"><div><h3>Windows</h3><p>Download the installer and run it.</p><a href="https://github.com/MGriot/smartchef/releases/latest">Download for Windows</a></div><div><h3>Android</h3><p>Download the APK and open it on your phone. Needs Android 7 or later. F-Droid is on the way.</p><a href="https://github.com/MGriot/smartchef/releases/latest">Download for Android</a></div><div><h3>Your own server</h3><p>Run it with Docker for a shared library, accounts and public links to recipes.</p><a href="server-setup.html">Server guide</a></div></div>
+</div></section>
+<section class="wrap sec" id="guides"><h2>Guides</h2>
+  <ul class="guides"><li><a href="importing.html" hreflang="en">Getting recipes in and out</a><span>Links, photos, PDFs and other recipe apps</span></li><li><a href="standalone-sync.html" hreflang="en">Sync without a server</a><span>Folder, git, WebDAV and Dropbox, encryption, shared cookbooks</span></li><li><a href="android.html" hreflang="en">The Android app</a><span>Installing, reaching a home server, building the APK</span></li><li><a href="server-setup.html" hreflang="en">Running a server</a><span>Docker, manual setup, common problems</span></li><li><a href="status.html" hreflang="en">What works today</a><span>Every feature and its state</span></li><li><a href="architecture.html" hreflang="en">How it is built</a><span>Project layout, API and the engine that scales recipes</span></li><li><a href="fdroid.html" hreflang="en">Publishing on F-Droid</a><span>Where the submission stands</span></li><li><a href="privacy.html" hreflang="en">Privacy</a><span>What leaves your device, and when</span></li></ul>
+</section>
+</main>
+<script>
+(() => {
+  const box = document.getElementById('dish'), input = box.querySelector('input'), out = box.querySelector('output');
+  const show = (n, u) => (+n.toFixed(n < 10 ? 1 : 0)).toLocaleString('en') + (u ? ' ' + u : '');
+  input.addEventListener('input', () => {
+    const p = +input.value, label = p + ' ' + (p === 1 ? 'portion' : 'portions');
+    out.textContent = label; input.setAttribute('aria-valuetext', label);
+    box.querySelectorAll('[data-q]').forEach(b => { b.textContent = show(b.dataset.q * p / 6, b.dataset.u); });
+  });
+})();
+</script>
+<footer class="wrap foot"><span>SmartChef is free software under the MIT licence.</span><a href="privacy.html">Privacy</a><a href="https://github.com/MGriot/smartchef/issues">Report a problem</a></footer>
+</body>
+</html>

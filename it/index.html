@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SmartChef: il ricettario che funziona offline</title>
+<meta name="description" content="Un ricettario gratuito per Windows e Android. Funziona offline, tiene le ricette sul tuo dispositivo e scala anche le ricette fatte di altre ricette.">
+<link rel="canonical" href="https://mgriot.github.io/smartchef/it/">
+<link rel="alternate" hreflang="en" href="https://mgriot.github.io/smartchef/">
+<link rel="alternate" hreflang="it" href="https://mgriot.github.io/smartchef/it/">
+<meta property="og:title" content="SmartChef: il ricettario che funziona offline">
+<meta property="og:description" content="Un ricettario gratuito per Windows e Android. Funziona offline, tiene le ricette sul tuo dispositivo e scala anche le ricette fatte di altre ricette.">
+<meta property="og:image" content="https://mgriot.github.io/smartchef/images/portions.webp">
+<link rel="icon" href="../chef.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<a class="skip" href="#main">Vai al contenuto</a>
+<div class="wrap"><nav class="top"><a class="brand" href="./"><img src="../chef.svg" width="32" height="32" alt="">SmartChef</a><a href="#guides">Guide</a><a href="https://github.com/MGriot/smartchef">Codice sorgente</a><a href="../" hreflang="en" lang="en">English</a></nav></div>
+<main id="main">
+<section class="wrap hero">
+  <div>
+    <h1>Certe ricette sono fatte di altre ricette</h1>
+    <p class="lead">Una lasagna è pasta fresca, ragù e besciamella. SmartChef le tiene come ricette separate e le scala insieme. Funziona offline e il ricettario resta sul tuo dispositivo.</p>
+    <div class="actions"><a class="btn main" href="https://github.com/MGriot/smartchef/releases/latest">Scarica SmartChef</a><a class="btn" href="#guides">Leggi le guide</a></div>
+    <p class="small">Gratuito e open source, per Windows e Android. Senza account.</p>
+  </div>
+  <div class="dish" id="dish">
+    <header><h2>Lasagne</h2><output for="portions">6 porzioni</output></header>
+    <input id="portions" type="range" min="1" max="12" value="6" aria-label="Porzioni" autocomplete="off">
+    <div class="parts"><div class="part tall"><h3>Ragù alla bolognese</h3><ul><li><span>Manzo</span><b data-q="500" data-u="g">500 g</b></li><li><span>Pancetta</span><b data-q="150" data-u="g">150 g</b></li><li><span>Pomodori</span><b data-q="400" data-u="g">400 g</b></li><li><span>Vino rosso</span><b data-q="120" data-u="ml">120 ml</b></li><li><span>Latte</span><b data-q="150" data-u="ml">150 ml</b></li></ul></div><div class="part"><h3>Pasta fresca all’uovo</h3><ul><li><span>Farina</span><b data-q="400" data-u="g">400 g</b></li><li><span>Uova</span><b data-q="4" data-u="">4</b></li></ul></div><div class="part"><h3>Besciamella</h3><ul><li><span>Burro</span><b data-q="60" data-u="g">60 g</b></li><li><span>Farina</span><b data-q="60" data-u="g">60 g</b></li><li><span>Latte</span><b data-q="800" data-u="ml">800 ml</b></li></ul></div></div>
+    <ul><li><span>Parmigiano Reggiano</span><b data-q="150" data-u="g">150 g</b></li><li><span>Burro</span><b data-q="20" data-u="g">20 g</b></li></ul>
+  </div>
+</section>
+<div class="wrap"><section class="row"><div><h2>Ogni passaggio sa le sue dosi</h2><p>Il procedimento dice quanto ingrediente serve in quel passaggio, e il numero segue le porzioni. Tempi e temperature sono in evidenza, così ritrovi il segno anche con le mani infarinate.</p></div><img class="shot" src="../images/portions.webp" width="1600" height="1000" loading="lazy" alt="Le lasagne impostate a 12 porzioni, con gli ingredienti di pasta e ragù al loro interno"></section>
+<section class="row"><div><h2>Cucina con lo schermo acceso</h2><p>La modalità cucina mostra i passaggi a tutto schermo e in grande, gestisce i timer e tiene acceso il display. Parte dalle ricette contenute nella ricetta.</p></div><img class="shot" src="../images/kitchen-mode.webp" width="1600" height="1000" loading="lazy" alt="La modalità cucina sul primo passaggio della pasta fresca"></section>
+<section class="row"><div><h2>Scopri cosa puoi cucinare</h2><p>Di’ a SmartChef cosa hai in cucina e ordina le ricette in base a quanto poco ti manca. Il resto finisce nella lista della spesa, divisa per reparto.</p></div><img class="shot" src="../images/pantry.webp" width="1600" height="1000" loading="lazy" alt="La dispensa con le ricette ordinate per ingredienti mancanti"></section></div>
+<section class="wrap sec"><h2>Lo stesso ricettario sul telefono</h2>
+  <div class="phones" tabindex="0" role="group" aria-label="Lo stesso ricettario sul telefono"><figure><img src="../images/it/phone-recipe.webp" width="540" height="1170" loading="lazy" alt="Ricetta"><figcaption>Ricetta</figcaption></figure><figure><img src="../images/it/phone-method.webp" width="540" height="1170" loading="lazy" alt="Passaggi con le dosi"><figcaption>Passaggi con le dosi</figcaption></figure><figure><img src="../images/it/phone-planner.webp" width="540" height="1170" loading="lazy" alt="Menu della settimana"><figcaption>Menu della settimana</figcaption></figure><figure><img src="../images/it/phone-shopping.webp" width="540" height="1170" loading="lazy" alt="Lista della spesa"><figcaption>Lista della spesa</figcaption></figure></div>
+</section>
+<section class="wrap row"><div><h2>I tuoi dispositivi, senza server</h2></div><div><p style="margin-top:0">Sincronizza con una cartella che già condividi, un repository git privato, WebDAV (per esempio Nextcloud) o Dropbox. Le modifiche fatte su due dispositivi si uniscono campo per campo, e il nuovo motore di sincronizzazione cifra la copia che lascia lì.</p><p><a href="../standalone-sync.html">Configura la sincronizzazione</a></p></div></section>
+<section class="get"><div class="wrap sec"><h2>Installa SmartChef</h2>
+  <div class="ways"><div><h3>Windows</h3><p>Scarica il programma di installazione e avvialo.</p><a href="https://github.com/MGriot/smartchef/releases/latest">Scarica per Windows</a></div><div><h3>Android</h3><p>Scarica l’APK e aprilo sul telefono. Serve Android 7 o successivo. F-Droid è in arrivo.</p><a href="https://github.com/MGriot/smartchef/releases/latest">Scarica per Android</a></div><div><h3>Il tuo server</h3><p>Avvialo con Docker per avere un ricettario condiviso, account e link pubblici alle ricette.</p><a href="../server-setup.html">Guida al server</a></div></div>
+</div></section>
+<section class="wrap sec" id="guides"><h2>Guide (in inglese)</h2>
+  <ul class="guides"><li><a href="../importing.html" hreflang="en">Getting recipes in and out</a><span>Link, foto, PDF e altre app di ricette</span></li><li><a href="../standalone-sync.html" hreflang="en">Sync without a server</a><span>Cartella, git, WebDAV e Dropbox, cifratura, ricettari condivisi</span></li><li><a href="../android.html" hreflang="en">The Android app</a><span>Installazione, server di casa, compilazione dell’APK</span></li><li><a href="../server-setup.html" hreflang="en">Running a server</a><span>Docker, installazione manuale, problemi comuni</span></li><li><a href="../status.html" hreflang="en">What works today</a><span>Tutte le funzioni e il loro stato</span></li><li><a href="../architecture.html" hreflang="en">How it is built</a><span>Struttura del progetto, API e motore che scala le ricette</span></li><li><a href="../fdroid.html" hreflang="en">Publishing on F-Droid</a><span>A che punto è la richiesta</span></li><li><a href="../privacy.html" hreflang="en">Privacy</a><span>Cosa esce dal tuo dispositivo, e quando</span></li></ul>
+</section>
+</main>
+<script>
+(() => {
+  const box = document.getElementById('dish'), input = box.querySelector('input'), out = box.querySelector('output');
+  const show = (n, u) => (+n.toFixed(n < 10 ? 1 : 0)).toLocaleString('it') + (u ? ' ' + u : '');
+  input.addEventListener('input', () => {
+    const p = +input.value, label = p + ' ' + (p === 1 ? 'porzione' : 'porzioni');
+    out.textContent = label; input.setAttribute('aria-valuetext', label);
+    box.querySelectorAll('[data-q]').forEach(b => { b.textContent = show(b.dataset.q * p / 6, b.dataset.u); });
+  });
+})();
+</script>
+<footer class="wrap foot"><span>SmartChef è software libero con licenza MIT.</span><a href="../privacy.html">Privacy</a><a href="https://github.com/MGriot/smartchef/issues">Segnala un problema</a></footer>
+</body>
+</html>

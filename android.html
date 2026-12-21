@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Android app · SmartChef</title>
+<meta name="description" content="Installing, reaching a home server, building the APK">
+<link rel="canonical" href="https://mgriot.github.io/smartchef/android.html">
+<meta property="og:title" content="The Android app · SmartChef">
+<meta property="og:description" content="Installing, reaching a home server, building the APK">
+<meta property="og:image" content="https://mgriot.github.io/smartchef/images/portions.webp">
+<link rel="icon" href="chef.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="wrap"><nav class="top"><a class="brand" href="./"><img src="chef.svg" width="32" height="32" alt="">SmartChef</a><a href="./#guides">Guides</a><a href="https://github.com/MGriot/smartchef">Source code</a></nav></div>
+<div class="wrap docs"><nav class="side" aria-label="Guides"><details open><summary>All guides</summary><ul><li><a href="importing.html">Getting recipes in and out</a></li><li><a href="standalone-sync.html">Sync without a server</a></li><li><a href="android.html" aria-current="page">The Android app</a></li><li><a href="server-setup.html">Running a server</a></li><li><a href="status.html">What works today</a></li><li><a href="architecture.html">How it is built</a></li><li><a href="fdroid.html">Publishing on F-Droid</a></li><li><a href="privacy.html">Privacy</a></li></ul></details></nav>
+<main id="main" class="prose"><h1 id="the-android-app">The Android app</h1>
+<p>Installing SmartChef on a phone or tablet, reaching a server at home from
+outside, and building the app yourself.</p>
+<hr>
+<h2 id="installing"><a class="anchor" href="#installing">Installing</a></h2>
+<ol>
+<li>On the phone, open the <a href="https://github.com/MGriot/smartchef/releases/latest">latest release</a>
+and download <code>SmartChef-&lt;version&gt;-android.apk</code>.</li>
+<li>Open the file. The first time, Android asks you to allow installs from your
+browser.</li>
+<li>Choose how to use it:<ul>
+<li><strong>Use offline on this device</strong> keeps everything on the phone. You can
+<a href="standalone-sync.html">sync it with your other devices</a> whenever you like.</li>
+<li><strong>Connect to a server</strong> uses a <a href="server-setup.html">SmartChef server</a> you run.</li>
+<li><strong>I have a setup file</strong> copies the sync settings from a device you already use.</li>
+</ul>
+</li>
+</ol>
+<p>To update, install the newer APK over the old one. Your recipes stay. The app needs
+Android 7 or later.</p>
+<p>If you use it offline, you can stop here. The rest of this page is about servers and
+building.</p>
+<hr>
+<h2 id="reaching-a-server-from-outside-the-house"><a class="anchor" href="#reaching-a-server-from-outside-the-house">Reaching a server from outside the house</a></h2>
+<p>The app needs an HTTPS address for the server. <a href="https://tailscale.com">Tailscale</a>
+gives you one that works the same at home and away, with no ports to open on the
+router.</p>
+<h3 id="1-install-tailscale-on-both-devices"><a class="anchor" href="#1-install-tailscale-on-both-devices">1. Install Tailscale on both devices</a></h3>
+<ul>
+<li><strong>On the PC acting as server:</strong> <code>winget install Tailscale.Tailscale</code>, then <code>tailscale up</code> (opens a login URL to complete in the browser).</li>
+<li><strong>On the phone:</strong> install the Tailscale app from the Play Store, sign in with the same account.</li>
+<li><strong>Enable HTTPS certificates</strong> (one-time, per tailnet) in the admin console: <a href="https://login.tailscale.com/admin/dns">https://login.tailscale.com/admin/dns</a> → &quot;HTTPS Certificates&quot; section → Enable.</li>
+</ul>
+<h3 id="2-expose-the-app-over-https"><a class="anchor" href="#2-expose-the-app-over-https">2. Expose the app over HTTPS</a></h3>
+<pre><code class="language-bash">tailscale serve --bg --https=443 http://127.0.0.1:8888
+</code></pre>
+<p>Makes the app reachable at <code>https://&lt;machine-name&gt;.&lt;your-tailnet&gt;.ts.net</code> with a real certificate (Let&#39;s Encrypt, auto-renewed by Tailscale) — no need to configure Caddy/nginx for certs. Verify with <code>tailscale serve status</code> and <code>tailscale status</code> (shows the exact machine name and whether the phone is already connected to the same tailnet).</p>
+<h3 id="3-configure-session-cookies-and-cors"><a class="anchor" href="#3-configure-session-cookies-and-cors">3. Configure session cookies and CORS</a></h3>
+<p>The native app runs on a fixed origin (<code>https://localhost</code>, Capacitor&#39;s default <code>androidScheme</code>) different from the backend&#39;s — unlike a regular browser, which goes through the same domain via the frontend&#39;s nginx proxy. This needs explicit config in <code>docker/.env</code> (copy from <code>docker/.env.example</code>):</p>
+<pre><code class="language-bash">COOKIE_SAME_SITE=none
+COOKIE_SECURE=true
+CORS_ORIGIN=https://&lt;machine-name&gt;.&lt;your-tailnet&gt;.ts.net,https://localhost
+</code></pre>
+<p><code>CORS_ORIGIN</code> accepts a comma-separated list — it must include <strong>both</strong> the Tailscale address (for browser access) <strong>and</strong> <code>https://localhost</code> (the Android WebView&#39;s fixed origin, independent of which server the app is configured to talk to). Then:</p>
+<pre><code class="language-bash">podman compose up -d --build backend
+podman restart smartchef_frontend   # otherwise nginx keeps caching the backend&#39;s old IP
+</code></pre>
+<h3 id="4-connect-the-app-to-the-server"><a class="anchor" href="#4-connect-the-app-to-the-server">4. Connect the app to the server</a></h3>
+<p>On first launch the app shows a &quot;Connect to your SmartChef server&quot; screen — enter the Tailscale address (<code>https://&lt;machine-name&gt;.&lt;your-tailnet&gt;.ts.net</code>). The app checks <code>/health</code> before saving the address; if that check fails, confirm Tailscale is connected on the phone and steps 2–3 above are complete.</p>
+<h3 id="offline-mode"><a class="anchor" href="#offline-mode">Offline mode</a></h3>
+<p>Once logged in, the phone keeps a local cache (SQLite) of the whole library (recipes, ingredients, tags, tools, collections) and a queue of changes made without connectivity (creating/editing recipes and ingredients, ratings, deletions, logging a cook), automatically replayed against the backend as soon as the connection returns.</p>
+<hr>
+<h2 id="building-the-app"><a class="anchor" href="#building-the-app">Building the app</a></h2>
+<p>You need Node 22, JDK 21 and the Android SDK.</p>
+<pre><code class="language-bash">cd frontend
+npm install
+npm run build
+npx cap sync android
+cd android
+./gradlew assembleDebug
+</code></pre>
+<p>The APK is <code>frontend/android/app/build/outputs/apk/debug/app-debug.apk</code>. A debug
+build cannot update an app installed from Releases, because the two are signed with
+different keys. For a signed build, see <a href="fdroid.html#signing-a-release-build-locally">Publishing on F-Droid</a>.</p>
+
+<p><a href="https://github.com/MGriot/smartchef/blob/master/docs/android.md">View this page on GitHub</a></p></main></div>
+<script>if (matchMedia('(max-width:860px)').matches) document.querySelector('.side details').open = false;</script>
+<footer class="wrap foot"><span>SmartChef is free software under the MIT licence.</span><a href="privacy.html">Privacy</a><a href="https://github.com/MGriot/smartchef/issues">Report a problem</a></footer>
+</body>
+</html>
