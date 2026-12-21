@@ -21,11 +21,14 @@ export default function AddToCollectionPicker({
   recipeId,
   servings = 4,
   onMembershipChange,
+  onClose,
 }: {
   recipeId: string;
   servings?: number;
   /** Told whether the recipe is now in at least one collection. */
   onMembershipChange?: (inAny: boolean) => void;
+  /** Closes the menu this sits in. */
+  onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [loading, setLoading] = useState(true);
@@ -40,7 +43,9 @@ export default function AddToCollectionPicker({
   const [mealType, setMealType] = useState<MealType>('dinner');
   const [count, setCount] = useState(servings);
   const [adding, setAdding] = useState(false);
-  const [status, setStatus] = useState<'added' | 'failed' | null>(null);
+  const [status, setStatus] = useState<'failed' | null>(null);
+  /** What was just added and where; shown in place of the form. */
+  const [added, setAdded] = useState<{ menu: string; detail: string } | null>(null);
 
   const days = useMemo(() => weekDayLabels(i18n.language), [i18n.language]);
   const selectedMenu = menus.find((m) => m.id === menuId);
@@ -126,7 +131,16 @@ export default function AddToCollectionPicker({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      setStatus(res.ok ? 'added' : 'failed');
+      if (!res.ok) { setStatus('failed'); return; }
+      const course = courses.find((c) => c.id === courseId);
+      const mealLabel = t(`planner.mealTypes.${mealType}`);
+      const where = kind === 'event'
+        ? [course?.mealType && mealLabel, course?.name]
+        : [days[day], mealLabel];
+      setAdded({
+        menu: selectedMenu?.name ?? '',
+        detail: [...where, t('recipeDetail.cookidoo.portions', { count })].filter(Boolean).join(' · '),
+      });
     } catch {
       setStatus('failed');
     } finally {
@@ -136,7 +150,18 @@ export default function AddToCollectionPicker({
 
   return (
     <div>
-      <p className="text-[10px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest px-2 pb-2">{t('recipeDetail.addToCollection')}</p>
+      <div className="flex items-center justify-between gap-2 pl-2 pb-1">
+        <p className="text-[10px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">{t('recipeDetail.addToCollection')}</p>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('common.close')}
+          title={t('common.close')}
+          className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+        >
+          <span className="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
       {loading ? (
         <p className="text-xs text-zinc-400 dark:text-zinc-500 px-2 py-2">{t('common.loading')}</p>
       ) : (
@@ -159,6 +184,33 @@ export default function AddToCollectionPicker({
           </p>
           {menus.length === 0 ? (
             <p className="text-xs text-zinc-400 dark:text-zinc-500 px-2 py-1">{t('recipeDetail.noMenusYet')}</p>
+          ) : added ? (
+            <div className="px-1 animate-backdrop-in">
+              <div role="status" className="flex items-start gap-2.5 rounded-xl bg-green-50 dark:bg-green-950/40 px-3 py-2.5">
+                <span className="material-symbols-outlined text-[22px] shrink-0 text-green-600 dark:text-green-400">check_circle</span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100 break-words">{t('recipeDetail.addedToMenu', { menu: added.menu })}</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{added.detail}</p>
+                </div>
+              </div>
+              <div className="flex gap-2 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setAdded(null)}
+                  className="flex-1 px-3 py-2 rounded-lg text-xs font-bold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                >
+                  {t('recipeDetail.addToMenuAgain')}
+                </button>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={onClose}
+                  className="flex-1 px-3 py-2 rounded-lg bg-primary text-on-primary text-xs font-bold"
+                >
+                  {t('recipeDetail.addToMenuDone')}
+                </button>
+              </div>
+            </div>
           ) : (
             <div className="px-1 space-y-2">
               <select value={menuId} onChange={(e) => setMenuId(e.target.value)} className={FIELD} aria-label={t('recipeDetail.addToMenu')}>
@@ -209,13 +261,12 @@ export default function AddToCollectionPicker({
                   type="button"
                   onClick={addToMenu}
                   disabled={adding || (kind === 'event' && !courseId)}
-                  className="flex-1 px-3 py-1.5 rounded-lg bg-primary text-white text-xs font-bold disabled:opacity-50"
+                  className="flex-1 px-3 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold disabled:opacity-50"
                 >
-                  {t('common.add')}
+                  {adding ? t('planner.adding') : t('common.add')}
                 </button>
               </div>
-              {status === 'added' && <p className="text-xs font-semibold text-primary px-1">{t('recipeDetail.addedToMenu')}</p>}
-              {status === 'failed' && <p className="text-xs font-semibold text-red-600 px-1">{t('recipeDetail.addToMenuFailed')}</p>}
+              {status === 'failed' && <p role="alert" className="text-xs font-semibold text-red-600 px-1">{t('recipeDetail.addToMenuFailed')}</p>}
             </div>
           )}
         </>
