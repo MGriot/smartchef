@@ -1,0 +1,36 @@
+{
+  "/etc/issue.net": "Ubuntu 26.04.1 LTS",
+  "antiFeatures": {},
+  "apksigner": "/usr/bin/apksigner",
+  "archivePolicy0": [],
+  "commandLine": [
+    "/home/runner/.fdroid-venv/bin/fdroid update",
+    "-c",
+    "--pretty"
+  ],
+  "disabled": [],
+  "endTimestamp": 1797848046447,
+  "failedBuilds": {},
+  "jarsigner": "/usr/bin/jarsigner",
+  "keytool": "/usr/bin/keytool",
+  "needsUpdate": [
+    "com.smartchef.app"
+  ],
+  "noPackages": [
+    "com.smartchef.app"
+  ],
+  "noUpdateCheck": [
+    "com.smartchef.app"
+  ],
+  "stages": {
+    "delete_disabled_builds": 1797848034681,
+    "index.make repo": 1797848042595,
+    "prepare_apps repo": 1797848036579,
+    "process_apks": 1797848034681,
+    "read_added_date_from_all_apks": 1797848036579,
+    "remove_apks": 1797848036576,
+    "scan_repo_files": 1797848036575
+  },
+  "startTimestamp": 1797848034000,
+  "subcommand": "update"
+}

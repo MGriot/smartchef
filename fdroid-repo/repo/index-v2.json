@@ -1,0 +1,371 @@
+{
+  "repo": {
+    "name": {
+      "en-US": "SmartChef"
+    },
+    "description": {
+      "en-US": "Offline-first, self-hosted recipe manager: nested recipes that scale together, dynamic portions, on-device import, and device-to-device sync with no central server. Builds published by the developer."
+    },
+    "icon": {
+      "en-US": {
+        "name": "/icons/icon.png",
+        "sha256": "0be233796dc5d8662bbf16b8601f850b030f8581dab6f634167d491596ad3b6c",
+        "size": 1781
+      }
+    },
+    "address": "https://mgriot.github.io/smartchef/fdroid-repo/repo",
+    "timestamp": 1797848042000,
+    "categories": {
+      "fdroid-repo": {
+        "name": {
+          "en-US": "fdroid-repo"
+        }
+      }
+    }
+  },
+  "packages": {
+    "com.smartchef.app": {
+      "metadata": {
+        "added": 1797848035000,
+        "categories": [
+          "fdroid-repo"
+        ],
+        "lastUpdated": 1797848036000,
+        "screenshots": {
+          "phone": {
+            "en-US": [
+              {
+                "name": "/com.smartchef.app/en-US/phoneScreenshots/1.png",
+                "sha256": "d6795ee7c046cf7444286340b3dc776cbe6056b72a966fdc778cf6eb06b6babd",
+                "size": 470557
+              },
+              {
+                "name": "/com.smartchef.app/en-US/phoneScreenshots/2.png",
+                "sha256": "d1b926c5476ef63eeea9a1ae1be8a7b08c3a94141c9274e592b501a76557ffc7",
+                "size": 155468
+              },
+              {
+                "name": "/com.smartchef.app/en-US/phoneScreenshots/3.png",
+                "sha256": "af29f74e02f4f09be550cf75aad198b87e7935bd922980d872dec45afa7613f6",
+                "size": 167507
+              },
+              {
+                "name": "/com.smartchef.app/en-US/phoneScreenshots/4.png",
+                "sha256": "048e8c374be15ca7f5a1fbda9801fe7afcec4f8307466c35c392fabfac00362d",
+                "size": 165744
+              },
+              {
+                "name": "/com.smartchef.app/en-US/phoneScreenshots/5.png",
+                "sha256": "1236f54fb1769f4395d2a2978b4fa4196af66d9f6a534368d2953788ef8b212f",
+                "size": 370640
+              },
+              {
+                "name": "/com.smartchef.app/en-US/phoneScreenshots/6.png",
+                "sha256": "198d97f98767255d0347a7f41fb2e3f76986db69e8a532916e55d9c6ef95207d",
+                "size": 133930
+              },
+              {
+                "name": "/com.smartchef.app/en-US/phoneScreenshots/7.png",
+                "sha256": "fbc2461d9b6d37848f6c803d3b14107075080b78ee9a9a62bc2125d6206f4111",
+                "size": 151568
+              },
+              {
+                "name": "/com.smartchef.app/en-US/phoneScreenshots/8.png",
+                "sha256": "5616d98a69b890e3c0a020dae49bb45918d0e83433f4fa03d2fd47e10fb30dfa",
+                "size": 286705
+              }
+            ],
+            "it-IT": [
+              {
+                "name": "/com.smartchef.app/it-IT/phoneScreenshots/1.png",
+                "sha256": "c41b3f6b01ad1ad74190abd3345b95f4409284cd80f8b259fde7991a66b8c7cb",
+                "size": 473409
+              },
+              {
+                "name": "/com.smartchef.app/it-IT/phoneScreenshots/2.png",
+                "sha256": "5daddc0fe92c71cb7bc95eba7a7cb4cc802c6f1e020508b4355f417ced66d80c",
+                "size": 153098
+              },
+              {
+                "name": "/com.smartchef.app/it-IT/phoneScreenshots/3.png",
+                "sha256": "9cc9aadcb1407e621da7cf20e247d25563855f5413e7b7b13a2c73becee41512",
+                "size": 164846
+              },
+              {
+                "name": "/com.smartchef.app/it-IT/phoneScreenshots/4.png",
+                "sha256": "e1e331e49d3617af1a84057b540b9c6ddd59a91603f93d8fbbb922eaf0407803",
+                "size": 168905
+              },
+              {
+                "name": "/com.smartchef.app/it-IT/phoneScreenshots/5.png",
+                "sha256": "4c1c05211d0bdfcb7e0511f7850950a25814dca09a107f2e20edba3295ac1156",
+                "size": 357522
+              },
+              {
+                "name": "/com.smartchef.app/it-IT/phoneScreenshots/6.png",
+                "sha256": "06a8c0abb73dd9d0a993f920d5fb2b457d227586fd9542f9818e1b0b05356b4d",
+                "size": 149077
+              },
+              {
+                "name": "/com.smartchef.app/it-IT/phoneScreenshots/7.png",
+                "sha256": "f0aeb355615682f723c191e9a4f661503dedb9bf2d279ac3df2453c7f5999e29",
+                "size": 144836
+              },
+              {
+                "name": "/com.smartchef.app/it-IT/phoneScreenshots/8.png",
+                "sha256": "cea03f9c1bcc343c37bff9bec23f054c055adaa5bf93ea2bce2754b998db7f1a",
+                "size": 282151
+              }
+            ]
+          }
+        },
+        "name": {
+          "en-US": "SmartChef"
+        },
+        "summary": {
+          "en-US": "Offline recipe manager with nested recipes, scaling and device-to-device sync",
+          "it-IT": "Ricettario offline: ricette annidate, porzioni dinamiche, sync tra dispositivi"
+        },
+        "description": {
+          "en-US": "SmartChef is a self-hosted recipe manager that works with no server at all. Everything — your recipes, your ingredient library, your shopping lists — lives in a database on the device, and nothing is sent anywhere unless you set that up yourself.\n\n<b>Recipes inside recipes</b>\nA recipe can be used as an ingredient of another one. Change the portions of a dish and the sauce it is built on scales with it, down through as many levels as you like. This is what makes the rest work: the shopping list, the nutrition figures and the pantry matcher all resolve the whole tree rather than the top layer.\n\n<b>Written the way you cook</b>\nStep text can point at the recipe's own ingredients, tools and techniques. A reference prints the amount that step uses — 500 g of the 620 g of flour, not the total — and can be re-labelled, so a step reads \"sift the flour\" while still pointing at \"Type 00 wheat flour\". An ingredient can be marked an alternative to another one, and is then left off the shopping list rather than bought twice.\n\n<b>In the kitchen</b>\nFull-screen cooking mode, including a variant that interleaves a sub-recipe's steps with the main recipe's. Each step lists its ingredients as a checklist showing what it takes and what is left. Timers survive leaving the screen, and the screen stays awake.\n\n<b>Getting recipes in</b>\nPaste a URL and the schema.org data on the page is read directly. Import from Paprika, Mealie, Crouton, Mela, Nextcloud Cookbook or CopyMeThat. Read a PDF's text layer, or a photo with on-device OCR. An optional language model can parse anything else, and it can be a local Ollama, so that stays offline too.\n\n<b>Planning</b>\nWeekly planner, shopping lists grouped by aisle, a pantry that answers \"what can I cook right now?\", a map of where your recipes come from, and a cooking log.\n\n<b>Your data</b>\nSync between your own devices over a folder your file-sync tool already mirrors, a git remote you control, WebDAV or Dropbox, encrypted by default in the new sync engine. Field-level merging, with genuine conflicts surfaced rather than silently resolved. Full backup export and restore. Interface in English and Italian.\n",
+          "it-IT": "SmartChef è un ricettario self-hosted che funziona anche senza alcun server. Tutto — le ricette, la libreria degli ingredienti, le liste della spesa — vive in un database sul dispositivo, e nulla viene inviato altrove se non sei tu a configurarlo.\n\n<b>Ricette dentro le ricette</b>\nUna ricetta può essere usata come ingrediente di un'altra. Cambi le porzioni di un piatto e la salsa su cui è costruito si scala insieme, per quanti livelli vuoi. È questo che fa funzionare il resto: lista della spesa, valori nutrizionali e dispensa risolvono l'intero albero, non solo il primo strato.\n\n<b>Scritte come si cucina</b>\nIl testo dei passaggi può puntare agli ingredienti, agli strumenti e alle tecniche della ricetta stessa. Un riferimento mostra la quantità che quel passaggio usa — 500 g dei 620 g di farina, non il totale — e può essere rinominato, così un passaggio legge \"setaccia la farina\" pur puntando a \"Farina di grano tipo 00\". Un ingrediente può essere indicato come alternativa a un altro, e allora resta fuori dalla lista della spesa invece di essere comprato due volte.\n\n<b>In cucina</b>\nModalità cucina a tutto schermo, anche nella variante che intreccia i passaggi di una sotto-ricetta con quelli della ricetta principale. Ogni passaggio elenca i suoi ingredienti come checklist, con quanto usa e quanto resta. I timer sopravvivono all'uscita dalla schermata e lo schermo resta acceso.\n\n<b>Far entrare le ricette</b>\nIncolla un URL e i dati schema.org della pagina vengono letti direttamente. Importa da Paprika, Mealie, Crouton, Mela, Nextcloud Cookbook o CopyMeThat. Leggi il livello di testo di un PDF, o una foto con OCR sul dispositivo. Un modello linguistico opzionale può interpretare il resto, e può essere un Ollama locale, così anche quello resta offline.\n\n<b>Organizzazione</b>\nPianificatore settimanale, liste della spesa raggruppate per reparto, una dispensa che risponde a \"cosa posso cucinare adesso?\", una mappa della provenienza delle ricette e un diario delle cotture.\n\n<b>I tuoi dati</b>\nSincronizza tra i tuoi dispositivi tramite una cartella già replicata dal tuo strumento di sync, un remote git che controlli tu, WebDAV o Dropbox, con cifratura predefinita nel nuovo motore di sync. Merge campo per campo, con i conflitti veri mostrati invece che risolti in silenzio. Backup completo con esportazione e ripristino. Interfaccia in italiano e inglese.\n"
+        },
+        "icon": {
+          "en-US": {
+            "name": "/com.smartchef.app/en-US/icon_gMNoehfuOlthkm15AEvIcUeVBJv_seATMcpgz_vuFGo=.png",
+            "sha256": "80c3687a17ee3a5b61926d79004bc8714795049bffb1e01331ca60cffbee146a",
+            "size": 2047
+          },
+          "it-IT": {
+            "name": "/com.smartchef.app/it-IT/icon_gMNoehfuOlthkm15AEvIcUeVBJv_seATMcpgz_vuFGo=.png",
+            "sha256": "80c3687a17ee3a5b61926d79004bc8714795049bffb1e01331ca60cffbee146a",
+            "size": 2047
+          }
+        },
+        "preferredSigner": "da08d61580d673c7ceb1390e40f80bb71b156541870b5173c63fbb7441b68313"
+      },
+      "versions": {
+        "1b205a308b9771e0297a8150b59de8ba54b73ac604deb2953e506ecfd1a90418": {
+          "added": 1797848036000,
+          "file": {
+            "name": "/SmartChef-1.20.22-android.apk",
+            "sha256": "1b205a308b9771e0297a8150b59de8ba54b73ac604deb2953e506ecfd1a90418",
+            "size": 17039734
+          },
+          "manifest": {
+            "nativecode": [
+              "arm64-v8a",
+              "armeabi-v7a",
+              "x86",
+              "x86_64"
+            ],
+            "versionName": "1.20.22",
+            "versionCode": 102,
+            "usesSdk": {
+              "minSdkVersion": 24,
+              "targetSdkVersion": 36
+            },
+            "signer": {
+              "sha256": [
+                "da08d61580d673c7ceb1390e40f80bb71b156541870b5173c63fbb7441b68313"
+              ]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.INTERNET"
+              },
+              {
+                "name": "android.permission.ACCESS_NETWORK_STATE"
+              },
+              {
+                "name": "android.permission.USE_BIOMETRIC"
+              },
+              {
+                "name": "android.permission.USE_FINGERPRINT"
+              },
+              {
+                "name": "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+              }
+            ]
+          }
+        },
+        "b390e8dfbd3d75a7d39619079652ea835b7be370c529a48ab4b308ddf5bdf8ed": {
+          "added": 1797848036000,
+          "file": {
+            "name": "/SmartChef-1.20.21-android.apk",
+            "sha256": "b390e8dfbd3d75a7d39619079652ea835b7be370c529a48ab4b308ddf5bdf8ed",
+            "size": 16996852
+          },
+          "manifest": {
+            "nativecode": [
+              "arm64-v8a",
+              "armeabi-v7a",
+              "x86",
+              "x86_64"
+            ],
+            "versionName": "1.20.21",
+            "versionCode": 101,
+            "usesSdk": {
+              "minSdkVersion": 24,
+              "targetSdkVersion": 36
+            },
+            "signer": {
+              "sha256": [
+                "da08d61580d673c7ceb1390e40f80bb71b156541870b5173c63fbb7441b68313"
+              ]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.INTERNET"
+              },
+              {
+                "name": "android.permission.ACCESS_NETWORK_STATE"
+              },
+              {
+                "name": "android.permission.USE_BIOMETRIC"
+              },
+              {
+                "name": "android.permission.USE_FINGERPRINT"
+              },
+              {
+                "name": "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+              }
+            ]
+          }
+        },
+        "8b5f19ab1ff1f1c2cc34fb291308d02f21a6cb1d5ef2bfb4c09e7d7471a5c2a5": {
+          "added": 1797848035000,
+          "file": {
+            "name": "/SmartChef-1.20.20-android.apk",
+            "sha256": "8b5f19ab1ff1f1c2cc34fb291308d02f21a6cb1d5ef2bfb4c09e7d7471a5c2a5",
+            "size": 16996508
+          },
+          "manifest": {
+            "nativecode": [
+              "arm64-v8a",
+              "armeabi-v7a",
+              "x86",
+              "x86_64"
+            ],
+            "versionName": "1.20.20",
+            "versionCode": 100,
+            "usesSdk": {
+              "minSdkVersion": 24,
+              "targetSdkVersion": 36
+            },
+            "signer": {
+              "sha256": [
+                "da08d61580d673c7ceb1390e40f80bb71b156541870b5173c63fbb7441b68313"
+              ]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.INTERNET"
+              },
+              {
+                "name": "android.permission.ACCESS_NETWORK_STATE"
+              },
+              {
+                "name": "android.permission.USE_BIOMETRIC"
+              },
+              {
+                "name": "android.permission.USE_FINGERPRINT"
+              },
+              {
+                "name": "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+              }
+            ]
+          }
+        },
+        "4a49a3bcc577d6f16284866cd9ab34259865b64b0a23412ec4111fa9354cc5fd": {
+          "added": 1797848035000,
+          "file": {
+            "name": "/SmartChef-1.20.19-android.apk",
+            "sha256": "4a49a3bcc577d6f16284866cd9ab34259865b64b0a23412ec4111fa9354cc5fd",
+            "size": 16996488
+          },
+          "manifest": {
+            "nativecode": [
+              "arm64-v8a",
+              "armeabi-v7a",
+              "x86",
+              "x86_64"
+            ],
+            "versionName": "1.20.19",
+            "versionCode": 99,
+            "usesSdk": {
+              "minSdkVersion": 24,
+              "targetSdkVersion": 36
+            },
+            "signer": {
+              "sha256": [
+                "da08d61580d673c7ceb1390e40f80bb71b156541870b5173c63fbb7441b68313"
+              ]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.INTERNET"
+              },
+              {
+                "name": "android.permission.ACCESS_NETWORK_STATE"
+              },
+              {
+                "name": "android.permission.USE_BIOMETRIC"
+              },
+              {
+                "name": "android.permission.USE_FINGERPRINT"
+              },
+              {
+                "name": "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+              }
+            ]
+          }
+        },
+        "d057342abc6c946b392dde31c9e14e423c154903d4048dbe3a78ea38b8129752": {
+          "added": 1797848035000,
+          "file": {
+            "name": "/SmartChef-1.20.18-android.apk",
+            "sha256": "d057342abc6c946b392dde31c9e14e423c154903d4048dbe3a78ea38b8129752",
+            "size": 16996052
+          },
+          "manifest": {
+            "nativecode": [
+              "arm64-v8a",
+              "armeabi-v7a",
+              "x86",
+              "x86_64"
+            ],
+            "versionName": "1.20.18",
+            "versionCode": 98,
+            "usesSdk": {
+              "minSdkVersion": 24,
+              "targetSdkVersion": 36
+            },
+            "signer": {
+              "sha256": [
+                "da08d61580d673c7ceb1390e40f80bb71b156541870b5173c63fbb7441b68313"
+              ]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.INTERNET"
+              },
+              {
+                "name": "android.permission.ACCESS_NETWORK_STATE"
+              },
+              {
+                "name": "android.permission.USE_BIOMETRIC"
+              },
+              {
+                "name": "android.permission.USE_FINGERPRINT"
+              },
+              {
+                "name": "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
