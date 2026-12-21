@@ -1,0 +1,1 @@
+Adding a recipe to a menu or weekly plan now shows a clear confirmation with where it went, and a Done button that closes the panel.

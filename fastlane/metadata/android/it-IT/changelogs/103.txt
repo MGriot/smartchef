@@ -1,0 +1,1 @@
+Quando aggiungi una ricetta a un menù o a un piano settimanale ora vedi una conferma chiara con la destinazione, e il pulsante Fatto chiude il pannello.
