@@ -1,0 +1,1 @@
+Tornano le immagini dei profili, sparite dopo un aggiornamento. Nella lista della spesa ogni ingrediente sta su una riga sola, con le quantità sommate e adattate alle porzioni scelte.
