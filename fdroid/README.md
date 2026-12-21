@@ -117,31 +117,34 @@ below exists, the workflow skips itself and the address does not answer.
 
 ### Setting it up, once
 
-1. Create the repository's signing key. It is not the app's key:
+On Windows, signed in to the GitHub CLI (`gh auth login`), run this from the
+repository folder:
 
-   ```bash
-   keytool -genkeypair -v -keystore fdroid-repo-keystore.p12 -storetype PKCS12 \
-           -alias fdroid-repo -keyalg RSA -keysize 4096 -validity 10000
-   ```
+```powershell
+powershell -ExecutionPolicy Bypass -File fdroid/setup-repo-key.ps1
+```
 
-   Keep a copy somewhere safe. If this key is lost, everyone has to remove the
-   repository and add it again.
+[The script](setup-repo-key.ps1) creates the repository's signing key, which is not
+the app's key, saves it with its password in `Documents\SmartChef-fdroid-key`, stores
+both as secrets on GitHub and starts the first publication.
 
-2. Add these under **Settings → Secrets and variables → Actions**:
+Copy that folder somewhere safe. If the key is lost, everyone has to remove the
+repository and add it again.
 
-   | Secret | Value |
-   |---|---|
-   | `FDROID_KEYSTORE_B64` | the file in base64 (`base64 -w0 fdroid-repo-keystore.p12`) |
-   | `FDROID_KEYSTORE_PASS` | the store password |
-   | `FDROID_KEY_PASS` | the key password |
-   | `FDROID_KEY_ALIAS` | only if it is not `fdroid-repo` |
+To do it by hand, create a PKCS12 key with `keytool`, add these under **Settings →
+Secrets and variables → Actions**, and run the workflow from the Actions tab:
 
-   Avoid `"` and `\` in the passwords.
+| Secret | Value |
+|---|---|
+| `FDROID_KEYSTORE_B64` | the key file in base64 |
+| `FDROID_KEYSTORE_PASS` | the store password |
+| `FDROID_KEY_PASS` | the key password |
+| `FDROID_KEY_ALIAS` | only if it is not `fdroid-repo` |
 
-3. Run the workflow once from **Actions → F-Droid repository → Run workflow**.
+Avoid `"` and `\` in the passwords.
 
 The **dry_run** option builds everything with a throwaway key and publishes
-nothing. Only APKs signed with the app's release key are included.
+nothing. The repository offers the last five releases, and only APKs signed with the app's release key.
 
 ---
 
