@@ -1,0 +1,1 @@
+The shopping list follows the app language. Pair a wine or drink with each menu course, and print a restaurant-style menu. Metric amounts show flour, sugar and the like in grams, and ounces are easier to read.

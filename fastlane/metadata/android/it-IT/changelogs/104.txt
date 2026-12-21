@@ -1,0 +1,1 @@
+La lista della spesa segue la lingua dell'app. Nei menù puoi abbinare un vino o una bevanda a ogni portata, e il menù stampato ha un aspetto da ristorante. In metrico farina, zucchero e simili sono in grammi, e le once sono più leggibili.
