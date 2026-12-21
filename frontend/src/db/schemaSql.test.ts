@@ -84,4 +84,25 @@ describe('the schema through the Electron plugin', () => {
     await (await import('./local')).initLocalSchema();
     expect(db.prepare(`SELECT scope, seq FROM change_log`).all()).toEqual([{ scope: '', seq: 1 }]);
   });
+
+  it('upgrades a library from before unlogged_cooks without lowering a count', async () => {
+    await (await import('./local')).initLocalSchema();
+    db.exec(`
+      ALTER TABLE recipes DROP COLUMN unlogged_cooks;
+      INSERT INTO recipes (id, title, times_cooked) VALUES ('old', 'Five, one logged', 5), ('low', 'Behind its log', 0), ('never', 'Never', 0);
+      INSERT INTO cook_log (id, recipe_id) VALUES ('c1', 'old'), ('c2', 'low'), ('c3', 'low');
+    `);
+    vi.resetModules();
+    await (await import('./local')).initLocalSchema();
+    const counts = () => db.prepare(`SELECT id, times_cooked, unlogged_cooks FROM recipes ORDER BY id`).all();
+    const expected = [
+      { id: 'low', times_cooked: 2, unlogged_cooks: null },
+      { id: 'never', times_cooked: 0, unlogged_cooks: null },
+      { id: 'old', times_cooked: 5, unlogged_cooks: 4 },
+    ];
+    expect(counts()).toEqual(expected);
+    vi.resetModules();
+    await (await import('./local')).initLocalSchema(); // every later start
+    expect(counts()).toEqual(expected);
+  });
 });

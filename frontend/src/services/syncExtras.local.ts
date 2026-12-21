@@ -56,6 +56,12 @@ export const EXTRA_FIELDS: Record<string, string[]> = {
   technique: ['translations'],
   category: ['translations'],
   unit: ['translations'],
+  // Child rows of the household types that joined sync in v1.20. Each is a
+  // keyed list (lib/mergeNormalize.ts KEYED_LIST_FIELDS), one change-log
+  // path per row, so two devices adding different dishes both keep theirs.
+  menu: ['items'],
+  shopping_list: ['items'],
+  collection: ['collection_recipes'],
 };
 
 export function isExtraField(entityType: string, fieldName: string): boolean {
@@ -169,9 +175,95 @@ export async function writeTagGroupTranslations(tagId: string, value: unknown): 
   }
 }
 
+// ── Planner, shopping list and collection child rows ────────────────────
+// Carried with their parent's foreign key left out (it is the entity's own
+// id) and written back as the whole list, which is what the change log
+// assembles from its per-row paths.
+
+function asRows(value: unknown): Record<string, unknown>[] {
+  let list = value;
+  if (typeof list === 'string') {
+    try {
+      list = JSON.parse(list);
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(list) ? (list as Record<string, unknown>[]).filter((r) => r && typeof r === 'object') : [];
+}
+
+const MENU_ITEM_COLUMNS = ['recipe_id', 'day_of_week', 'meal_type', 'servings', 'notes', 'course_id', 'sort_order'] as const;
+const LIST_ITEM_COLUMNS = ['ingredient_id', 'total_quantity', 'quantity_text', 'unit_id', 'is_checked', 'source_details'] as const;
+
+export async function readMenuItems(menuId: string): Promise<Record<string, unknown>[]> {
+  return query<Record<string, unknown>>(
+    `SELECT id, ${MENU_ITEM_COLUMNS.join(', ')} FROM menu_items WHERE menu_id = $1 ORDER BY id`, [menuId],
+  );
+}
+
+export async function writeMenuItems(menuId: string, value: unknown): Promise<void> {
+  await query(`DELETE FROM menu_items WHERE menu_id = $1`, [menuId]);
+  for (const row of asRows(value)) {
+    if (typeof row.id !== 'string' || typeof row.recipe_id !== 'string') continue;
+    await query(
+      `INSERT INTO menu_items (id, menu_id, recipe_id, day_of_week, meal_type, servings, notes, course_id, sort_order)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT(id) DO UPDATE SET menu_id = excluded.menu_id, recipe_id = excluded.recipe_id,
+         day_of_week = excluded.day_of_week, meal_type = excluded.meal_type, servings = excluded.servings,
+         notes = excluded.notes, course_id = excluded.course_id, sort_order = excluded.sort_order`,
+      [row.id, menuId, row.recipe_id, row.day_of_week ?? 0, row.meal_type ?? 'dinner', row.servings ?? 4,
+        row.notes ?? null, row.course_id ?? null, row.sort_order ?? 0],
+    );
+  }
+}
+
+export async function readShoppingListItems(listId: string): Promise<Record<string, unknown>[]> {
+  return query<Record<string, unknown>>(
+    `SELECT id, ${LIST_ITEM_COLUMNS.join(', ')} FROM shopping_list_items WHERE shopping_list_id = $1 ORDER BY id`, [listId],
+  );
+}
+
+export async function writeShoppingListItems(listId: string, value: unknown): Promise<void> {
+  await query(`DELETE FROM shopping_list_items WHERE shopping_list_id = $1`, [listId]);
+  for (const row of asRows(value)) {
+    if (typeof row.id !== 'string') continue;
+    await query(
+      `INSERT INTO shopping_list_items (id, shopping_list_id, ingredient_id, total_quantity, quantity_text, unit_id, is_checked, source_details)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT(id) DO UPDATE SET shopping_list_id = excluded.shopping_list_id, ingredient_id = excluded.ingredient_id,
+         total_quantity = excluded.total_quantity, quantity_text = excluded.quantity_text, unit_id = excluded.unit_id,
+         is_checked = excluded.is_checked, source_details = excluded.source_details`,
+      [row.id, listId, row.ingredient_id ?? null, row.total_quantity ?? null, row.quantity_text ?? null,
+        row.unit_id ?? null, row.is_checked ? 1 : 0,
+        typeof row.source_details === 'string' ? row.source_details : JSON.stringify(row.source_details ?? [])],
+    );
+  }
+}
+
+export async function readCollectionRecipes(collectionId: string): Promise<Record<string, unknown>[]> {
+  return query<Record<string, unknown>>(
+    `SELECT recipe_id, sort_order FROM collection_recipes WHERE collection_id = $1 ORDER BY recipe_id`, [collectionId],
+  );
+}
+
+export async function writeCollectionRecipes(collectionId: string, value: unknown): Promise<void> {
+  await query(`DELETE FROM collection_recipes WHERE collection_id = $1`, [collectionId]);
+  for (const row of asRows(value)) {
+    if (typeof row.recipe_id !== 'string' || !row.recipe_id) continue;
+    await query(
+      `INSERT INTO collection_recipes (collection_id, recipe_id, sort_order) VALUES ($1, $2, $3)
+       ON CONFLICT(collection_id, recipe_id) DO UPDATE SET sort_order = excluded.sort_order`,
+      [collectionId, row.recipe_id, row.sort_order ?? 0],
+    );
+  }
+}
+
 /** Writes one extra field (see EXTRA_FIELDS) onto this device. */
 export async function writeExtraField(entityType: string, entityId: string, fieldName: string, value: unknown): Promise<void> {
   if (fieldName === 'translations') return writeTranslations(entityType, entityId, value);
+  if (fieldName === 'items' && entityType === 'menu') return writeMenuItems(entityId, value);
+  if (fieldName === 'items' && entityType === 'shopping_list') return writeShoppingListItems(entityId, value);
+  if (fieldName === 'collection_recipes' && entityType === 'collection') return writeCollectionRecipes(entityId, value);
   if (fieldName === 'tag_ids' && entityType === 'ingredient') return writeIngredientTagIds(entityId, value);
   if (fieldName === 'group_translations' && entityType === 'tag') return writeTagGroupTranslations(entityId, value);
   throw new Error(`writeExtraField: '${fieldName}' is not a synced extra field on '${entityType}'`);
@@ -183,6 +275,9 @@ export async function readExtraFields(entityType: string, entityId: string, row:
   if (TRANSLATION_TABLES[entityType]) out.translations = await readTranslations(entityType, entityId);
   if (entityType === 'ingredient') out.tag_ids = await readIngredientTagIds(entityId);
   if (entityType === 'tag') out.group_translations = await readTagGroupTranslations(row.group_name);
+  if (entityType === 'menu') out.items = await readMenuItems(entityId);
+  if (entityType === 'shopping_list') out.items = await readShoppingListItems(entityId);
+  if (entityType === 'collection') out.collection_recipes = await readCollectionRecipes(entityId);
   return out;
 }
 

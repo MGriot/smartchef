@@ -23,7 +23,7 @@
 // Deliberately pure and git-agnostic: plain values in, a decision out.
 // ════════════════════════════════════════════════════════════════════════
 
-import { fieldValuesEqual, isEmptyValue, mergeKeyedList, mergeSetField, parseTimestamp, KEYED_LIST_FIELDS, SET_FIELDS } from './mergeNormalize';
+import { fieldValuesEqual, isEmptyValue, isLarger, mergeKeyedList, mergeSetField, parseTimestamp, KEYED_LIST_FIELDS, LARGEST_WINS_FIELDS, SET_FIELDS } from './mergeNormalize';
 
 export type ConflictPolicy = 'newest' | 'ask';
 
@@ -57,6 +57,9 @@ export function mergeField(base: unknown, local: unknown, remote: unknown, ctx: 
   const same = (a: unknown, b: unknown) => fieldValuesEqual(fieldName, a, b);
 
   if (same(local, remote)) return { type: 'unchanged' };
+  if (LARGEST_WINS_FIELDS.has(fieldName)) {
+    return isLarger(remote, local) ? { type: 'fast-forward', value: remote } : { type: 'keep-local' };
+  }
 
   if (hasBase) {
     const localChanged = !same(local, base);

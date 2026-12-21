@@ -138,6 +138,54 @@ describe('standalone ingredient naming', () => {
     expect(db.prepare('SELECT name FROM ingredients WHERE id=?').get(res.data.id)).toEqual({ name: 'Ice' });
   });
 
+  it('takes a name typed in the recipe language as that language, and asks the AI for the English one', async () => {
+    const { query } = await import('../db/local');
+    await query("INSERT INTO ingredient_categories (id, name, sort_order) VALUES ('c', 'Fish', 0)");
+    providerAnswer = () => JSON.stringify({ items: [{ key: 'new', name: 'Scallops in Shell', parent: null, translations: { it: 'Capesante', fr: 'Coquilles Saint-Jacques' } }] });
+
+    const res = await route('/api/ingredients', 'POST', { name: ' Capesante con il guscio ', categoryId: 'c', nameLang: 'it', autoTranslate: true });
+    expect(res.status).toBe(200);
+    expect(db.prepare('SELECT name FROM ingredients WHERE id=?').get(res.data.id)).toEqual({ name: 'Scallops in Shell' });
+    // What the user typed is the Italian name, whatever the AI called it.
+    expect(db.prepare('SELECT language_code, translated_name FROM ingredient_translations WHERE ingredient_id=? ORDER BY language_code').all(res.data.id))
+      .toEqual([
+        { language_code: 'fr', translated_name: 'Coquilles Saint-Jacques' },
+        { language_code: 'it', translated_name: 'Capesante con il guscio' },
+      ]);
+    // Asked for the base name, not told the typed text already is one.
+    expect(providerCalls[0].systemPrompt).not.toContain('already the English base name');
+  });
+
+  it('creates an ingredient typed in Italian when the AI is unreachable, keeping the Italian name', async () => {
+    const { query } = await import('../db/local');
+    await query("INSERT INTO ingredient_categories (id, name, sort_order) VALUES ('c', 'Drinks', 0)");
+    providerAnswer = () => { throw new Error('HTTP 429'); };
+    const res = await route('/api/ingredients', 'POST', { name: 'Succo di pera', categoryId: 'c', nameLang: 'it', autoTranslate: true });
+    expect(res.status).toBe(200);
+    expect(db.prepare('SELECT name FROM ingredients WHERE id=?').get(res.data.id)).toEqual({ name: 'Succo di pera' });
+    expect(db.prepare('SELECT language_code, translated_name FROM ingredient_translations WHERE ingredient_id=?').all(res.data.id))
+      .toEqual([{ language_code: 'it', translated_name: 'Succo di pera' }]);
+  });
+
+  it('points at the ingredient already in the library instead of adding a second one', async () => {
+    const { query } = await import('../db/local');
+    await query("INSERT INTO ingredient_categories (id, name, sort_order) VALUES ('c', 'Nuts', 0)");
+    await query("INSERT INTO ingredients (id, category_id, name) VALUES ('walnuts', 'c', 'Walnuts')");
+    providerAnswer = () => JSON.stringify({ items: [{ key: 'new', name: 'Walnuts', parent: null, translations: { it: 'Noci' } }] });
+
+    const res = await route('/api/ingredients', 'POST', { name: 'Noci', categoryId: 'c', nameLang: 'it', autoTranslate: true });
+    expect(res.data).toEqual({ id: 'walnuts', existing: true });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM ingredients").get()).toEqual({ n: 1 });
+    expect(db.prepare("SELECT translated_name FROM ingredient_translations WHERE ingredient_id='walnuts' AND language_code='it'").get())
+      .toEqual({ translated_name: 'Noci' });
+
+    // An Italian name it already has is not overwritten.
+    providerAnswer = () => JSON.stringify({ items: [{ key: 'new', name: 'Walnuts', parent: null, translations: {} }] });
+    expect((await route('/api/ingredients', 'POST', { name: 'Gherigli', categoryId: 'c', nameLang: 'it', autoTranslate: true })).data.id).toBe('walnuts');
+    expect(db.prepare("SELECT translated_name FROM ingredient_translations WHERE ingredient_id='walnuts' AND language_code='it'").get())
+      .toEqual({ translated_name: 'Noci' });
+  });
+
   it('applies a naming change without touching the rest of the row', async () => {
     const { query } = await import('../db/local');
     await query("INSERT INTO ingredient_categories (id, name, sort_order) VALUES ('c', 'Fruit', 0)");

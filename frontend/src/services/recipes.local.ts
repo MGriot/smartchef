@@ -28,9 +28,10 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import { query, queryOne, withTransaction, inPlaceholders, chunk, type LocalClient } from "../db/local";
+import { RECOUNT_COOKS_SQL, UNLOGGED_COOKS_SQL } from "../db/cookCounts";
 import i18n from "../i18n";
 import { calculatePortions, resolveCookSequence } from "./matrioska.local";
-import { computeAutoTagNames, unionTagNames } from "./tags.local";
+import { applyAutoTags, computeAutoTags, recipesUsing, refreshRecipeAutoTags } from "./tags.local";
 
 function newId(): string {
   return crypto.randomUUID();
@@ -62,7 +63,19 @@ async function resolveExistingId(client: LocalClient, table: string, id: string 
 // normal path, so the affected recipes' entity files (which embed their
 // full ingredients array per ADR 0002) need an explicit re-sync afterward
 // or the merge would never propagate through Folder Sync to other devices.
-export async function syncRecipe(id: string): Promise<void> {
+export function syncRecipe(id: string): Promise<void> {
+  // One at a time per recipe, reading it only when its turn comes: of two
+  // overlapping saves, the one that read the recipe first could be written
+  // last, and put back what the other had just changed or deleted.
+  const next = (recipeSyncs.get(id) ?? Promise.resolve()).then(() => syncRecipeNow(id));
+  recipeSyncs.set(id, next);
+  void next.then(() => { if (recipeSyncs.get(id) === next) recipeSyncs.delete(id); });
+  return next;
+}
+
+const recipeSyncs = new Map<string, Promise<void>>();
+
+async function syncRecipeNow(id: string): Promise<void> {
   try {
     const entity = await buildRecipeEntity(id);
     if (!entity) return;
@@ -950,8 +963,7 @@ export async function createRecipe(d: RecipeInput, creatorName: string | null): 
       );
     }
 
-    const autoTags = await computeAutoTagNames(client, recipeId);
-    const finalTags = unionTagNames(d.tags ?? [], autoTags);
+    const finalTags = applyAutoTags(d.tags ?? [], await computeAutoTags(client, recipeId));
     await client.query("UPDATE recipes SET tags=$1 WHERE id=$2", [finalTags, recipeId]);
 
     await upsertRecipeTranslations(client, recipeId, d.translations);
@@ -1031,8 +1043,7 @@ export async function updateRecipe(id: string, d: RecipeInput): Promise<{ id: st
       );
     }
 
-    const autoTags = await computeAutoTagNames(client, id);
-    const finalTags = unionTagNames(d.tags ?? [], autoTags);
+    const finalTags = applyAutoTags(d.tags ?? [], await computeAutoTags(client, id));
     await client.query("UPDATE recipes SET tags=$1 WHERE id=$2", [finalTags, id]);
 
     await upsertRecipeTranslations(client, id, d.translations);
@@ -1041,6 +1052,8 @@ export async function updateRecipe(id: string, d: RecipeInput): Promise<{ id: st
   logIfSlow('updateRecipe db writes', dbStartedAt, `${(d.ingredients ?? []).length} ingredients, ${(d.steps ?? []).length} steps`);
 
   syncRecipeInBackground(id);
+  // A recipe used as a component decides the diets of those using it.
+  await refreshRecipeAutoTags(await recipesUsing([id]));
   return { id };
 }
 
@@ -1051,18 +1064,38 @@ export async function patchRating(id: string, rating: number | null): Promise<vo
 }
 
 // ── POST /recipes/:id/cooked ───────────────────────────────────────────
-// No RETURNING here (unlike the server route) — SQLite's `run()` doesn't
-// reliably surface RETURNING columns through this plugin, so this does the
-// increment and the read-back as two plain statements instead. Same net
-// effect, doesn't touch updated_at (cooking a recipe isn't editing it).
+// The cook is its cook_log row: the count is worked out from those
+// (db/cookCounts.ts), here as on every device the row reaches. No RETURNING
+// (unlike the server route) — SQLite's `run()` doesn't reliably surface
+// RETURNING columns through this plugin, so the count is read back.
 
 export async function logCooked(id: string, cookedByName: string | null): Promise<{ timesCooked: number } | null> {
-  const existing = await queryOne<{ times_cooked: number }>("SELECT times_cooked FROM recipes WHERE id=$1", [id]);
-  if (!existing) return null;
-  const timesCooked = existing.times_cooked + 1;
-  await query("UPDATE recipes SET times_cooked = $1 WHERE id=$2", [timesCooked, id]);
-  await query("INSERT INTO cook_log (id, recipe_id, cooked_by_name) VALUES ($1, $2, $3)", [newId(), id, cookedByName]);
-  return { timesCooked };
+  if (!(await queryOne("SELECT id FROM recipes WHERE id=$1", [id]))) return null;
+  const logId = newId();
+  await query(
+    "INSERT INTO cook_log (id, recipe_id, cooked_by_name, created_at, updated_at) VALUES ($1, $2, $3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+    [logId, id, cookedByName]
+  );
+  await query(`${RECOUNT_COOKS_SQL} AND id = $1`, [id]);
+  const row = await queryOne<{ times_cooked: number }>("SELECT times_cooked FROM recipes WHERE id=$1", [id]);
+  const { syncCookLogEntry } = await import('./collections.local');
+  await syncCookLogEntry(logId);
+  return { timesCooked: Number(row?.times_cooked ?? 0) };
+}
+
+/** The cooks of these recipes, together, that no cook_log row stands for.
+ *  Read before a merge moves the rows: what is left is what it must add. */
+async function unloggedCooksOf(recipeIds: string[]): Promise<number> {
+  const params: unknown[] = [];
+  const row = await queryOne<{ n: number | null }>(`SELECT SUM(${UNLOGGED_COOKS_SQL}) AS n FROM recipes WHERE id IN (${inPlaceholders(params, recipeIds)})`, params);
+  return Number(row?.n ?? 0);
+}
+
+/** Gives the recipe that took over others' cook log their unlogged cooks
+ *  too, and counts again. */
+async function setUnloggedCooks(recipeId: string, unlogged: number): Promise<void> {
+  await query("UPDATE recipes SET unlogged_cooks = $1 WHERE id = $2", [unlogged || null, recipeId]);
+  await query(`${RECOUNT_COOKS_SQL} AND id = $1`, [recipeId]);
 }
 
 // ── DELETE /recipes/:id ────────────────────────────────────────────────
@@ -1074,6 +1107,8 @@ export async function deleteRecipe(id: string): Promise<void> {
   // from "another device hasn't created it yet" by a device that pulls
   // later, whereas a row with sync_status='deleted' unambiguously can.
   syncRecipeInBackground(id);
+  // Those using it as a component can no longer be checked.
+  await refreshRecipeAutoTags(await recipesUsing([id]));
 }
 
 // ── GET /recipes/:id/merge-preview ─────────────────────────────────────
@@ -1102,7 +1137,7 @@ export interface RecipeMergePreview {
 // Bookkeeping, not content: nobody picks a side for these. `sources` is
 // content, but there is no side to pick either: a merge keeps every
 // reference of both recipes (see mergedSources).
-const MERGE_SKIPPED_FIELDS = new Set(['sync_status', 'language_code', 'is_component', 'source_url', 'region_coords', 'sources']);
+const MERGE_SKIPPED_FIELDS = new Set(['sync_status', 'language_code', 'is_component', 'source_url', 'region_coords', 'sources', 'unlogged_cooks']);
 
 async function liveRecipeEntity(id: string): Promise<Record<string, unknown> | null> {
   const entity = await buildRecipeEntity(id);
@@ -1169,13 +1204,12 @@ export async function mergeRecipes(
   if (choices || picks) choices = choices ?? {};
   if (choices) await applyMergeChoices(sourceId, targetId, choices, picks);
 
+  const unlogged = await unloggedCooksOf([targetId, sourceId]);
   const parents = await moveRecipeLinks(sourceId, targetId);
+  await setUnloggedCooks(targetId, unlogged);
 
   if (choices) {
-    await query(
-      "UPDATE recipes SET times_cooked = COALESCE(times_cooked, 0) + $1, updated_at = now() WHERE id = $2",
-      [Number(source.times_cooked) || 0, targetId]
-    );
+    await query("UPDATE recipes SET updated_at = now() WHERE id = $1", [targetId]);
   } else {
     const parseList = (v: unknown): unknown[] => {
       if (Array.isArray(v)) return v;
@@ -1183,11 +1217,10 @@ export async function mergeRecipes(
     };
     const tags = [...new Set([...parseList(target.tags), ...parseList(source.tags)].map(String))];
     await query(
-      `UPDATE recipes SET times_cooked = COALESCE(times_cooked, 0) + $1,
-              rating = COALESCE(rating, $2), cover_image_url = COALESCE(cover_image_url, $3),
-              tags = $4, updated_at = now()
-        WHERE id = $5`,
-      [Number(source.times_cooked) || 0, source.rating ?? null, source.cover_image_url ?? null, JSON.stringify(tags), targetId]
+      `UPDATE recipes SET rating = COALESCE(rating, $1), cover_image_url = COALESCE(cover_image_url, $2),
+              tags = $3, updated_at = now()
+        WHERE id = $4`,
+      [source.rating ?? null, source.cover_image_url ?? null, JSON.stringify(tags), targetId]
     );
   }
 
@@ -1206,6 +1239,12 @@ export async function mergeRecipes(
  *  collections, planned meals, the cook log, other recipes using it as a
  *  sub-recipe. Returns those other recipes, which need syncing again. */
 async function moveRecipeLinks(sourceId: string, targetId: string): Promise<Array<{ recipe_id: string }>> {
+  // What these rewrites touch, read first, so each is published once moved.
+  const [collections, menus, cooked] = await Promise.all([
+    query<{ id: string }>("SELECT DISTINCT collection_id AS id FROM collection_recipes WHERE recipe_id=$1", [sourceId]),
+    query<{ id: string }>("SELECT DISTINCT menu_id AS id FROM menu_items WHERE recipe_id=$1", [sourceId]),
+    query<{ id: string }>("SELECT id FROM cook_log WHERE recipe_id=$1", [sourceId]),
+  ]);
   await query(
     `INSERT INTO collection_recipes (collection_id, recipe_id)
      SELECT collection_id, $1 FROM collection_recipes WHERE recipe_id=$2 ON CONFLICT DO NOTHING`,
@@ -1213,7 +1252,18 @@ async function moveRecipeLinks(sourceId: string, targetId: string): Promise<Arra
   );
   await query("DELETE FROM collection_recipes WHERE recipe_id=$1", [sourceId]);
   await query("UPDATE menu_items SET recipe_id=$1 WHERE recipe_id=$2", [targetId, sourceId]);
-  await query("UPDATE cook_log SET recipe_id=$1 WHERE recipe_id=$2", [targetId, sourceId]);
+  await query("UPDATE cook_log SET recipe_id=$1, updated_at=CURRENT_TIMESTAMP WHERE recipe_id=$2", [targetId, sourceId]);
+  const planning = await import('./collections.local');
+  const { syncMenu } = await import('./menus.local');
+  for (const c of collections) {
+    await query("UPDATE collections SET updated_at=CURRENT_TIMESTAMP WHERE id=$1", [c.id]);
+    await planning.syncCollection(c.id);
+  }
+  for (const m of menus) {
+    await query("UPDATE menus SET updated_at=CURRENT_TIMESTAMP WHERE id=$1", [m.id]);
+    await syncMenu(m.id);
+  }
+  for (const entry of cooked) await planning.syncCookLogEntry(entry.id);
 
   const parents = await query<{ recipe_id: string }>(
     "SELECT DISTINCT recipe_id FROM recipe_ingredients WHERE sub_recipe_id=$1 AND recipe_id != $2",
@@ -1260,16 +1310,13 @@ export async function mergeRecipesUnified(
   await updateRecipe(targetId, { ...content, sources: allSources });
 
   const parents = new Set<string>();
-  let timesCooked = 0;
+  const unlogged = await unloggedCooksOf([targetId, ...sourceIds]);
   for (const source of sources) {
     for (const p of await moveRecipeLinks(source.id, targetId)) parents.add(p.recipe_id);
-    timesCooked += Number(source.times_cooked) || 0;
     await deleteRecipe(source.id);
   }
-  await query(
-    "UPDATE recipes SET times_cooked = COALESCE(times_cooked, 0) + $1, updated_at = now() WHERE id = $2",
-    [timesCooked, targetId]
-  );
+  await setUnloggedCooks(targetId, unlogged);
+  await query("UPDATE recipes SET updated_at = now() WHERE id = $1", [targetId]);
   await syncRecipe(targetId);
   for (const id of parents) await syncRecipe(id);
   return { recipesUpdated: parents.size + 1 };

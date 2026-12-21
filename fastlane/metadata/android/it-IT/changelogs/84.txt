@@ -1,0 +1,1 @@
+Editor ricetta: passaggi più snelli. Il testo si vede già formattato e si modifica con un clic; ogni passaggio elenca solo i suoi ingredienti; foto, nota dello chef, strumenti, tecniche e traduzioni compaiono solo se compilati o aggiunti dalla riga +.

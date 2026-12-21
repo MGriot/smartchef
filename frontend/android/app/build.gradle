@@ -64,14 +64,20 @@ android {
         applicationId "com.smartchef.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 76
-        versionName "1.19.22"
+        versionCode 102
+        versionName "1.20.22"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
+    }
+    // AGP adds a dependency list encrypted for Google Play to every release.
+    // Nobody else can read it, so F-Droid rejects APKs that carry it.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
     if (hasReleaseKey) {
         signingConfigs {
@@ -98,6 +104,9 @@ android {
             // requirements actually ask for; minification buys size at the
             // cost of a failure mode that only shows up on a device.
             minifyEnabled false
+            // The commit hash AGP embeds would make two builds of the same
+            // source differ, and F-Droid compares ours with its own.
+            vcsInfo.include = false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
@@ -125,12 +134,3 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
-
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
-}

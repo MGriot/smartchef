@@ -27,6 +27,9 @@ interface AutocompleteProps {
   // Without this the box just looked empty, giving no hint that anything
   // needed resolving.
   unmatchedLabel?: string;
+  /** Every keystroke, for a row whose text is worth keeping even when
+   *  nothing is picked from the list. */
+  onTextChange?: (text: string) => void;
 }
 
 /**
@@ -34,7 +37,7 @@ interface AutocompleteProps {
  * to pick, arrow keys to move through matches. Falls back to the plain text
  * typed so far if nothing is selected yet.
  */
-export default function Autocomplete({ options, value, onSelect, onClear, placeholder, className, onCreateNew, createNewLabel, unmatchedLabel }: AutocompleteProps) {
+export default function Autocomplete({ options, value, onSelect, onClear, placeholder, className, onCreateNew, createNewLabel, unmatchedLabel, onTextChange }: AutocompleteProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -57,11 +60,6 @@ export default function Autocomplete({ options, value, onSelect, onClear, placeh
   const selectedLabel = options.find(o => o.id === value)?.label ?? null;
   useEffect(() => {
     setQuery(selectedLabel ?? unmatchedLabel ?? '');
-    // An unmatched row needs a decision (pick an existing match or create
-    // new) — open the dropdown immediately instead of waiting for the user
-    // to click in, so that decision is visible right away rather than
-    // looking like a plain pre-filled text field.
-    if (!selectedLabel && unmatchedLabel) setOpen(true);
   }, [value, selectedLabel, unmatchedLabel]);
 
   useEffect(() => {
@@ -123,6 +121,7 @@ export default function Autocomplete({ options, value, onSelect, onClear, placeh
           setHighlight(0);
           setOpen(true);
           if (!e.target.value && onClear) onClear();
+          else onTextChange?.(e.target.value);
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={handleKeyDown}

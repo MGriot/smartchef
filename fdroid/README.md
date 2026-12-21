@@ -1,131 +1,179 @@
-# Submitting SmartChef to F-Droid
+# Publishing on F-Droid
 
-Everything here is prepared and checked against F-Droid's
-[Submitting to F-Droid Quick Start Guide](https://f-droid.org/docs/Submitting_to_F-Droid_Quick_Start_Guide/).
-The one step that cannot be done from this repository is the last one: the
-merge request has to come from **your** GitLab account.
+There are three ways into F-Droid. This page says where SmartChef stands with
+each one and what is left to do.
 
-> **Looking for less work?** f-droid.org has no "point us at your repo"
-> intake — building from source and signing with their own key is the whole
-> trust model. [IzzyOnDroid](https://apt.izzysoft.de/fdroid/index/info) does
-> exactly that instead: it re-serves the APK you attach to a GitHub release,
-> so one request covers every future tag. It needs a release-signed APK
-> (which this repo now builds) and the same `fastlane/` metadata, and asks
-> for nothing else. See the README's
-> [Publishing on F-Droid](../README.md#publishing-on-f-droid) section — the
-> two are not exclusive.
+| | Official f-droid.org | Our own repository | IzzyOnDroid |
+|---|---|---|---|
+| Who can find the app | Everyone with F-Droid | People who add our address | People who enable Izzy's repository |
+| Who builds the APK | F-Droid, from source | We do | We do |
+| Status | Recipe ready and tested. Can go in from **11 February 2027** | Workflow ready, needs a signing key | **Not possible**, see below |
 
-## What is already done
+> Part of the [SmartChef documentation](../README.md#documentation).
 
-| Requirement | Status |
+---
+
+## The official repository
+
+An inclusion request is already open:
+[fdroid/rfp #4541](https://gitlab.com/fdroid/rfp/-/work_items/4541). What gets an
+app in, though, is a merge request to
+[fdroid/fdroiddata](https://gitlab.com/fdroid/fdroiddata) that adds one file, the
+build recipe. Ours is
+[`metadata/com.smartchef.app.yml`](metadata/com.smartchef.app.yml).
+
+### Where we stand
+
+| F-Droid asks for | Status |
 |---|---|
-| Public source repository with real source | ✅ `github.com/MGriot/smartchef` |
-| FOSS licence **file** in the repo | ✅ `LICENSE` (MIT) — added for this |
-| No Firebase / GMS / proprietary libraries | ✅ no `google-services.json`, no Play Services in `frontend/android/app/build.gradle` |
-| Author permission | ✅ you are the author |
-| `fastlane/` metadata in the app's own repo | ✅ `fastlane/metadata/android/{en-US,it-IT}/` |
-| Screenshots + icon | ✅ 5 phone screenshots per locale, 512×512 icon |
-| Short description ≤ 80 chars, no trailing period | ✅ 77 (en) / 78 (it) |
-| Changelog ≤ 500 chars, named for the versionCode | ✅ `changelogs/2.txt`, 444 / 416 |
-| Git tag matching `versionName` | ✅ `v1.1.0` ↔ `versionName "1.1.0"` |
-| Build recipe | ✅ `metadata/com.smartchef.app.yml` here, ready to copy |
+| Free licence, public source, no Google services or trackers | ✅ MIT |
+| Descriptions, icon, screenshots and changelogs in the repository | ✅ [`fastlane/metadata/android/`](../fastlane/metadata/android/), English and Italian |
+| The app builds on their server and passes their source scanner | ✅ Checked by the [F-Droid build workflow](../.github/workflows/fdroid-build.yml), in their own container image |
+| Recipe passes `fdroid lint` and `rewritemeta` | ✅ Same workflow |
+| Reproducible build, so F-Droid can ship our signature | ✅ When the release follows [the steps below](#releasing-so-that-f-droid-can-reproduce-it) |
+| Non-free network services declared | ✅ `NonFreeNet`: Esri map tiles, optional cloud AI and Dropbox |
+| **Six months of public development** | ⏳ The repository became public on 11 August 2026, so 11 February 2027 |
 
-## What you still have to do
+The six-month rule has an exception for apps that can show they already have
+users. Without that, a merge request sent early will be asked to wait.
 
-### 1. Fork fdroiddata and add the file
+One thing a reviewer may ask about is the application ID, `com.smartchef.app`.
+F-Droid advises using a domain the developer owns. It cannot be changed later
+without every user reinstalling, so if it is going to change, it has to be before
+the merge request.
+
+### Sending the merge request
+
+You need a GitLab account. Everything else is prepared.
+
+1. Fork [fdroid/fdroiddata](https://gitlab.com/fdroid/fdroiddata) on GitLab. Keep
+   the fork public.
+
+2. Add the recipe to a new branch. F-Droid wants the full commit hash of the
+   release, not the tag, so the second-to-last command writes it in:
+
+   ```bash
+   git clone --depth 1 https://gitlab.com/<your-user>/fdroiddata.git
+   cd fdroiddata
+   git checkout -b com.smartchef.app
+   cp ../smartchef/fdroid/metadata/com.smartchef.app.yml metadata/
+   HASH=$(git -C ../smartchef rev-parse "$(sed -n 's/^    commit: //p' metadata/com.smartchef.app.yml)^{commit}")
+   sed -i "s/^    commit: .*/    commit: $HASH/" metadata/com.smartchef.app.yml
+   git add metadata/com.smartchef.app.yml
+   git commit -m "New app: SmartChef"
+   git push origin com.smartchef.app
+   ```
+
+3. Open a merge request to `fdroid/fdroiddata` titled **New app: SmartChef**. The
+   text to paste is in
+   [docs/fdroid-submission.md](../docs/fdroid-submission.md).
+
+4. Wait for the pipeline. It runs the same build as our workflow. Then answer the
+   reviewer's questions in the merge request.
+
+After the merge, F-Droid finds new versions by itself from the `v1.2.3` tags. You
+do not have to send anything again.
+
+### Releasing so that F-Droid can reproduce it
+
+F-Droid builds the app, compares the result with the APK on our GitHub release,
+and publishes ours if the two match. Users then get the same signature from both
+places and can switch without reinstalling. An APK built on Windows does not
+match, so the release APK comes from the workflow:
+
+1. Raise `versionCode` and `versionName` in `frontend/android/app/build.gradle`,
+   add `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`, and
+   update the version, code and tag in the recipe.
+2. Push the commit and its `v<version>` tag. The
+   [F-Droid build workflow](../.github/workflows/fdroid-build.yml) builds an
+   unsigned APK and keeps it as the `unsigned-apk` artifact.
+3. Download it and sign it on your own computer. The key never leaves it:
+
+   ```bash
+   gh run download <run-id> -n unsigned-apk
+   apksigner sign --ks release.jks --alignment-preserved \
+     --out SmartChef-<version>-android.apk com.smartchef.app_<versionCode>.apk
+   ```
+
+4. Attach `SmartChef-<version>-android.apk` to the GitHub release. The name
+   matters, because the recipe's `Binaries` line looks for it.
+
+If a release goes out with an APK built some other way, nothing breaks for people
+who download it from GitHub, but F-Droid will skip that version.
+
+---
+
+## Our own repository
+
+This works today, without a review. People add one address to their F-Droid app:
+
+```
+https://mgriot.github.io/smartchef/fdroid-repo/repo
+```
+
+[`fdroid-repo.yml`](../.github/workflows/fdroid-repo.yml) builds and signs it from
+the APKs on the GitHub releases, every time a release is published. Until the key
+below exists, the workflow skips itself and the address does not answer.
+
+### Setting it up, once
+
+1. Create the repository's signing key. It is not the app's key:
+
+   ```bash
+   keytool -genkeypair -v -keystore fdroid-repo-keystore.p12 -storetype PKCS12 \
+           -alias fdroid-repo -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+   Keep a copy somewhere safe. If this key is lost, everyone has to remove the
+   repository and add it again.
+
+2. Add these under **Settings → Secrets and variables → Actions**:
+
+   | Secret | Value |
+   |---|---|
+   | `FDROID_KEYSTORE_B64` | the file in base64 (`base64 -w0 fdroid-repo-keystore.p12`) |
+   | `FDROID_KEYSTORE_PASS` | the store password |
+   | `FDROID_KEY_PASS` | the key password |
+   | `FDROID_KEY_ALIAS` | only if it is not `fdroid-repo` |
+
+   Avoid `"` and `\` in the passwords.
+
+3. Run the workflow once from **Actions → F-Droid repository → Run workflow**.
+
+The **dry_run** option builds everything with a throwaway key and publishes
+nothing. Only APKs signed with the app's release key are included.
+
+---
+
+## IzzyOnDroid
+
+Earlier versions of this page recommended it. Its
+[inclusion policy](https://izzyondroid.org/docs/general/AppInclusionPolicy/) now
+rejects apps whose code was partly written by generative AI, and apps that
+integrate with the large AI services. SmartChef is both, so a request would be
+turned down.
+
+---
+
+## Signing a release build locally
+
+For testing, or for a build that does not go through F-Droid. Create the app key
+once:
 
 ```bash
-# fork https://gitlab.com/fdroid/fdroiddata in the GitLab UI first
-git clone git@gitlab.com:<your-gitlab-user>/fdroiddata.git
-cd fdroiddata
-git checkout -b com.smartchef.app
-cp /path/to/smartchef/fdroid/metadata/com.smartchef.app.yml metadata/
+keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 \
+        -validity 10000 -alias release-alias
 ```
 
-### 2. Check it locally before asking anyone to review it
-
-This is optional in the guide and worth the time here, because the
-Node-before-Gradle step is the part most likely to need adjusting:
+Copy `frontend/android/keystore.properties.example` to `keystore.properties` in
+the same folder and fill in the passwords. Git ignores both files. Then, with
+JDK 21:
 
 ```bash
-fdroid lint com.smartchef.app
-fdroid rewritemeta com.smartchef.app   # normalises field order/formatting
-fdroid build com.smartchef.app         # runs the real build in their VM
+cd frontend && npm run build && npx cap sync android
+cd android && ./gradlew assembleRelease
 ```
 
-`fdroid build` needs the F-Droid buildserver VM (vagrant + VirtualBox). If
-setting that up is more than you want, skip it — the reviewers run it — but
-expect one round of feedback on `subdir:`/`build:`.
-
-### 3. Open the merge request
-
-```bash
-git add metadata/com.smartchef.app.yml
-git commit -m "New App: com.smartchef.app"
-git push origin com.smartchef.app
-```
-
-Then open a merge request against `fdroid/fdroiddata` with that branch as the
-source. Title it `New App: com.smartchef.app`.
-
-Expect roughly **24–48 hours** between the merge and the app appearing in the
-main repository, plus however long review itself takes.
-
-## Things a reviewer is likely to raise
-
-- **`subdir:` and `build:`.** `gradlew` lives at `frontend/android/gradlew`
-  while the Gradle module is `frontend/android/app`, which is a less common
-  layout for fdroiddata. If the build cannot find the wrapper, the fix is
-  usually to point `subdir:` at `frontend/android` and adjust the `cd`.
-- **Anti-features.** `NonFreeNet` is declared for the optional cloud language
-  models. If they ask about the map tiles (CARTO/Esri), the Nominatim
-  geocoder or the Tesseract OCR model download, all three are free services
-  or freely-licensed data fetched on demand.
-- **Network during build.** `npm ci` needs it. F-Droid's build server allows
-  it, and the committed `frontend/package-lock.json` is what makes the result
-  deterministic.
-- **Debug signing is not a problem here.** F-Droid builds from source and
-  signs with its own key, so the debug keystore used for the GitHub release
-  APK is irrelevant to this route. It *would* matter for your own F-Droid
-  repository — see the README's
-  [Publishing on F-Droid](../README.md#publishing-on-f-droid) section.
-
-## Appendix: the IzzyOnDroid request
-
-If you take the IzzyOnDroid route instead (or as well), open an issue on
-[codeberg.org/IzzyOnDroid/repodata](https://codeberg.org/IzzyOnDroid/repodata)
-using their app-inclusion template. Everything it asks for is already true of
-this repo; the body below is ready to paste once a **release-signed** APK is
-attached to the GitHub release.
-
-```text
-App name: SmartChef
-Package ID: com.smartchef.app
-Source: https://github.com/MGriot/smartchef
-Licence: MIT (LICENSE in the repo root)
-Releases: https://github.com/MGriot/smartchef/releases
-          APK attached to each tagged release, signed with our release key.
-
-Summary: Offline-first recipe manager - nested recipes that scale together,
-dynamic portions, on-device import (schema.org, PDF, photo OCR, optional
-local LLM), and device-to-device sync with no central server.
-
-- Fastlane metadata: fastlane/metadata/android/{en-US,it-IT}/ with short and
-  full descriptions, icon and phone screenshots, plus per-versionCode
-  changelogs.
-- No trackers, no ads, no analytics, no Google Play Services and no
-  google-services.json. Optional cloud LLM providers are opt-in and off by
-  default (the default is a local Ollama); everything else works offline.
-- Release-signed, not debug: android:debuggable and testOnly are both absent
-  (verified with aapt dump badging and apksigner verify).
-- versionCode increases with every release; tags are v<versionName>.
-```
-
-## Keeping it updated
-
-`UpdateCheckMode: Tags` plus `AutoUpdateMode: Version` means F-Droid picks up
-future releases on its own, as long as you keep doing what this release did:
-
-1. bump `versionCode` **and** `versionName` in `frontend/android/app/build.gradle`,
-2. add `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`,
-3. tag the commit `v<versionName>`.
+Without a key the build still works and leaves the APK unsigned. Back the key up:
+Android only accepts an update signed with the same one, so losing it means every
+user has to reinstall.

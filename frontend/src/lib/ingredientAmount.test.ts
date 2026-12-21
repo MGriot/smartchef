@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseAmount, repairIngredientAmount, parseQuantityStrict, formatQuantity, formatQuantityWithUnit } from './ingredientAmount';
+import { parseAmount, repairIngredientAmount, parseQuantityStrict, formatQuantity, formatQuantityWithUnit, isNoAmountUnit } from './ingredientAmount';
 
 describe('parseAmount', () => {
   it('parses plain numbers with either decimal separator', () => {
@@ -161,5 +161,18 @@ describe('formatQuantity', () => {
     expect(formatQuantity(1 * 6 / 4, 'cup')).toBe('1 ½');
     expect(formatQuantityWithUnit(1 * 6 / 4, 'cup')).toBe('1 ½ cup');
     expect(formatQuantityWithUnit(2)).toBe('2');
+  });
+});
+
+describe('units that take no number', () => {
+  it('covers q.b. and a splash, not pieces or drops', () => {
+    for (const u of ['q.b.', 'QB', 'Ds', 'dash', 'spruzzo']) expect(isNoAmountUnit(u)).toBe(true);
+    for (const u of ['pz', 'gtt', 'g', '', null]) expect(isNoAmountUnit(u)).toBe(false);
+  });
+
+  it('labels them with the unit alone, whatever quantity is stored', () => {
+    expect(formatQuantity(1, 'q.b.')).toBe('');
+    expect(formatQuantityWithUnit(2, 'Ds')).toBe('Ds');
+    expect(formatQuantityWithUnit(2, 'pz')).toBe('2 pz');
   });
 });

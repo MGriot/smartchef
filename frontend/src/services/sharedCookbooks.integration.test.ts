@@ -180,7 +180,7 @@ describe('shared cookbooks', () => {
     // never its content: that travels in the cookbook only.
     const own = await m.log.buildSegment('B1', 0, '');
     const recipePaths = own.changes.filter((c) => c.entityId === 'focaccia').map((c) => c.path);
-    expect(recipePaths.sort()).toEqual(['cookbook_id', 'rating', 'times_cooked']);
+    expect(recipePaths.sort()).toEqual(['cookbook_id', 'rating']);
     // The Farina made from the cookbook is in Bruno's own log, for his other devices.
     expect(own.changes.some((c) => c.entityType === 'ingredient' && c.entityId === 'ing-farina-A')).toBe(true);
 

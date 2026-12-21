@@ -1,0 +1,1 @@
+Classic (git) sync: a device that was out of date no longer republishes its older recipes or incomplete files over newer edits.

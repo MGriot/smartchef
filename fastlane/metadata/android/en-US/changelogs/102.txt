@@ -1,0 +1,1 @@
+The app is ready to be built by F-Droid, with no Google services in it. New screenshots and a website with the guides.

@@ -715,6 +715,7 @@
     "pluralPlaceholder": "es. uova",
     "descriptionOptional": "Descrizione (opzionale)",
     "moreDetailsLaterHint": "Puoi aggiungere nutrienti, sinonimi e altro dopo, dalla libreria ingredienti.",
+    "newIngredientNamesHint": "Scrivilo nella lingua della ricetta: il nome inglese e le altre lingue li aggiunge l'AI. Nutrienti, sinonimi e il resto puoi completarli dopo, dalla libreria ingredienti.",
     "entryTypeIngredient": "Ingrediente",
     "entryTypeRecipe": "Ricetta",
     "subRecipeCycleWarning": "I riferimenti circolari più profondi (A contiene B che contiene A) non vengono rilevati — evita di annidare una ricetta dentro una delle sue stesse sotto-ricette.",
@@ -965,6 +966,19 @@
       "sectionRecipe": "Ricetta",
       "sectionShare": "Condividi",
       "sectionManage": "Gestione"
+    },
+    "newIngredients": {
+      "title": "Nuovi ingredienti",
+      "subtitle_one": "Questo ingrediente non è ancora nella tua libreria. Controlla nome e categoria: verrà aggiunto insieme alla ricetta.",
+      "subtitle_other": "Questi {{count}} ingredienti non sono ancora nella tua libreria. Controlla nomi e categorie: verranno aggiunti insieme alla ricetta.",
+      "back": "Torna alla ricetta",
+      "adding": "Aggiunta in corso…",
+      "addAndSave": "Aggiungi e salva",
+      "alreadyThere": "È già nella tua libreria: verrà usato «{{name}}».",
+      "badge": "Nuovo",
+      "rowHint": "Nuovo: verrà aggiunto alla libreria quando salvi. Correggi il nome o scegline uno che hai già.",
+      "notice_one": "1 ingrediente non è ancora nella tua libreria. Verrà aggiunto quando salvi: controllalo prima.",
+      "notice_other": "{{count}} ingredienti non sono ancora nella tua libreria. Verranno aggiunti quando salvi: controllali prima."
     }
   },
   "login": {
@@ -1006,7 +1020,6 @@
   "recipeCreate": {
     "newRecipe": "Nuova Ricetta",
     "creating": "Creazione…",
-    "createRecipe": "Crea Ricetta",
     "failedToCreate": "Impossibile creare ricetta: {{error}}",
     "failedToConnect": "Impossibile connettersi al server. Controlla la tua connessione."
   },
@@ -1152,6 +1165,20 @@
     "amount": "Quantità",
     "customNotInCatalog": "Personalizzato (non a catalogo)",
     "describeStep": "Descrivi questo passaggio…",
+    "clickToEdit": "Clicca per modificare",
+    "stepIngredients": "Ingredienti",
+    "stepTools": "Strumenti",
+    "stepTechniques": "Tecniche",
+    "stepPhoto": "Foto",
+    "stepNote": "Nota dello chef",
+    "stepTranslations": "Traduzioni",
+    "addUncitedIngredient": "+ Aggiungi un ingrediente senza citarlo nel testo…",
+    "addUncitedTechnique": "+ Aggiungi una tecnica senza citarla nel testo…",
+    "newTechniqueOption": "Nuova tecnica…",
+    "inText": "nel testo",
+    "inTextHint": "Citata nel testo: per toglierla, cancellala dal testo",
+    "removeFromStep": "Togli da questo passaggio",
+    "stepDuration": "Durata (minuti)",
     "detailsOptional": "Dettagli (facoltativo)",
     "detailsPlaceholder": "es. 10 min / 180 °C",
     "exactAmount": "Quantità esatta",
@@ -1186,6 +1213,7 @@
     "showUsedUp": "{{count}} già esauriti — mostrali comunque",
     "quantityHint": "Interi, decimali o frazioni: 2, 1,5, 3/4, 1 1/2, ½",
     "quantityInvalid": "Quantità non valida. Prova 2, 1,5, 3/4 o 1 1/2",
+    "quantityNotNeeded": "Nessuna quantità: questa unità è già la dose",
     "markdownHint": "Formattazione:",
     "markdownBold": "grassetto",
     "markdownItalic": "corsivo",
@@ -1248,7 +1276,9 @@
     "toolNotFound": "Attrezzo non trovato",
     "providerBusy": "{{provider}} è sovraccarico in questo momento (HTTP {{status}}) e lo era ancora dopo vari tentativi. Il problema è del fornitore: riprova tra qualche minuto.",
     "llmReplyTruncated": "La risposta del modello è stata interrotta: gli ultimi passaggi potrebbero essere incompleti o senza collegamenti.",
-    "aiTimedOut": "{{provider}} non ha risposto entro {{seconds}} secondi. Testi lunghi e modelli lenti richiedono più tempo: prova a incollare solo la parte che ti serve, o scegli un modello più veloce in Provider IA nel tuo account."
+    "ollamaUnreachable": "Ollama non risponde su {{url}}. Avvia Ollama, oppure scegli un altro fornitore IA in Account → Fornitore IA.",
+    "aiTimedOut": "{{provider}} non ha risposto entro {{seconds}} secondi. Testi lunghi e modelli lenti richiedono più tempo: prova a incollare solo la parte che ti serve, o scegli un modello più veloce in Provider IA nel tuo account.",
+    "expectedIngredientList": "“ingredients” deve essere un elenco, tra [ e ]."
   },
   "shopping": {
     "otherAisle": "Altro",
@@ -1556,7 +1586,15 @@
   "account": {
     "about": {
       "heading": "Informazioni",
-      "version": "Versione"
+      "version": "Versione",
+      "platform": "Piattaforma",
+      "author": "Autore",
+      "license": "Licenza",
+      "source": "Codice sorgente",
+      "releases": "Versioni e novità",
+      "platformAndroid": "Android",
+      "platformDesktop": "Windows desktop",
+      "platformWeb": "Browser web"
     },
     "sync": {
       "nothingChanged": "Nessuna modifica — è già tutto aggiornato."
@@ -1577,7 +1615,17 @@
       "profiles_one": "{{count}} profilo",
       "profiles_other": "{{count}} profili",
       "units_one": "{{count}} unità",
-      "units_other": "{{count}} unità"
+      "units_other": "{{count}} unità",
+      "menus_one": "{{count}} menu",
+      "menus_other": "{{count}} menu",
+      "shopping_lists_one": "{{count}} lista della spesa",
+      "shopping_lists_other": "{{count}} liste della spesa",
+      "pantry_one": "{{count}} voce di dispensa",
+      "pantry_other": "{{count}} voci di dispensa",
+      "collections_one": "{{count}} raccolta",
+      "collections_other": "{{count}} raccolte",
+      "cook_log_one": "{{count}} voce del diario",
+      "cook_log_other": "{{count}} voci del diario"
     },
     "time": {
       "justNow": "proprio ora",
@@ -1638,7 +1686,12 @@
         "technique": "Tecnica",
         "profile": "Profilo",
         "category": "Categoria",
-        "unit": "Unità"
+        "unit": "Unità",
+        "menu": "Menu",
+        "shopping_list": "Lista della spesa",
+        "pantry_item": "Voce di dispensa",
+        "collection": "Raccolta",
+        "cook_log": "Voce del diario"
       },
       "entityTypesPlural": {
         "recipe": "Ricette",
@@ -1647,7 +1700,12 @@
         "tag": "Tag",
         "technique": "Tecniche",
         "category": "Categorie",
-        "unit": "Unità"
+        "unit": "Unità",
+        "menu": "Menu",
+        "shopping_list": "Liste della spesa",
+        "pantry_item": "Dispensa",
+        "collection": "Raccolte",
+        "cook_log": "Diario di cucina"
       },
       "fields": {
         "title": "Titolo",
@@ -1932,7 +1990,7 @@
       "keyAnthropic": "Chiave API Claude (Anthropic)",
       "keyGemini": "Chiave API Google Gemini",
       "keyOpenai": "Chiave API OpenAI",
-      "keyConfigured": "•••••••• (configurata — lascia vuoto per mantenerla)",
+      "keyConfigured": "•••••••• (lascia vuoto per mantenerla)",
       "removeKey": "Rimuovi",
       "ollamaUrl": "URL di Ollama",
       "ollamaUrlPlaceholder": "http://localhost:11434 (predefinito — lascia vuoto se Ollama non è altrove)",
@@ -1940,7 +1998,45 @@
       "couldNotLoad": "Impossibile caricare le impostazioni del provider",
       "model": "Modello (facoltativo)",
       "modelPlaceholder": "Lascia vuoto per il modello predefinito",
-      "modelHint": "Serve solo se il modello predefinito è stato ritirato o è sovraccarico, es. gemini-2.5-flash. Se lasci vuoto, un modello occupato passa automaticamente a un secondo modello."
+      "modelHint": "Scegli un modello qui sotto o scrivi il nome di un altro. Se lasci vuoto, l’app usa il predefinito e, se è occupato, passa da sola a un secondo modello.",
+      "modelHintOllama": "Scegli un modello qui sotto o scrivi il nome di un altro. Se lasci vuoto, l’app usa il predefinito.",
+      "keySaved": "Salvata su questo dispositivo — resta dopo gli aggiornamenti",
+      "keyNotSaved": "Non salvata su questo dispositivo",
+      "defaultModel": "Predefinito",
+      "suggested": "Consigliati",
+      "liveAll": "Tutti i modelli del tuo account ({{count}})",
+      "liveOllama": "Installati su Ollama ({{count}})",
+      "liveLoading": "Carico l’elenco dei modelli…",
+      "modelsNeedKey": "Inserisci la chiave API per vedere tutti i modelli del tuo account.",
+      "modelsBadKey": "La chiave è stata rifiutata: controlla che sia giusta. ({{detail}})",
+      "ollamaNotRunning": "Ollama non risponde su {{url}}: avvialo per vedere i modelli installati.",
+      "retry": "Riprova",
+      "installed": "Installato",
+      "toDownload": "Da scaricare · {{size}} GB",
+      "pullHint": "Non è ancora installato: scaricalo con «ollama pull {{model}}» da un terminale.",
+      "noVision": "Questo modello non legge le foto: la scansione di foto e pagine non funzionerà.",
+      "readsPhotos": "Legge le foto",
+      "notInList": "{{provider}} non elenca questo modello per la tua chiave: controlla il nome.",
+      "searchModels": "Cerca un modello",
+      "noMatch": "Nessun modello corrisponde.",
+      "ollamaEmpty": "Nessun modello installato. Scaricane uno, per esempio con «ollama pull qwen3.5:9b».",
+      "modelNotes": {
+        "default": "Scelto dall’app. Se è occupato passa da solo a {{fallback}}.",
+        "defaultOllama": "Per il testo; per le foto l’app usa {{vision}}.",
+        "geminiHelium": "Veloce ed economico, anche con il piano gratuito",
+        "geminiHydrogen": "Veloce, serie 4 (Google consiglia di passare a Helium)",
+        "cheapest": "Il più economico e veloce",
+        "geminiNeon": "Più preciso · solo piano a pagamento",
+        "geminiCarbon": "Il più potente, ma più lento · solo piano a pagamento",
+        "balanced": "Equilibrio tra qualità e costo",
+        "precise": "Più preciso, costa di più",
+        "mostCapable": "Il più potente e il più costoso",
+        "fast": "Veloce ed economico",
+        "ollamaQwen": "Ottimo per le ricette, legge anche le foto",
+        "ollamaGemma": "Alternativa di Google, legge anche le foto",
+        "ollamaLight": "Leggero, per computer senza scheda grafica",
+        "ollamaPhotos": "Quello che l’app usa per le foto"
+      }
     },
     "manageUsers": {
       "heading": "Gestisci utenti",
@@ -2147,6 +2243,10 @@
       "data": {
         "label": "Dati e archiviazione",
         "hint": "I backup della libreria e dove è conservata: su questo dispositivo o su un server."
+      },
+      "about": {
+        "label": "Informazioni",
+        "hint": "Quale versione di SmartChef è questa, chi la sviluppa e dove si trova il codice."
       }
     }
   },

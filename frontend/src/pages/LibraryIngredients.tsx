@@ -13,6 +13,7 @@ import SynonymsEditor from '../components/SynonymsEditor';
 import TagPicker from '../components/TagPicker';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import { INGREDIENT_ICONS } from '../lib/icons';
 import Modal, { ModalCancelButton, ModalDeleteButton, ModalSubmitButton } from '../components/Modal';
 import { AddLangButton, Field, FieldRow, FormSection, IconPicker, TranslationRows } from '../components/Form';
@@ -72,7 +73,7 @@ export default function LibraryIngredients() {
   // Ingredient form
   const [editingIng, setEditingIng] = useState<any>(null);
   const emptyNutrition = { caloriesKcal: '', proteinG: '', carbsG: '', fatG: '', fiberG: '', sugarG: '', sodiumMg: '' };
-  const [form, setForm] = useState({ name: '', categoryId: '', description: '', icon: 'egg', imageUrls: [] as string[], tagIds: [] as string[], seasonalMonths: [] as number[], synonyms: [] as string[], parentIngredientId: null as string | null, density: '' as string | number, nutrition: { ...emptyNutrition } });
+  const [form, setForm] = useState({ name: '', categoryId: '', description: '', icon: '', imageUrls: [] as string[], tagIds: [] as string[], seasonalMonths: [] as number[], synonyms: [] as string[], parentIngredientId: null as string | null, density: '' as string | number, nutrition: { ...emptyNutrition } });
   const [parentQuery, setParentQuery] = useState('');
   const [translations, setTranslations] = useState<{lang: string, text: string}[]>([]);
   // AI naming (standalone mode only — the routes live in localRouter.ts).
@@ -169,6 +170,7 @@ export default function LibraryIngredients() {
   useEffect(() => {
     fetchData();
   }, [contentLang]);
+  useOnSynced(() => { void fetchData(); });
 
   /* ─── INGREDIENT ACTIONS ───────────────────── */
   const handleOpenModal = (ing: any = null) => {
@@ -178,7 +180,7 @@ export default function LibraryIngredients() {
         name: ing.name,
         categoryId: ing.category_id,
         description: ing.description || '',
-        icon: ing.icon || 'egg',
+        icon: ing.icon || '',
         imageUrls: ing.image_urls || [],
         tagIds: (ing.tags || []).map((tg: any) => tg.id),
         seasonalMonths: ing.seasonal_months || [],
@@ -203,7 +205,7 @@ export default function LibraryIngredients() {
         name: '',
         categoryId: categories[0]?.id || '',
         description: '',
-        icon: 'egg',
+        icon: '',
         imageUrls: [],
         tagIds: [],
         seasonalMonths: [],
@@ -723,14 +725,14 @@ export default function LibraryIngredients() {
   return (
     <>
       <AppLayout librarySection="ingredients" sidebarExtra={categorySidebar}>
-          <div className="flex justify-between items-end gap-4 mb-6 sm:mb-10">
+          <div className="flex flex-wrap justify-between items-end gap-4 mb-6 sm:mb-10">
             <div className="min-w-0">
               <p className="text-[10px] font-bold text-primary tracking-[0.2em] uppercase mb-2">{t('library.ingredients.eyebrow')}</p>
               <h1 className="text-4xl sm:text-6xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight leading-none break-words">{t('library.ingredients.heading')}</h1>
             </div>
             {/* Icon-only on a phone: with its label the button is ~200px, and
                 beside a 60px title it ran off the right edge of the screen. */}
-            <div className="shrink-0 flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setShowDuplicates(true)}
               aria-label={t('library.ingredients.dupButton')}

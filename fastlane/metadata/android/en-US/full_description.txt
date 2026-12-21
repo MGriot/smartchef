@@ -16,4 +16,4 @@ Paste a URL and the schema.org data on the page is read directly. Import from Pa
 Weekly planner, shopping lists grouped by aisle, a pantry that answers "what can I cook right now?", a map of where your recipes come from, and a cooking log.
 
 <b>Your data</b>
-Sync between your own devices over a folder your file-sync tool already mirrors, or a git remote you control. Field-level merging, with genuine conflicts surfaced rather than silently resolved. Full backup export and restore. Interface and content in English, Italian, French and Spanish.
+Sync between your own devices over a folder your file-sync tool already mirrors, a git remote you control, WebDAV or Dropbox, encrypted by default in the new sync engine. Field-level merging, with genuine conflicts surfaced rather than silently resolved. Full backup export and restore. Interface in English and Italian.

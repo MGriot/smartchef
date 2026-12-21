@@ -16,7 +16,8 @@ MIT (210), ISC (23), Apache-2.0 (13), BlueOak-1.0.0 (10), OFL-1.1 (2), Unlicense
 | JSZip | MIT or GPL-3.0-or-later | Used under MIT |
 | Leaflet | BSD-2-Clause | Maps. The React binding is a small in-repo module (`frontend/src/lib/leafletReact.tsx`) |
 | `world-atlas` | ISC (data: Natural Earth, public domain) | Origin map |
-| Map tiles and geocoding | © OpenStreetMap contributors (ODbL) | Tiles and Nominatim are used under the OSM tile and Nominatim usage policies |
+| Map tiles | © Esri and its data providers | World Street Map tiles, loaded on demand with attribution; not free software |
+| Place search | © OpenStreetMap contributors (ODbL) | Nominatim, under its usage policy |
 | Electron | MIT | Windows builds also ship Chromium's licenses |
 
 ## History

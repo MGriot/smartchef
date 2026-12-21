@@ -7,7 +7,7 @@ that are not obvious from the folder names.
 
 ---
 
-## 🏗️ Project structure
+## Project structure
 
 ```
 smartchef/
@@ -113,7 +113,7 @@ smartchef/
 
 ---
 
-## 📡 API Routes
+## API Routes
 
 All routes below live under `/api` and (aside from `/api/auth/*`) require an authenticated session cookie. This is a resource-level overview, not an exhaustive endpoint list — see `backend/src/routes/*.ts` for the full set.
 
@@ -147,7 +147,7 @@ All routes below live under `/api` and (aside from `/api/auth/*`) require an aut
 
 ---
 
-## 🧩 Matrioska Engine
+## Matrioska Engine
 
 Recipes can be nested infinitely. The engine recursively resolves every sub-recipe and aggregates ingredients scaled to the requested number of portions:
 
@@ -166,7 +166,7 @@ GET /api/recipes/:id/portions?servings=10
 
 ---
 
-## 🔌 MCP Server
+## MCP Server
 
 A separate service (its own `package.json`, Dockerfile, and container — it doesn't run inside the backend process) exposes the recipe library via [Model Context Protocol](https://modelcontextprotocol.io), so an AI assistant can read and create recipes directly.
 
@@ -234,7 +234,7 @@ in the menu until there is — rather than letting the labels wrap the header
 onto two lines, which is what used to happen, and which was worst in
 Italian, French and Spanish where the labels are longest.
 
-![The header at a narrow desktop width](images/07-header-compact.png)
+![The header at a narrow desktop width](images/header-compact.webp)
 
 Below `lg`, a page's own actions leave the header entirely and become a
 floating button that fans them onto an arc
@@ -247,4 +247,4 @@ share and collection popovers inside those very buttons are fixed.
 In landscape the gallery uses the extra width rather than stretching one
 column across it.
 
-<img src="images/06-gallery-landscape-phone.png" width="420" alt="The gallery on a phone in landscape" />
+<img src="images/phone-landscape.webp" width="420" alt="The gallery on a phone in landscape" />

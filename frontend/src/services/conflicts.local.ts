@@ -164,6 +164,9 @@ const ENTITY_CONFIG: Record<string, EntityConfig> = {
       'sources', 'creator_name', 'storage_instructions', 'tips',
       // The shared cookbook it is in (services/sharedCookbooks.local.ts).
       'cookbook_id',
+      // The synced part of the count of cooks. times_cooked is not here on
+      // purpose: each device works it out (db/cookCounts.ts).
+      'unlogged_cooks',
       // The deletion marker ('local' | 'deleted'). Left out, a recipe
       // deleted on one device never disappeared anywhere else, and one that
       // arrived already deleted was created live.
@@ -235,6 +238,34 @@ const ENTITY_CONFIG: Record<string, EntityConfig> = {
     scalarFields: new Set(['name', 'symbol', 'unit_type', 'base_unit_symbol', 'to_base_factor', 'system']),
     hasUpdatedAt: false,
   },
+  // The household's own planning, synced since v1.20. Their child rows
+  // (menu_items, shopping_list_items, collection_recipes) travel as keyed
+  // extra fields — see EXTRA_FIELDS in syncExtras.local.ts.
+  menu: {
+    table: 'menus',
+    nameColumn: 'name',
+    scalarFields: new Set(['name', 'week_start', 'notes', 'kind', 'meal_type', 'guests', 'courses', 'deleted_at']),
+  },
+  shopping_list: {
+    table: 'shopping_lists',
+    nameColumn: 'name',
+    scalarFields: new Set(['menu_id', 'name', 'deleted_at']),
+  },
+  pantry_item: {
+    table: 'pantry_items',
+    nameColumn: 'ingredient_id',
+    scalarFields: new Set(['ingredient_id', 'quantity', 'unit_id', 'expires_at', 'note', 'deleted_at']),
+  },
+  collection: {
+    table: 'collections',
+    nameColumn: 'name',
+    scalarFields: new Set(['name', 'description', 'sort_order', 'deleted_at']),
+  },
+  cook_log: {
+    table: 'cook_log',
+    nameColumn: 'cooked_at',
+    scalarFields: new Set(['recipe_id', 'cooked_by_name', 'cooked_at']),
+  },
 };
 
 // recipes.steps/ingredients/toolIds are normalized child tables, not
@@ -249,11 +280,14 @@ const ENTITY_CONFIG: Record<string, EntityConfig> = {
 // shorthand for the concept; the real entity JSON's key is toolIds).
 const ARRAY_FIELDS = new Set(['steps', 'ingredients', 'toolIds']);
 
-/** Table behind a synced entity type, and whether it has updated_at —
- *  for the two-way reconciliation in syncReconcile.local.ts. */
-export function getEntityTable(entityType: string): { table: string; hasUpdatedAt: boolean } | null {
+/** Table behind a synced entity type, whether it has updated_at, and the
+ *  column that says a row is deleted — for the two-way reconciliation in
+ *  syncReconcile.local.ts. */
+export function getEntityTable(entityType: string): { table: string; hasUpdatedAt: boolean; deletionField: 'sync_status' | 'deleted_at' | null } | null {
   const config = ENTITY_CONFIG[entityType];
-  return config ? { table: config.table, hasUpdatedAt: config.hasUpdatedAt !== false } : null;
+  if (!config) return null;
+  const deletionField = (['sync_status', 'deleted_at'] as const).find((f) => config.scalarFields.has(f)) ?? null;
+  return { table: config.table, hasUpdatedAt: config.hasUpdatedAt !== false, deletionField };
 }
 
 /** The full set of field names Structured Merge should compare for an
@@ -806,6 +840,26 @@ export async function resyncEntityToGit(entityType: string, entityId: string): P
       const { syncUnit } = await import('./ingredients.local');
       return syncUnit(entityId);
     }
+    case 'menu': {
+      const { syncMenu } = await import('./menus.local');
+      return syncMenu(entityId);
+    }
+    case 'shopping_list': {
+      const { syncShoppingList } = await import('./shopping.local');
+      return syncShoppingList(entityId);
+    }
+    case 'pantry_item': {
+      const { syncPantryItem } = await import('./pantry.local');
+      return syncPantryItem(entityId);
+    }
+    case 'collection': {
+      const { syncCollection } = await import('./collections.local');
+      return syncCollection(entityId);
+    }
+    case 'cook_log': {
+      const { syncCookLogEntry } = await import('./collections.local');
+      return syncCookLogEntry(entityId);
+    }
   }
 }
 
@@ -1012,6 +1066,16 @@ export async function createEntity(entityType: string, entityId: string, fields:
     const twinId = await findNameTwin(entityType, fields.name as string, entityId);
     if (twinId) {
       await recordAlias(entityType, entityId, twinId);
+      return;
+    }
+  }
+  if (!alreadyExists && entityType === 'pantry_item' && typeof fields.ingredient_id === 'string') {
+    // One pantry row per ingredient (UNIQUE ingredient_id): flour stocked
+    // on both devices before either synced is one row, not two. Same
+    // alias as a name twin above.
+    const twin = await queryOne<{ id: string }>(`SELECT id FROM pantry_items WHERE ingredient_id = $1 AND id <> $2`, [fields.ingredient_id, entityId]);
+    if (twin) {
+      await recordAlias(entityType, entityId, twin.id);
       return;
     }
   }

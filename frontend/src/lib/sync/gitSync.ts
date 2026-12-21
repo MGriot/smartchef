@@ -49,8 +49,9 @@ import { createAndroidRemoteTransport } from './androidRemoteTransport';
 import { getMirrorState, setSyncPauseReason } from './androidMirror';
 import { mergeRemoteIntoLocal, readRemoteSnapshot, applyRemoteSnapshot, type ReplaceOutcome } from './mergeBridge';
 import { overlayPendingConflicts, autoResolvePendingConflicts, listLocalEntityIds } from '../../services/conflicts.local';
-import { recordSynced, queueRepair, markAllInSync, publishRowsAheadOfRepo, pullRepoIntoDatabase, repairUnknownUnitRefs, repairCategories, listStuckEntities, type PullOutcome } from '../../services/syncReconcile.local';
+import { recordSynced, forgetSynced, queueRepair, markAllInSync, publishRowsAheadOfRepo, pullRepoIntoDatabase, repairUnknownUnitRefs, repairCategories, listStuckEntities, type PullOutcome } from '../../services/syncReconcile.local';
 import { reportSyncStarted, reportSyncFinished, LAST_SYNC_KEY } from './syncStatus';
+import { createOpenSync } from './syncOnOpen';
 import { copyImagesIntoClone, materializeImagesFromCommit } from './imageSync';
 import { IMAGES_SUBDIR } from '../localImages';
 
@@ -94,7 +95,8 @@ function serialize<T>(fn: () => Promise<T>, label?: string): Promise<T> {
   }
 }
 
-type EntityType = 'recipes' | 'ingredients' | 'tools' | 'tags' | 'techniques' | 'profiles' | 'categories' | 'units' | 'settings';
+type EntityType = 'recipes' | 'ingredients' | 'tools' | 'tags' | 'techniques' | 'profiles' | 'categories' | 'units' | 'settings'
+  | 'menus' | 'shopping_lists' | 'pantry' | 'collections' | 'cook_log';
 const ENTITY_TYPE_TO_DIR: Record<string, EntityType> = {
   recipe: 'recipes',
   ingredient: 'ingredients',
@@ -105,11 +107,23 @@ const ENTITY_TYPE_TO_DIR: Record<string, EntityType> = {
   category: 'categories',
   unit: 'units',
   setting: 'settings',
+  // Sync v2 only (see V2_ONLY_DIRS).
+  menu: 'menus',
+  shopping_list: 'shopping_lists',
+  pantry_item: 'pantry',
+  collection: 'collections',
+  cook_log: 'cook_log',
 };
 const DIR_TO_ENTITY_TYPE: Record<string, string> = Object.fromEntries(
   Object.entries(ENTITY_TYPE_TO_DIR).map(([entityType, dirName]) => [dirName, entityType])
 );
 const ALL_ENTITY_DIRS: EntityType[] = ['recipes', 'ingredients', 'tools', 'tags', 'techniques', 'profiles', 'categories', 'units', 'settings'];
+/** The planner, shopping lists, pantry, collections and cook log joined
+ *  sync with the change log (v1.20) and travel only through it. The git
+ *  engine is the legacy path: wiring them into its Hidden Clone, merge
+ *  bridge and commit lists too would be four more places to keep in step
+ *  for an engine no library is moving onto. */
+const V2_ONLY_DIRS = new Set<EntityType>(['menus', 'shopping_lists', 'pantry', 'collections', 'cook_log']);
 
 // What git actually stages and commits: every entity directory, plus the
 // content-addressed image store. `images` is deliberately NOT an
@@ -188,8 +202,16 @@ export async function writeEntityFile(type: EntityType, id: string, data: Record
   if ((await getSyncEngine()) === 'v2') {
     const entityType = DIR_TO_ENTITY_TYPE[type];
     if (!entityType) return;
-    await recordChangeIfEnabled(entityType, id, data);
-    await recordSynced(entityType, id, data.updated_at);
+    // Marked as published only once the log holds it: the next sync's
+    // publishRowsAheadOfRepo() records again whatever is not.
+    if (await recordChangeIfEnabled(entityType, id, data)) await recordSynced(entityType, id, data.updated_at);
+    else await forgetSynced(entityType, id);
+    return;
+  }
+  if (V2_ONLY_DIRS.has(type)) {
+    // Marked as published so reconciliation does not re-offer the row on
+    // every git sync. switchToSyncV2() records the whole library anyway.
+    await recordSynced(DIR_TO_ENTITY_TYPE[type], id, data.updated_at);
     return;
   }
   return serialize(async () => {
@@ -217,15 +239,18 @@ export async function writeEntityFile(type: EntityType, id: string, data: Record
   }, `writeEntityFile(${type})`);
 }
 
-async function recordChangeIfEnabled(entityType: string, id: string, data: Record<string, unknown>): Promise<void> {
+/** False when the log should hold this save and does not. */
+async function recordChangeIfEnabled(entityType: string, id: string, data: Record<string, unknown>): Promise<boolean> {
   try {
     const log = await import('../../services/changeLog.local');
-    if (!(await log.isChangeLogEnabled())) return;
+    if (!(await log.isChangeLogEnabled())) return true;
     // The library's own log, and a shared cookbook's for a recipe in one.
     const { recordEntityEverywhere } = await import('../../services/sharedCookbooks.local');
     await recordEntityEverywhere(entityType, id, data, await getDeviceId());
+    return true;
   } catch (err) {
     console.error(`SmartChef: change log could not record ${entityType} ${id}:`, err);
+    return false;
   }
 }
 
@@ -884,7 +909,11 @@ async function syncNowInternal(onProgress?: (progress: TransferProgress) => void
 // is the state that hid this.
 const LAST_PUSH_KEY = 'smartchef.sync.lastPushAt';
 
-async function recordSuccessfulPush(): Promise<void> {
+/** Also called by syncV2Runner.syncNowV2(): the "last upload" behind the
+ *  stale-push banner was only ever written here, so on the new engine it
+ *  froze at the switch and, a day later, the banner accused every healthy
+ *  device of not uploading. */
+export async function recordSuccessfulPush(): Promise<void> {
   await Preferences.set({ key: LAST_PUSH_KEY, value: new Date().toISOString() });
   // A push that actually landed is the only honest all-clear there is: it
   // proves write access empirically, where every other signal in this app
@@ -936,7 +965,7 @@ async function pullHeadIntoDatabase(dir: string, gitdir: string): Promise<PullOu
  *  the git queue — each re-serialization queues on it itself. */
 async function publishDatabaseAheadOfRepo(): Promise<void> {
   try {
-    const published = await publishRowsAheadOfRepo();
+    const published = await publishRowsAheadOfRepo({ repairBehind: true });
     if (published > 0) console.info(`SmartChef: re-published ${published} item(s) whose changes had not reached sync`);
   } catch (err) {
     console.warn('SmartChef: re-publishing local changes failed:', err);
@@ -1327,13 +1356,10 @@ export async function getSyncHistory(limit = 50): Promise<SyncCommit[]> {
   }));
 }
 
-// ── Watcher — sync on app resume, plus a periodic fallback. No
-// connectivity listener — a shared folder being "reachable" is a
-// filesystem question, not a network one, and a git-remote server being
-// reachable is checked by just trying; whatever keeps the Sync Folder
-// current (an OS-level cloud client, or nothing at all for a git remote)
-// does its own thing on its own schedule, so a fixed timer is all there
-// is to trigger a re-check with. Mode-agnostic — syncNow() itself branches
+// ── Watcher — sync whenever the app is opened (syncOnOpen.ts), plus a
+// periodic fallback: whatever keeps a Sync Folder current does its own
+// thing on its own schedule, so a timer is all there is to notice that
+// with. Mode-agnostic — syncNow() itself branches
 // on the configured sync mode, so this watcher drives both the same way.
 // Named for its original folder-only design; kept for the one existing
 // call site in App.tsx rather than a purely cosmetic rename. ────────────
@@ -1341,24 +1367,28 @@ export async function getSyncHistory(limit = 50): Promise<SyncCommit[]> {
 let watcherStarted = false;
 let watcherIntervalId: ReturnType<typeof setInterval> | null = null;
 
-function runWatcherTick(): void {
-  syncNow().catch((err) => console.error('SmartChef periodic sync failed:', err));
-}
+const openSync = createOpenSync({
+  sync: () => syncNow(),
+  isHidden: () => typeof document !== 'undefined' && document.hidden,
+});
 
 export async function startFolderSyncWatcher(): Promise<void> {
   if (watcherStarted) return;
   watcherStarted = true;
 
-  syncNow().catch((err) => console.error('SmartChef initial sync failed:', err));
+  openSync.opened();
 
   const minutes = await getSyncIntervalMinutes();
-  watcherIntervalId = setInterval(runWatcherTick, minutes * 60_000);
+  watcherIntervalId = setInterval(openSync.tick, minutes * 60_000);
 
+  // Back from the background (Android), or restored after being minimized.
   import('@capacitor/app').then(({ App }) => {
-    App.addListener('resume', () => {
-      syncNow().catch((err) => console.error('SmartChef resume sync failed:', err));
-    });
+    App.addListener('resume', openSync.opened);
   }).catch(() => {});
+  // A desktop window left open behind others never goes to the background:
+  // clicking it again is what opening the app is there.
+  window.addEventListener('focus', openSync.opened);
+  window.addEventListener('online', openSync.online);
 }
 
 /** Applies a newly-chosen interval immediately, without needing an app
@@ -1369,5 +1399,5 @@ export async function startFolderSyncWatcher(): Promise<void> {
 export function applySyncIntervalChange(minutes: number): void {
   if (!watcherStarted) return;
   if (watcherIntervalId) clearInterval(watcherIntervalId);
-  watcherIntervalId = setInterval(runWatcherTick, minutes * 60_000);
+  watcherIntervalId = setInterval(openSync.tick, minutes * 60_000);
 }

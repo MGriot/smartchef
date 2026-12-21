@@ -15,7 +15,18 @@
 
 import { remainingBeforeStep, stepIngredientConsumption } from './stepRefs';
 import { toGrams, toSystem, roundForDisplay, type MeasurementSystem } from './unitConvert';
-import { formatQuantity, isToTasteUnit } from './ingredientAmount';
+import { formatQuantity, isNoAmountUnit } from './ingredientAmount';
+
+/** Imports often keep the amount as written ("8", "½", "1/4 tazza") next to
+ *  the number parsed from it. Printed after that number it read "8 8", so
+ *  the written amount is dropped and only the words after it are kept. */
+const LEADING_AMOUNT_RE = /^[\d\s.,/½¼¾⅓⅔⅛⅜⅝⅞⅕⅖⅗⅘⅙⅚–-]+/;
+
+/** The words of a text amount that follow its number: "tazza (~60 ml)" of
+ *  "1/4 tazza (~60 ml)", "" of "8", the whole text when it has no number. */
+export function textAfterAmount(quantityText?: string | null): string {
+  return (quantityText ?? '').replace(LEADING_AMOUNT_RE, '').trim();
+}
 
 export interface ScalerIngredient {
   sortOrder: number;
@@ -103,14 +114,15 @@ export function createRecipeScaler(opts: RecipeScalerOptions) {
    *  of those cases. A quantityText with no number ("a pinch") never even
    *  reaches it. */
   const formatAmount = (qty: number | null, unitSymbol?: string | null, quantityText?: string | null): string => {
-    if (isToTasteUnit(unitSymbol)) return unitSymbol!.trim();
+    if (isNoAmountUnit(unitSymbol)) return unitSymbol!.trim();
     const scaled = scaleNum(qty);
     if (scaled === null) return quantityText || '';
     // No amount is negative. One that reads so came from an import that
     // took a range ("½–1 tbsp") for a minus sign; its size is the best
     // reading of what was meant.
     const v = Math.abs(scaled);
-    const fallback = `${formatQuantity(v, unitSymbol)}${unitSymbol ? ` ${unitSymbol}` : quantityText ? ` ${quantityText}` : ''}`;
+    const words = unitSymbol ? '' : textAfterAmount(quantityText);
+    const fallback = `${formatQuantity(v, unitSymbol)}${unitSymbol ? ` ${unitSymbol}` : words ? ` ${words}` : ''}`;
     if (!unitSymbol) return fallback;
     const converted = toSystem(v, unitSymbol, displaySystem);
     return converted ? `${converted.value} ${converted.symbol}` : fallback;

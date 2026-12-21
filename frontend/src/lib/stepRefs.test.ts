@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  withLibraryNames,
+  withLibraryNames, stepToolIds, equipmentTools,
   parseRefParams, formatRefParams, buildRef,
   syncIngredientRefAmount, reindexIngredientRefs, scaleAmountText,
   stepIngredientConsumption, remainingBeforeStep,
@@ -230,5 +230,20 @@ describe('withLibraryNames', () => {
   it("keeps the recipe's own names and adds library entries it doesn't list", () => {
     const merged = withLibraryNames([{ id: 'a', name: 'Pot (recipe)' }], [{ id: 'a', name: 'Pot (library)' }, { id: 'b', name: 'Oven' }]);
     expect(merged).toEqual([{ id: 'a', name: 'Pot (recipe)' }, { id: 'b', name: 'Oven' }]);
+  });
+});
+
+describe('equipment tools from steps', () => {
+  const steps = [
+    { toolIds: ['pot'], description: 'Boil in {{tool:pot}}.' },
+    { toolIds: [], description: 'Spread in {{tool:pan|x}} and oil.', translatedDescription: 'Use {{tool:oven}} {{tech:knead}}' },
+  ];
+  it('collects ticked and linked tool ids in first-seen order, once each', () => {
+    expect(stepToolIds(steps)).toEqual(['pot', 'pan', 'oven']);
+  });
+  it('lists the recipe tools first, then step tools the library knows', () => {
+    const own = [{ id: 'pot', name: 'Pot' }];
+    const library = [{ id: 'pot', name: 'Pot (lib)' }, { id: 'pan', name: 'Pan' }];
+    expect(equipmentTools(own, steps, library)).toEqual([{ id: 'pot', name: 'Pot' }, { id: 'pan', name: 'Pan' }]);
   });
 });

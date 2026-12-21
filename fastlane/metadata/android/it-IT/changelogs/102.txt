@@ -1,0 +1,1 @@
+L'app è pronta per essere compilata da F-Droid, senza servizi Google al suo interno. Nuove immagini e un sito con le guide.

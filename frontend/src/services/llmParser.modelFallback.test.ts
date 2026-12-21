@@ -92,6 +92,13 @@ describe('a busy model', () => {
     expect(posts.map((p) => modelOf(p.url))).toEqual(['gemini-3.6-flash', 'gemini-2.5-flash']);
   });
 
+  it('OpenAI: gpt-6-luna, then gpt-6.1-terra — gpt-4o and gpt-4o-mini are gone from 2027-01-14', async () => {
+    prefs = { 'smartchef.llm.provider': 'openai', 'smartchef.llm.openaiKey': 'sk-test' };
+    statuses = [404];
+    await callWithTimers();
+    expect(posts.map((p) => p.body.model)).toEqual(['gpt-6-luna', 'gpt-6.1-terra']);
+  });
+
   it('does not retry a rejected key', async () => {
     statuses = [401];
     await expect(callWithTimers()).rejects.toThrow(/401/);

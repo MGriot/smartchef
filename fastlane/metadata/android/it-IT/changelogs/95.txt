@@ -1,0 +1,1 @@
+Sul telefono la barra in alto di una nuova ricetta sta di nuovo su una riga, e il pulsante Crea Ricetta non è più tagliato.

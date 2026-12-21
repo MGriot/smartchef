@@ -5,6 +5,7 @@ import RenderFaIcon from '../components/RenderFaIcon';
 import { CatalogMergeModal, CatalogNamingSection } from '../components/LibraryCatalog';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import { useTagGroupLabels } from '../hooks/useTagGroupLabels';
 import { TAG_ICONS } from '../lib/icons';
 import Modal, { ModalCancelButton, ModalDeleteButton, ModalSubmitButton } from '../components/Modal';
@@ -68,6 +69,7 @@ export default function LibraryTags() {
     fetchTags();
     fetchCustomTags();
   }, [contentLang]);
+  useOnSynced(() => { fetchTags(); fetchCustomTags(); });
 
   const handleAddCustomToCatalog = async (name: string) => {
     setAddingCustom(name);
@@ -346,7 +348,7 @@ export default function LibraryTags() {
   return (
     <>
       <AppLayout librarySection="tags">
-        <div className="flex justify-between items-end mb-10">
+        <div className="flex flex-wrap justify-between items-end gap-4 mb-10">
           <div>
             <p className="text-[10px] font-bold text-primary tracking-[0.2em] uppercase mb-2">{t('library.shared.eyebrow')}</p>
             <h1 className="text-6xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight leading-none">{t('library.tags.heading')}</h1>

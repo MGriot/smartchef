@@ -1,0 +1,101 @@
+# Builds the APK the way f-droid.org does: same container image, same
+# `fdroid build` command, same recipe (fdroid/metadata/com.smartchef.app.yml).
+#
+# It answers two questions before a reviewer has to. Does the recipe still
+# build and pass F-Droid's source scanner? And what does the APK look like
+# when it comes out of their environment? The unsigned APK is kept as an
+# artifact, and that file, signed with the release key on the developer's
+# machine, is what a GitHub release should carry. F-Droid can then reproduce
+# it byte for byte and publish it with the developer's own signature.
+name: F-Droid build
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'fdroid/metadata/**'
+      - 'frontend/android/**'
+      - 'frontend/package-lock.json'
+      - 'frontend/vite.config.ts'
+      - '.github/workflows/fdroid-build.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: fdroid-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  APPID: com.smartchef.app
+  # On a pull request github.sha is a merge commit nobody can clone.
+  COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    container: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint the recipe and check its formatting
+        shell: bash
+        run: |
+          . /etc/profile.d/bsenv.sh
+          git clone --quiet --depth 1 https://gitlab.com/fdroid/fdroidserver.git /tmp/fdroidserver
+          export PATH="/tmp/fdroidserver:$PATH" PYTHONPATH=/tmp/fdroidserver
+          git clone --quiet --depth 1 --filter=blob:none --sparse https://gitlab.com/fdroid/fdroiddata.git /tmp/fdroiddata
+          cd /tmp/fdroiddata
+          git sparse-checkout set config
+          mkdir -p metadata
+          # A submission names the full commit hash, never a tag.
+          sed "s/^    commit: .*/    commit: $COMMIT/" "$GITHUB_WORKSPACE/fdroid/metadata/$APPID.yml" > "metadata/$APPID.yml"
+          cp "metadata/$APPID.yml" /tmp/before.yml
+          fdroid lint "$APPID"
+          fdroid rewritemeta "$APPID"
+          diff -u /tmp/before.yml "metadata/$APPID.yml"
+
+  build:
+    runs-on: ubuntu-latest
+    container: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run fdroid build
+        shell: bash
+        run: |
+          set -eo pipefail
+          . /etc/profile.d/bsenv.sh
+          apt-get update -qq
+          apt-get install -y -qq sudo openjdk-21-jdk-headless
+          update-alternatives --set java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
+          git clone --quiet --depth 1 https://gitlab.com/fdroid/fdroidserver.git /tmp/fdroidserver
+          git -C "$home_vagrant/gradlew-fdroid" pull --quiet
+
+          cd "$home_vagrant"
+          mkdir -p metadata build tmp unsigned logs .android .gradle
+          # This run has nothing to compare against yet, so the two lines that
+          # make F-Droid fetch the published APK are left out.
+          sed -e "s/^    commit: .*/    commit: $COMMIT/" \
+              -e '/^Binaries:/,+1d' -e '/^AllowedAPKSigningKeys:/d' \
+              "$GITHUB_WORKSPACE/fdroid/metadata/$APPID.yml" > "metadata/$APPID.yml"
+          code=$(sed -n 's/^    versionCode: //p' "metadata/$APPID.yml" | tail -1)
+          chown -R vagrant "$home_vagrant" /tmp/fdroidserver
+          git config --global --add safe.directory '*'
+
+          unset CI
+          sudo --preserve-env --user vagrant \
+            env PATH="/tmp/fdroidserver:$(sudo --user vagrant -i printenv PATH)" \
+                PYTHONPATH=/tmp/fdroidserver:/tmp/fdroidserver/examples \
+                PYTHONUNBUFFERED=true HOME="$home_vagrant" \
+                GRADLE_USER_HOME="$home_vagrant/.gradle" ANDROID_HOME=/opt/android-sdk \
+            fdroid build --verbose --test --refresh-scanner --on-server --no-tarball "$APPID:$code"
+
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp "tmp/${APPID}_${code}.apk" "$GITHUB_WORKSPACE/out/"
+          sha256sum "$GITHUB_WORKSPACE/out/"*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-apk
+          path: out/*.apk
+          if-no-files-found: error

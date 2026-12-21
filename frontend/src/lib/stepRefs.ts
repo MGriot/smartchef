@@ -347,3 +347,38 @@ export function withLibraryNames<T extends { id: string; name: string }>(own: T[
   const have = new Set(own.map(item => item.id));
   return [...own, ...library.filter(item => !have.has(item.id))];
 }
+
+/**
+ * Every tool a recipe's steps use, in the order they first appear: the ids
+ * ticked on each step plus every {{tool:id}} its text names (original or
+ * translated). The recipe's Equipment list is its own Tools section AND
+ * these — techniques were already gathered from the steps, but a tool only
+ * linked in a step (imports, AI links, older recipes) never reached the list.
+ */
+export function stepToolIds(steps: Array<{
+  toolIds?: string[] | null;
+  description?: string | null;
+  translatedDescription?: string | null;
+}>): string[] {
+  const ids = new Set<string>();
+  for (const step of steps) {
+    for (const id of step.toolIds || []) ids.add(id);
+    for (const text of [step.description, step.translatedDescription]) {
+      for (const m of (text || '').matchAll(STEP_REF_RE)) if (m[1] === 'tool') ids.add(m[2]);
+    }
+  }
+  return [...ids];
+}
+
+/** The recipe's own tools, then any tool its steps use that the recipe
+ *  doesn't list, resolved through the library (unknown ids are dropped). */
+export function equipmentTools<T extends { id: string }>(own: T[], steps: Parameters<typeof stepToolIds>[0], library: T[]): T[] {
+  const have = new Set(own.map(item => item.id));
+  const byId = new Map(library.map(item => [item.id, item]));
+  const extra = stepToolIds(steps).flatMap(id => {
+    if (have.has(id)) return [];
+    const item = byId.get(id);
+    return item ? [item] : [];
+  });
+  return [...own, ...extra];
+}

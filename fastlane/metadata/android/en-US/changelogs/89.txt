@@ -1,0 +1,1 @@
+AI: the model field now suggests models for Gemini, Claude, OpenAI and Ollama, lists every model your key can use, and for Ollama shows what is installed and which models read photos.

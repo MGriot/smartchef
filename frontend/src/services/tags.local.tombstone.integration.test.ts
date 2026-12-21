@@ -82,14 +82,117 @@ describe('deleteTag', () => {
   });
 });
 
-describe('computeAutoTagNames', () => {
+describe('computeAutoTags', () => {
   it('never stamps a deleted tag back onto a recipe', async () => {
     const query = await seed();
     await query(`UPDATE tags SET deleted_at = now() WHERE id = 'tag-vegano'`);
     await query(`INSERT INTO recipes (id, title) VALUES ('r1', 'Insalata')`);
-    const { computeAutoTagNames } = await import('./tags.local');
+    const { computeAutoTags } = await import('./tags.local');
     const client = { query: async (sql: string, params?: unknown[]) => ({ rows: await query(sql, params) }) };
 
-    expect(await computeAutoTagNames(client as never, 'r1')).toEqual([]);
+    expect((await computeAutoTags(client as never, 'r1')).add).toEqual([]);
+  });
+});
+
+// 2026-12-21: 76 of 100 recipes said "Vegan" — the diet's exclusions named
+// ids this library never had, and every save kept the old stamp.
+describe('diet tags on recipes already saved', () => {
+  async function stampedFrittata() {
+    const query = await seed();
+    const [cat] = await query<{ id: string }>(`SELECT id FROM ingredient_categories LIMIT 1`);
+    await query(`INSERT INTO ingredients (id, category_id, name) VALUES ('egg', $1, 'Egg')`, [cat.id]);
+    await query(`INSERT INTO recipes (id, title, tags) VALUES ('r1', 'Frittata', '["Secondo","Vegano"]')`);
+    await query(`INSERT INTO recipe_ingredients (id, recipe_id, ingredient_id, sort_order) VALUES ('ri1', 'r1', 'egg', 0)`);
+    const tagsOf = async () => JSON.parse((await query<{ tags: string }>(`SELECT tags FROM recipes WHERE id = 'r1'`))[0].tags);
+    return { query, tagsOf };
+  }
+
+  it("lose a diet once the diet's exclusions are corrected", async () => {
+    const { query, tagsOf } = await stampedFrittata();
+    await query(`INSERT INTO ingredient_tags (ingredient_id, tag_id) VALUES ('egg', 'tag-uova')`);
+    await query(`UPDATE tags SET exclude_tag_ids = '["legacy-uova"]' WHERE id = 'tag-vegano'`);
+    const { updateTag } = await import('./tags.local');
+
+    await updateTag('tag-vegano', { name: 'Vegano', groupName: 'Dieta', excludeTagIds: ['tag-uova'] });
+
+    expect(await tagsOf()).toEqual(['Secondo', 'Uova']);
+  });
+
+  it('lose a diet once an ingredient is tagged with what it contains', async () => {
+    const { tagsOf } = await stampedFrittata();
+    const [cat] = await (await import('../db/local')).query<{ id: string }>(`SELECT id FROM ingredient_categories LIMIT 1`);
+    const { updateIngredient } = await import('./ingredients.local');
+
+    await updateIngredient('egg', { name: 'Egg', categoryId: cat.id, tagIds: ['tag-uova'] } as never);
+
+    expect(await tagsOf()).toEqual(['Secondo', 'Uova']);
+  });
+});
+
+// 2026-12-21: "Maionese piccante" was vegan — its only egg is inside the
+// mayonnaise it uses as a component, and auto-tagging never looked there.
+describe('diet tags through component recipes', () => {
+  async function spicyMayo() {
+    const query = await seed();
+    const [cat] = await query<{ id: string }>(`SELECT id FROM ingredient_categories LIMIT 1`);
+    await query(`INSERT INTO ingredients (id, category_id, name) VALUES ('egg', $1, 'Egg')`, [cat.id]);
+    await query(`INSERT INTO ingredients (id, category_id, name) VALUES ('chili', $1, 'Chili sauce')`, [cat.id]);
+    await query(`INSERT INTO recipes (id, title, tags) VALUES ('mayo', 'Maionese', '[]')`);
+    await query(`INSERT INTO recipes (id, title, tags) VALUES ('spicy', 'Maionese piccante', '["Salsa","Vegano"]')`);
+    await query(`INSERT INTO recipes (id, title, tags) VALUES ('burger', 'Burger di ceci', '["Vegano"]')`);
+    await query(`INSERT INTO recipe_ingredients (id, recipe_id, ingredient_id, sort_order) VALUES ('m1', 'mayo', 'egg', 0)`);
+    await query(`INSERT INTO recipe_ingredients (id, recipe_id, sub_recipe_id, sort_order) VALUES ('s1', 'spicy', 'mayo', 0)`);
+    await query(`INSERT INTO recipe_ingredients (id, recipe_id, ingredient_id, sort_order) VALUES ('s2', 'spicy', 'chili', 1)`);
+    await query(`INSERT INTO recipe_ingredients (id, recipe_id, sub_recipe_id, sort_order) VALUES ('b1', 'burger', 'spicy', 0)`);
+    const tagsOf = async (id: string) => JSON.parse((await query<{ tags: string }>(`SELECT tags FROM recipes WHERE id = $1`, [id]))[0].tags);
+    const client = { query: async (sql: string, params?: unknown[]) => ({ rows: await query(sql, params) }) };
+    return { query, tagsOf, client, cat };
+  }
+
+  it('counts what is inside a component, however deep', async () => {
+    const { query, client } = await spicyMayo();
+    await query(`INSERT INTO ingredient_tags (ingredient_id, tag_id) VALUES ('egg', 'tag-uova')`);
+    const { computeAutoTags } = await import('./tags.local');
+
+    for (const id of ['spicy', 'burger']) {
+      const auto = await computeAutoTags(client as never, id);
+      expect(auto.add).toEqual(['Uova']);
+      expect(auto.drop).toEqual(['Vegano']);
+    }
+  });
+
+  it('stops on a recipe that ends up using itself', async () => {
+    const { query, client } = await spicyMayo();
+    await query(`INSERT INTO recipe_ingredients (id, recipe_id, sub_recipe_id, sort_order) VALUES ('m2', 'mayo', 'burger', 1)`);
+    const { computeAutoTags } = await import('./tags.local');
+
+    expect((await computeAutoTags(client as never, 'spicy')).add).toEqual(['Vegano']);
+  });
+
+  it('gives no diet when a component was deleted', async () => {
+    const { query, client } = await spicyMayo();
+    await query(`UPDATE recipes SET sync_status = 'deleted' WHERE id = 'mayo'`);
+    const { computeAutoTags } = await import('./tags.local');
+
+    expect((await computeAutoTags(client as never, 'spicy')).drop).toEqual(['Vegano']);
+  });
+
+  it('refreshes every recipe using the component when an ingredient changes', async () => {
+    const { tagsOf, cat } = await spicyMayo();
+    const { updateIngredient } = await import('./ingredients.local');
+
+    await updateIngredient('egg', { name: 'Egg', categoryId: cat.id, tagIds: ['tag-uova'] } as never);
+
+    expect(await tagsOf('mayo')).toEqual(['Uova']);
+    expect(await tagsOf('spicy')).toEqual(['Salsa', 'Uova']);
+    expect(await tagsOf('burger')).toEqual(['Uova']);
+  });
+
+  it('lists the recipes using a component, not the component itself', async () => {
+    await spicyMayo();
+    const { recipesUsing } = await import('./tags.local');
+
+    expect((await recipesUsing(['mayo'])).sort()).toEqual(['burger', 'spicy']);
+    expect(await recipesUsing(['burger'])).toEqual([]);
   });
 });

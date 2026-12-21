@@ -12,9 +12,9 @@ all.
 
 ---
 
-## 🚀 How to start the app
+## How to start the app
 
-### 🐳 Option 1 — Docker (recommended)
+### Option 1 — Docker (recommended)
 
 **Prerequisites:**
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed and running (or Podman — see below)
@@ -72,7 +72,7 @@ docker compose down -v
 
 ---
 
-### 💻 Option 2 — Local, without Docker
+### Option 2 — Local, without Docker
 
 **Prerequisites:**
 - [Node.js 20+](https://nodejs.org)
@@ -119,7 +119,7 @@ ollama pull gemma3:4b
 
 ---
 
-## ✅ Checking it works
+## Checking it works
 
 ```bash
 curl http://localhost:3000/health
@@ -147,7 +147,7 @@ Then in the browser:
 
 ---
 
-## 🔐 Admin Access
+## Admin Access
 
 This instance's first (admin) account:
 
@@ -162,7 +162,7 @@ This instance's first (admin) account:
 
 ---
 
-## ⚠️ Common problems
+## Common problems
 
 | Problem | Solution |
 |---|---|
@@ -177,7 +177,7 @@ This instance's first (admin) account:
 
 ---
 
-## 🐳 Running Compose commands from any folder
+## Running Compose commands from any folder
 
 Besides `docker/docker-compose.yml` (the real services), an equivalent file sits at the project root (`./docker-compose.yml`) that includes it via the `include:` directive, so commands work without `cd docker` first:
 

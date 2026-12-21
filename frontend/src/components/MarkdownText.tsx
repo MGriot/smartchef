@@ -9,6 +9,9 @@ interface MarkdownTextProps {
    *  so an alias with an underscore or a star in it can't become markup. */
   tokenRe?: RegExp;
   renderToken?: (token: string, key: number) => React.ReactNode;
+  /** Renders each run of plain text (not tokens, not code) — a step marks
+   *  its durations and temperatures here. */
+  renderText?: (value: string) => React.ReactNode;
 }
 
 const OPEN = '\uE000';
@@ -23,7 +26,7 @@ const PLACEHOLDER = /\uE000(\d+)\uE001/g;
  * A block container (paragraphs, lists), so it goes inside a <div>, not a
  * <p>. Styles live under `.sc-md` in index.css.
  */
-export default function MarkdownText({ text, className = '', tokenRe, renderToken }: MarkdownTextProps) {
+export default function MarkdownText({ text, className = '', tokenRe, renderToken, renderText }: MarkdownTextProps) {
   const tokens: string[] = [];
   let source = String(text ?? '');
   if (tokenRe && renderToken) {
@@ -34,16 +37,19 @@ export default function MarkdownText({ text, className = '', tokenRe, renderToke
   }
   let key = 0;
 
+  const plain = (value: string): React.ReactNode =>
+    renderText ? <React.Fragment key={key++}>{renderText(value)}</React.Fragment> : value;
+
   const textNode = (value: string): React.ReactNode => {
-    if (!tokens.length || !value.includes(OPEN)) return value;
+    if (!tokens.length || !value.includes(OPEN)) return plain(value);
     const parts: React.ReactNode[] = [];
     let last = 0;
     for (const m of value.matchAll(PLACEHOLDER)) {
-      if (m.index! > last) parts.push(value.slice(last, m.index));
+      if (m.index! > last) parts.push(plain(value.slice(last, m.index)));
       parts.push(renderToken!(tokens[Number(m[1])], key++));
       last = m.index! + m[0].length;
     }
-    if (last < value.length) parts.push(value.slice(last));
+    if (last < value.length) parts.push(plain(value.slice(last)));
     return parts;
   };
 

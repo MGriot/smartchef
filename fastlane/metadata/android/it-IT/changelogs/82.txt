@@ -1,0 +1,1 @@
+Pagine della libreria (Ingredienti, Strumenti, Tecniche, Unità, Tag, Stagionalità): il titolo non si spezza più lettera per lettera quando i pulsanti non ci stanno accanto.

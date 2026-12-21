@@ -66,6 +66,33 @@ async function translationsFor(
   return out;
 }
 
+/** Publishes one pantry row to sync. Never fails the write it follows. */
+export async function syncPantryItem(id: string): Promise<void> {
+  try {
+    const row = await queryOne<Record<string, unknown>>('SELECT * FROM pantry_items WHERE id=$1', [id]);
+    if (!row) return;
+    const { writeEntityFile } = await import('../lib/sync/gitSync');
+    await writeEntityFile('pantry', id, row);
+  } catch (err) {
+    console.error('SmartChef sync (pantry) failed:', err);
+  }
+}
+
+export async function resyncAllPantryItems(): Promise<number> {
+  const rows = await query<{ id: string }>('SELECT id FROM pantry_items');
+  for (const r of rows) await syncPantryItem(r.id);
+  return rows.length;
+}
+
+/** A new pantry row's id, derived from its ingredient: the pantry holds one
+ *  row per ingredient, so two devices stocking flour before either synced
+ *  arrive at the same row instead of two that collide on UNIQUE
+ *  (ingredient_id). Rows made before v1.20 keep their random ids, and
+ *  conflicts.local.ts createEntity() aliases those by ingredient. */
+export function pantryItemId(ingredientId: string): string {
+  return `pantry-${ingredientId}`;
+}
+
 export async function listPantry(lang?: string): Promise<PantryItemRow[]> {
   const rows = await query<PantryItemRow & { category_id: string | null }>(
     `SELECT p.id, p.ingredient_id, i.name AS ingredient_name,
@@ -77,6 +104,7 @@ export async function listPantry(lang?: string): Promise<PantryItemRow[]> {
        LEFT JOIN ingredients i ON i.id = p.ingredient_id
        LEFT JOIN ingredient_categories ic ON ic.id = i.category_id
        LEFT JOIN units u ON u.id = p.unit_id
+      WHERE p.deleted_at IS NULL
       ORDER BY ic.sort_order, i.name`,
   );
   if (!lang || rows.length === 0) return rows;
@@ -107,25 +135,32 @@ export async function putPantryItem(input: {
     'SELECT id FROM pantry_items WHERE ingredient_id=$1', [input.ingredientId],
   );
   if (existing) {
+    // A row removed earlier is brought back rather than duplicated: it is
+    // only marked deleted (see deletePantryItem).
     await query(
       `UPDATE pantry_items
-          SET quantity=$1, unit_id=$2, expires_at=$3, note=$4, updated_at=CURRENT_TIMESTAMP
+          SET quantity=$1, unit_id=$2, expires_at=$3, note=$4, deleted_at=NULL, updated_at=CURRENT_TIMESTAMP
         WHERE id=$5`,
       [input.quantity ?? null, input.unitId ?? null, input.expiresAt ?? null, input.note ?? null, existing.id],
     );
+    await syncPantryItem(existing.id);
     return { id: existing.id };
   }
-  const id = newId();
+  const portable = pantryItemId(input.ingredientId);
+  const id = (await queryOne('SELECT id FROM pantry_items WHERE id=$1', [portable])) ? newId() : portable;
   await query(
     `INSERT INTO pantry_items (id, ingredient_id, quantity, unit_id, expires_at, note)
      VALUES ($1,$2,$3,$4,$5,$6)`,
     [id, input.ingredientId, input.quantity ?? null, input.unitId ?? null, input.expiresAt ?? null, input.note ?? null],
   );
+  await syncPantryItem(id);
   return { id };
 }
 
+/** Marked, not removed, so the deletion reaches the other devices. */
 export async function deletePantryItem(id: string): Promise<void> {
-  await query('DELETE FROM pantry_items WHERE id=$1', [id]);
+  await query('UPDATE pantry_items SET deleted_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND deleted_at IS NULL', [id]);
+  await syncPantryItem(id);
 }
 
 // ── Matching ────────────────────────────────────────────────────────────

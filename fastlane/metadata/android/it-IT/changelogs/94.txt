@@ -1,0 +1,1 @@
+Le ricette senza foto mostrano la loro icona nella cronologia e nelle raccolte, invece di una immagine rotta.

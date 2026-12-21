@@ -34,11 +34,12 @@ const MAX_PUSH_ATTEMPTS = 4;
 
 export interface GitRemoteOps {
   /** Fetches the branch into TRACKING_REF; returns its oid, or null when
-   *  the branch doesn't exist on the server yet. */
-  fetch(): Promise<string | null>;
+   *  the branch doesn't exist on the server yet. `cache` is the store's
+   *  own isomorphic-git object cache, for an implementation using it. */
+  fetch(cache: object): Promise<string | null>;
   /** Pushes LOCAL_REF to the branch. 'rejected' when the server holds a
    *  commit this one doesn't descend from. */
-  push(): Promise<'ok' | 'rejected'>;
+  push(cache: object): Promise<'ok' | 'rejected'>;
 }
 
 export interface GitStoreOptions {
@@ -67,6 +68,11 @@ export function createGitStore(opts: GitStoreOptions): LifecycleStore {
   const gitdir = opts.gitdir ?? `${dir}/.git`;
   const author = opts.author ?? { name: 'SmartChef', email: 'sync@smartchef.local' };
   let tip: string | null = null;
+  /** isomorphic-git keeps the packs it has opened here. Without one, every
+   *  file read loads and parses the whole pack again: a tablet's first sync
+   *  (600 files in one pack, read over Android's bridge) took 20 minutes.
+   *  Dropped with each cycle, so a pack doesn't stay in memory between. */
+  let cache: object = {};
   /** Queued writes; null queues a deletion. */
   const pending = new Map<string, Uint8Array | null>();
 
@@ -81,7 +87,7 @@ export function createGitStore(opts: GitStoreOptions): LifecycleStore {
   async function treeAt(path: string): Promise<TreeEntry[] | null> {
     if (!tip) return null;
     try {
-      const { tree } = await git.readTree({ fs, dir, gitdir, oid: tip, filepath: path || undefined });
+      const { tree } = await git.readTree({ fs, dir, gitdir, cache, oid: tip, filepath: path || undefined });
       return tree as TreeEntry[];
     } catch {
       return null;
@@ -101,7 +107,7 @@ export function createGitStore(opts: GitStoreOptions): LifecycleStore {
     }
     const entries = new Map<string, TreeEntry>();
     if (base) {
-      const { tree } = await git.readTree({ fs, dir, gitdir, oid: base });
+      const { tree } = await git.readTree({ fs, dir, gitdir, cache, oid: base });
       for (const e of tree as TreeEntry[]) entries.set(e.path, e);
     }
     for (const [name, data] of here) {
@@ -112,7 +118,7 @@ export function createGitStore(opts: GitStoreOptions): LifecycleStore {
       const existing = entries.get(name);
       const oid = await writeTreeWith(existing?.type === 'tree' ? existing.oid : null, sub);
       // A folder whose last file was deleted goes too: git has no empty trees.
-      const { tree } = await git.readTree({ fs, dir, gitdir, oid });
+      const { tree } = await git.readTree({ fs, dir, gitdir, cache, oid });
       if (tree.length === 0) entries.delete(name);
       else entries.set(name, { mode: '040000', path: name, type: 'tree', oid });
     }
@@ -120,7 +126,7 @@ export function createGitStore(opts: GitStoreOptions): LifecycleStore {
   }
 
   async function commitPendingOn(parent: string | null): Promise<string> {
-    const baseTree = parent ? (await git.readCommit({ fs, dir, gitdir, oid: parent })).commit.tree : null;
+    const baseTree = parent ? (await git.readCommit({ fs, dir, gitdir, cache, oid: parent })).commit.tree : null;
     const tree = await writeTreeWith(baseTree, pending);
     const now = { timestamp: Math.floor(Date.now() / 1000), timezoneOffset: 0 };
     const oid = await git.writeCommit({
@@ -140,8 +146,9 @@ export function createGitStore(opts: GitStoreOptions): LifecycleStore {
   return {
     async begin() {
       pending.clear();
+      cache = {};
       await ensureRepo();
-      tip = await opts.remote.fetch();
+      tip = await opts.remote.fetch(cache);
     },
 
     async list(prefix) {
@@ -162,7 +169,7 @@ export function createGitStore(opts: GitStoreOptions): LifecycleStore {
       if (queued) return new Uint8Array(queued);
       if (!tip) return null;
       try {
-        const { blob } = await git.readBlob({ fs, dir, gitdir, oid: tip, filepath: path });
+        const { blob } = await git.readBlob({ fs, dir, gitdir, cache, oid: tip, filepath: path });
         return blob;
       } catch {
         return null;
@@ -182,13 +189,13 @@ export function createGitStore(opts: GitStoreOptions): LifecycleStore {
       let parent = tip;
       for (let attempt = 1; attempt <= MAX_PUSH_ATTEMPTS; attempt++) {
         const oid = await commitPendingOn(parent);
-        if ((await opts.remote.push()) === 'ok') {
+        if ((await opts.remote.push(cache)) === 'ok') {
           tip = oid;
           pending.clear();
           return;
         }
         // Another device pushed first: put the same files on top of its tip.
-        parent = await opts.remote.fetch();
+        parent = await opts.remote.fetch(cache);
       }
       throw new Error('The git server kept rejecting this device\'s sync — another device may be syncing right now. It will retry on the next sync.');
     },

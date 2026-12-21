@@ -1,0 +1,1 @@
+The number of times you cooked a recipe is now the same on all your devices, and cooks logged on two devices at once both count. Counts that were too low correct themselves when you open the updated app.

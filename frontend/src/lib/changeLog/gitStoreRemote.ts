@@ -29,11 +29,11 @@ export function isomorphicGitRemote(
   const corsProxy = config.corsProxy || undefined;
 
   return {
-    async fetch() {
+    async fetch(cache) {
       await git.addRemote({ fs, dir, gitdir, remote: REMOTE, url: config.url, force: true });
       try {
         const result = await git.fetch({
-          fs, http, dir, gitdir, url: config.url, corsProxy, remote: REMOTE,
+          fs, http, dir, gitdir, cache, url: config.url, corsProxy, remote: REMOTE,
           ref: branch, remoteRef: branch, singleBranch: true, tags: false, onAuth,
         });
         return result.fetchHead ?? null;
@@ -43,10 +43,10 @@ export function isomorphicGitRemote(
       }
     },
 
-    async push() {
+    async push(cache) {
       try {
         const result = await git.push({
-          fs, http, dir, gitdir, url: config.url, corsProxy, remote: REMOTE,
+          fs, http, dir, gitdir, cache, url: config.url, corsProxy, remote: REMOTE,
           ref: branch, remoteRef: branch, onAuth,
         });
         return result.ok ? 'ok' : 'rejected';

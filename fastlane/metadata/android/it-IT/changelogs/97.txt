@@ -1,0 +1,1 @@
+Un nuovo ingrediente creato da una ricetta si scrive nella lingua della ricetta: niente più nome inglese obbligatorio. L'inglese e le altre lingue li aggiunge l'AI.

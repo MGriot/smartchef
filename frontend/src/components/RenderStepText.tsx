@@ -1,4 +1,5 @@
 import { STEP_REF_RE, parseRefParams, scaleAmountText } from '../lib/stepRefs';
+import { splitMeasures, type MeasureKind } from '../lib/stepMeasures';
 import MarkdownText from './MarkdownText';
 
 export interface StepTextIngredientCtx {
@@ -37,6 +38,11 @@ const BADGE_STYLE: Record<string, string> = {
   ing: 'text-primary decoration-primary',
   tool: 'text-tool decoration-tool/70',
   tech: 'text-technique decoration-technique/70',
+};
+
+const MEASURE_STYLE: Record<MeasureKind, string> = {
+  time: 'text-time',
+  temp: 'text-temp',
 };
 
 /** Expands {{ing:N}} / {{tool:id}} / {{tech:id|params}} tokens into bold,
@@ -84,7 +90,12 @@ export default function RenderStepText({ text, ingredients, tools, techniques, s
       </strong>
     );
   };
+  // Durations and temperatures get their own colour too — not underlined,
+  // since they are not links to anything in the library.
+  const renderText = (value: string) => splitMeasures(value).map((piece, i) => piece.kind
+    ? <span key={i} className={`font-semibold whitespace-nowrap ${MEASURE_STYLE[piece.kind]}`}>{piece.text}</span>
+    : piece.text);
   // Step text is Markdown too (lib/markdown.ts); the references are set
   // aside before parsing, so an alias can never turn into markup.
-  return <MarkdownText text={text} tokenRe={STEP_REF_RE} renderToken={renderToken} className={className} />;
+  return <MarkdownText text={text} tokenRe={STEP_REF_RE} renderToken={renderToken} renderText={renderText} className={className} />;
 }

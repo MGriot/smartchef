@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import AppLayout from '../components/AppLayout';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import Modal, { ModalCancelButton, ModalSubmitButton } from '../components/Modal';
 import { AddLangButton, Field, FieldRow, FormSection, TranslationRows } from '../components/Form';
 import { LibraryToolbar } from '../components/LibraryViewControls';
@@ -51,6 +52,7 @@ export default function LibraryUnits() {
   useEffect(() => {
     fetchUnits();
   }, [contentLang]);
+  useOnSynced(fetchUnits);
 
   const handleOpenModal = (u: any = null) => {
     if (u) {
@@ -118,12 +120,12 @@ export default function LibraryUnits() {
   return (
     <>
       <AppLayout librarySection="units">
-          <div className="flex justify-between items-end mb-10">
+          <div className="flex flex-wrap justify-between items-end gap-4 mb-10">
              <div>
               <p className="text-[10px] font-bold text-primary tracking-[0.2em] uppercase mb-2">{t('library.units.eyebrow')}</p>
               <h1 className="text-6xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight leading-none">{t('library.units.heading')}</h1>
             </div>
-            <div className="shrink-0 flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <CatalogAiActions tidyKind="units" items={units} onChanged={fetchUnits} />
               <button onClick={() => handleOpenModal()} className="flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-full font-bold shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all active:scale-95">
                 <span className="material-symbols-outlined text-xl">add_circle</span>

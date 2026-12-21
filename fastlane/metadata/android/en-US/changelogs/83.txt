@@ -1,0 +1,1 @@
+Recipe page: the Equipment card now also lists the tools the steps use, not only the techniques.

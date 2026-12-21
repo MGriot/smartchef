@@ -5,6 +5,7 @@ import AppLayout from '../components/AppLayout';
 import ImageUrlsEditor from '../components/ImageUrlsEditor';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 import { TOOL_ICONS } from '../lib/icons';
 import Modal, { ModalCancelButton, ModalDeleteButton, ModalSubmitButton } from '../components/Modal';
 import { Field, FieldRow, FormSection, IconPicker } from '../components/Form';
@@ -59,6 +60,7 @@ export default function LibraryTools() {
   useEffect(() => {
     fetchTools();
   }, [contentLang]);
+  useOnSynced(fetchTools);
 
   const handleOpenModal = (tool: any = null) => {
     if (tool) {
@@ -129,12 +131,12 @@ export default function LibraryTools() {
   return (
     <>
       <AppLayout librarySection="tools">
-          <div className="flex justify-between items-end mb-10">
+          <div className="flex flex-wrap justify-between items-end gap-4 mb-10">
             <div>
               <p className="text-[10px] font-bold text-primary tracking-[0.2em] uppercase mb-2">{t('library.shared.eyebrow')}</p>
               <h1 className="text-6xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight leading-none">{t('library.tools.heading')}</h1>
             </div>
-            <div className="shrink-0 flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <CatalogAiActions tidyKind="tools" pictureKind="tools" items={tools} onChanged={fetchTools} />
               <button
                 onClick={() => handleOpenModal()}

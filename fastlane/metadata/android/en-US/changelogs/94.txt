@@ -1,0 +1,1 @@
+Recipes without a photo show the recipe icon in the cooking history and in collections, instead of a broken picture.

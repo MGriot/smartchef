@@ -1,0 +1,1 @@
+Vegan and Vegetarian tags no longer land on recipes with meat or fish, and update when ingredients change.

@@ -8,10 +8,11 @@ SmartChef has no accounts with us, no analytics and no telemetry. Your library l
 |---|---|---|
 | AI import, recipe check, translation (Anthropic, Google Gemini, OpenAI) | The provider you chose and entered a key for | Recipe text, photos or media you submit, and the names of the ingredients, tools and techniques in your library (used for matching). Subject to that provider's own terms. |
 | AI with Ollama | Your own Ollama host | Recipe content only; your library's ingredient names are not sent. |
-| Recipe origin map | OpenStreetMap tile servers, Nominatim | Map tile requests and place names for geocoding; your IP address is visible to them. |
-| Git Remote sync | The git host you configure | Your library as files, including any API-free settings you sync. |
+| Recipe origin maps | Esri (map tiles), OpenStreetMap Nominatim (place search) | Map tile requests and the place names you search for; your IP address is visible to them. |
+| Git Remote, WebDAV or Dropbox sync | The service you configure | Your library. The new sync engine encrypts it by default; the classic one (git and folders) does not. |
+| Shared cookbooks | The storage the cookbook lives on, and its members | The recipes you put in the cookbook, encrypted by default. |
 | Photo/PDF text recognition | One-time download of the Tesseract language model (~12 MB) | Nothing about you. Recognition runs on the device. |
-| Discover | The recipe sites it lists | A normal page request. |
+| Discover, Search the sites, import from a link | The recipe sites involved | A normal page request, with your search words when you search. |
 
 ## API keys
 Keys for cloud AI providers stay on the device (standalone mode) or are stored encrypted on your own server (server mode). They are excluded from backups and sync.

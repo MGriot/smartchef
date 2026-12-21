@@ -14,10 +14,9 @@
 // nothing happened, with no error anywhere the user could see. Same failure
 // mode as the share/export bug (share.local.integration.test.ts).
 //
-// Lists are local-only and outside the sync snapshot, matching the server
-// (where they are owner-scoped and absent from the folder-sync snapshot):
-// a shopping list is "what am I buying this week", not library content
-// other devices need.
+// Synced since v1.20: each list is a 'shopping_list' entity with its items
+// embedded (syncShoppingList below), so a list made on the PC can be ticked
+// off on the phone. Deleting marks deleted_at so the deletion travels too.
 // ════════════════════════════════════════════════════════════════════════
 
 import { query, queryOne } from '../db/local';
@@ -65,6 +64,25 @@ function newId(): string {
   return crypto.randomUUID();
 }
 
+/** Publishes one list, items included, to sync. Never fails the write it
+ *  follows: same contract as recipes.local.ts's syncRecipe(). */
+export async function syncShoppingList(id: string): Promise<void> {
+  try {
+    const row = await queryOne<Record<string, unknown>>('SELECT * FROM shopping_lists WHERE id=$1', [id]);
+    if (!row) return;
+    const [{ writeEntityFile }, { readExtraFields }] = await Promise.all([import('../lib/sync/gitSync'), import('./syncExtras.local')]);
+    await writeEntityFile('shopping_lists', id, { ...row, ...(await readExtraFields('shopping_list', id, row)) });
+  } catch (err) {
+    console.error('SmartChef sync (shopping list) failed:', err);
+  }
+}
+
+export async function resyncAllShoppingLists(): Promise<number> {
+  const rows = await query<{ id: string }>('SELECT id FROM shopping_lists');
+  for (const r of rows) await syncShoppingList(r.id);
+  return rows.length;
+}
+
 /** Summaries for the "Past Lists" rail — snake_case with an item_count,
  *  matching what GET /api/shopping returns (the page reads `item_count`
  *  and `created_at` straight off these rows). */
@@ -73,6 +91,7 @@ export async function listShoppingLists(): Promise<Array<Record<string, unknown>
     `SELECT sl.*, COUNT(sli.id) AS item_count
        FROM shopping_lists sl
        LEFT JOIN shopping_list_items sli ON sli.shopping_list_id = sl.id
+      WHERE sl.deleted_at IS NULL
       GROUP BY sl.id
       ORDER BY sl.created_at DESC`,
   );
@@ -81,7 +100,7 @@ export async function listShoppingLists(): Promise<Array<Record<string, unknown>
 export async function loadShoppingList(listId: string): Promise<ShoppingListDetail | null> {
   const listRow = await queryOne<{
     id: string; menu_id: string | null; name: string; created_at: string; updated_at: string;
-  }>('SELECT * FROM shopping_lists WHERE id=$1', [listId]);
+  }>('SELECT * FROM shopping_lists WHERE id=$1 AND deleted_at IS NULL', [listId]);
   if (!listRow) return null;
 
   // The ingredient_categories join is what makes the list shoppable: items
@@ -237,6 +256,8 @@ export async function generateShoppingList(
     );
   }
 
+  await syncShoppingList(listId);
+
   // Read back rather than assembling in memory: guarantees the response is
   // byte-identical to a later GET /api/shopping/:id of the same list.
   const saved = await loadShoppingList(listId);
@@ -251,17 +272,18 @@ export async function setItemChecked(listId: string, itemId: string, checked: bo
   );
   if (!existing) return false;
   await query('UPDATE shopping_list_items SET is_checked=$1 WHERE id=$2', [checked ? 1 : 0, itemId]);
+  await query('UPDATE shopping_lists SET updated_at=CURRENT_TIMESTAMP WHERE id=$1', [listId]);
+  await syncShoppingList(listId);
   return true;
 }
 
 export async function deleteShoppingList(listId: string): Promise<boolean> {
-  const existing = await queryOne<{ id: string }>('SELECT id FROM shopping_lists WHERE id=$1', [listId]);
+  const existing = await queryOne<{ id: string }>('SELECT id FROM shopping_lists WHERE id=$1 AND deleted_at IS NULL', [listId]);
   if (!existing) return false;
-  // The items' FK is ON DELETE CASCADE, but local SQLite enforces foreign
-  // keys without an explicit PRAGMA here, and an orphaned item row would
-  // still be counted by listShoppingLists()' LEFT JOIN — delete both.
-  await query('DELETE FROM shopping_list_items WHERE shopping_list_id=$1', [listId]);
-  await query('DELETE FROM shopping_lists WHERE id=$1', [listId]);
+  // Marked, not removed, so the deletion reaches the other devices. The
+  // items stay with the list, out of sight.
+  await query('UPDATE shopping_lists SET deleted_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=$1', [listId]);
+  await syncShoppingList(listId);
   return true;
 }
 

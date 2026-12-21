@@ -1,0 +1,1 @@
+IA: OpenAI ora usa gpt-6-luna come modello predefinito (con gpt-6.1-terra di riserva). gpt-4o-mini e gpt-4o, i predefiniti precedenti, vengono spenti da OpenAI il 14 gennaio 2027.

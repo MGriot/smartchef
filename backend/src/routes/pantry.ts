@@ -20,11 +20,12 @@ pantryRouter.get("/", async (req: Request, res: Response) => {
   // "Dairy & Eggs", because these two names are the only ones on the page
   // and neither was ever translated.
   const lang = typeof req.query.lang === "string" ? req.query.lang : null;
+  // float8: pg returns NUMERIC as text, and filter-by-pantry only takes numbers.
   const rows = await query(
     `SELECT p.id, p.ingredient_id,
             COALESCE(it.translated_name, i.name) AS ingredient_name,
             COALESCE(ict.name, ic.name) AS category_name, ic.color AS category_color,
-            p.quantity, p.unit_id, u.symbol AS unit_symbol,
+            p.quantity::float8 AS quantity, p.unit_id, u.symbol AS unit_symbol,
             p.expires_at, p.note
        FROM pantry_items p
        LEFT JOIN ingredients i ON i.id = p.ingredient_id

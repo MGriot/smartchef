@@ -715,6 +715,7 @@
     "pluralPlaceholder": "e.g. eggs",
     "descriptionOptional": "Description (optional)",
     "moreDetailsLaterHint": "You can add nutrition info, synonyms, and more later from the ingredient library.",
+    "newIngredientNamesHint": "Write it in the recipe's language: the AI adds the English name and the other languages. Nutrition, synonyms and the rest can follow later, from the ingredient library.",
     "entryTypeIngredient": "Ingredient",
     "entryTypeRecipe": "Recipe",
     "subRecipeCycleWarning": "Deeper circular references (A contains B contains A) aren't detected — avoid nesting a recipe inside one of its own sub-recipes.",
@@ -965,12 +966,24 @@
       "sectionRecipe": "Recipe",
       "sectionShare": "Share",
       "sectionManage": "Manage"
+    },
+    "newIngredients": {
+      "title": "New ingredients",
+      "subtitle_one": "This ingredient isn’t in your library yet. Check its name and category, and it will be added with the recipe.",
+      "subtitle_other": "These {{count}} ingredients aren’t in your library yet. Check their names and categories, and they will be added with the recipe.",
+      "back": "Back to the recipe",
+      "adding": "Adding…",
+      "addAndSave": "Add and save",
+      "alreadyThere": "Already in your library: “{{name}}” will be used.",
+      "badge": "New",
+      "rowHint": "New: it will be added to your library when you save. Correct the name, or pick one you already have.",
+      "notice_one": "1 ingredient isn’t in your library yet. It will be added when you save, so check it first.",
+      "notice_other": "{{count}} ingredients aren’t in your library yet. They will be added when you save, so check them first."
     }
   },
   "recipeCreate": {
     "newRecipe": "New Recipe",
     "creating": "Creating…",
-    "createRecipe": "Create Recipe",
     "failedToCreate": "Failed to create recipe: {{error}}",
     "failedToConnect": "Failed to connect to the server. Please check your connection."
   },
@@ -1152,6 +1165,20 @@
     "amount": "Amount",
     "customNotInCatalog": "Custom (not in catalog)",
     "describeStep": "Describe this step…",
+    "clickToEdit": "Click to edit",
+    "stepIngredients": "Ingredients",
+    "stepTools": "Tools",
+    "stepTechniques": "Techniques",
+    "stepPhoto": "Photo",
+    "stepNote": "Chef's note",
+    "stepTranslations": "Translations",
+    "addUncitedIngredient": "+ Add an ingredient without naming it in the text…",
+    "addUncitedTechnique": "+ Add a technique without naming it in the text…",
+    "newTechniqueOption": "New technique…",
+    "inText": "in text",
+    "inTextHint": "Named in the text: delete it there to remove it",
+    "removeFromStep": "Remove from this step",
+    "stepDuration": "Duration (minutes)",
     "detailsOptional": "Details (optional)",
     "detailsPlaceholder": "e.g. 10 min / 180°C",
     "exactAmount": "Exact amount",
@@ -1186,6 +1213,7 @@
     "showUsedUp": "{{count}} already used up — show them anyway",
     "quantityHint": "Whole numbers, decimals or fractions: 2, 1.5, 3/4, 1 1/2, ½",
     "quantityInvalid": "Not a quantity. Try 2, 1.5, 3/4 or 1 1/2",
+    "quantityNotNeeded": "No quantity: this unit is the whole amount",
     "markdownHint": "Formatting:",
     "markdownBold": "bold",
     "markdownItalic": "italic",
@@ -1248,7 +1276,9 @@
     "toolNotFound": "Tool not found",
     "providerBusy": "{{provider}} is overloaded right now (HTTP {{status}}) and still was after several retries. This is on the provider's side — try again in a few minutes.",
     "llmReplyTruncated": "The model's reply was cut off: the last steps may be incomplete or missing their links.",
-    "aiTimedOut": "{{provider}} didn't answer within {{seconds}} seconds. Long texts and slow models take longer: try pasting only the part you need, or pick a faster model under AI Provider in your account."
+    "ollamaUnreachable": "Ollama isn't answering at {{url}}. Start Ollama, or choose a different provider under Account → AI Provider.",
+    "aiTimedOut": "{{provider}} didn't answer within {{seconds}} seconds. Long texts and slow models take longer: try pasting only the part you need, or pick a faster model under AI Provider in your account.",
+    "expectedIngredientList": "“ingredients” must be a list, between [ and ]."
   },
   "shopping": {
     "otherAisle": "Other",
@@ -1556,7 +1586,15 @@
   "account": {
     "about": {
       "heading": "About",
-      "version": "Version"
+      "version": "Version",
+      "platform": "Platform",
+      "author": "Author",
+      "license": "License",
+      "source": "Source code",
+      "releases": "Releases and changelog",
+      "platformAndroid": "Android",
+      "platformDesktop": "Windows desktop",
+      "platformWeb": "Web browser"
     },
     "sync": {
       "nothingChanged": "Nothing changed — already up to date."
@@ -1577,7 +1615,17 @@
       "profiles_one": "{{count}} profile",
       "profiles_other": "{{count}} profiles",
       "units_one": "{{count}} unit",
-      "units_other": "{{count}} units"
+      "units_other": "{{count}} units",
+      "menus_one": "{{count}} menu",
+      "menus_other": "{{count}} menus",
+      "shopping_lists_one": "{{count}} shopping list",
+      "shopping_lists_other": "{{count}} shopping lists",
+      "pantry_one": "{{count}} pantry item",
+      "pantry_other": "{{count}} pantry items",
+      "collections_one": "{{count}} collection",
+      "collections_other": "{{count}} collections",
+      "cook_log_one": "{{count}} cook-log entry",
+      "cook_log_other": "{{count}} cook-log entries"
     },
     "time": {
       "justNow": "just now",
@@ -1638,7 +1686,12 @@
         "technique": "Technique",
         "profile": "Profile",
         "category": "Category",
-        "unit": "Unit"
+        "unit": "Unit",
+        "menu": "Menu",
+        "shopping_list": "Shopping list",
+        "pantry_item": "Pantry item",
+        "collection": "Collection",
+        "cook_log": "Cook-log entry"
       },
       "entityTypesPlural": {
         "recipe": "Recipes",
@@ -1647,7 +1700,12 @@
         "tag": "Tags",
         "technique": "Techniques",
         "category": "Categories",
-        "unit": "Units"
+        "unit": "Units",
+        "menu": "Menus",
+        "shopping_list": "Shopping lists",
+        "pantry_item": "Pantry",
+        "collection": "Collections",
+        "cook_log": "Cook log"
       },
       "fields": {
         "title": "Title",
@@ -1932,7 +1990,7 @@
       "keyAnthropic": "Claude (Anthropic) API Key",
       "keyGemini": "Google Gemini API Key",
       "keyOpenai": "OpenAI API Key",
-      "keyConfigured": "•••••••• (configured — leave blank to keep)",
+      "keyConfigured": "•••••••• (leave blank to keep)",
       "removeKey": "Remove",
       "ollamaUrl": "Ollama URL",
       "ollamaUrlPlaceholder": "http://localhost:11434 (default — leave blank unless Ollama runs elsewhere)",
@@ -1940,7 +1998,45 @@
       "couldNotLoad": "Could not load the provider settings",
       "model": "Model (optional)",
       "modelPlaceholder": "Leave empty for the default",
-      "modelHint": "Only needed if the default model is retired or busy — e.g. gemini-2.5-flash. When empty, a busy model automatically falls back to a second one."
+      "modelHint": "Pick a model below or type the name of another. When empty, the app uses the default and, if that one is busy, falls back to a second model by itself.",
+      "modelHintOllama": "Pick a model below or type the name of another. When empty, the app uses the default.",
+      "keySaved": "Saved on this device — survives updates",
+      "keyNotSaved": "Not saved on this device",
+      "defaultModel": "Default",
+      "suggested": "Suggested",
+      "liveAll": "All models on your account ({{count}})",
+      "liveOllama": "Installed in Ollama ({{count}})",
+      "liveLoading": "Loading the model list…",
+      "modelsNeedKey": "Enter the API key to see every model on your account.",
+      "modelsBadKey": "The key was rejected: check that it is correct. ({{detail}})",
+      "ollamaNotRunning": "Ollama isn’t answering at {{url}}: start it to see the installed models.",
+      "retry": "Try again",
+      "installed": "Installed",
+      "toDownload": "To download · {{size}} GB",
+      "pullHint": "Not installed yet: download it with “ollama pull {{model}}” from a terminal.",
+      "noVision": "This model can’t read photos: scanning photos and pages won’t work.",
+      "readsPhotos": "Reads photos",
+      "notInList": "{{provider}} doesn’t list this model for your key: check the name.",
+      "searchModels": "Search models",
+      "noMatch": "No model matches.",
+      "ollamaEmpty": "No models installed. Download one, for example with “ollama pull qwen3.5:9b”.",
+      "modelNotes": {
+        "default": "Chosen by the app. When it is busy it falls back to {{fallback}}.",
+        "defaultOllama": "For text; for photos the app uses {{vision}}.",
+        "geminiHelium": "Fast and cheap, on the free tier too",
+        "geminiHydrogen": "Fast, series 4 (Google recommends moving to Helium)",
+        "cheapest": "The cheapest and fastest",
+        "geminiNeon": "More precise · paid tier only",
+        "geminiCarbon": "The most capable, but slower · paid tier only",
+        "balanced": "A balance of quality and cost",
+        "precise": "More precise, costs more",
+        "mostCapable": "The most capable and the most expensive",
+        "fast": "Fast and cheap",
+        "ollamaQwen": "Great for recipes, reads photos too",
+        "ollamaGemma": "Google’s alternative, reads photos too",
+        "ollamaLight": "Light, for computers without a graphics card",
+        "ollamaPhotos": "The one the app uses for photos"
+      }
     },
     "manageUsers": {
       "heading": "Manage Users",
@@ -2147,6 +2243,10 @@
       "data": {
         "label": "Data & storage",
         "hint": "Backups of your library, and where it is kept: on this device or on a server."
+      },
+      "about": {
+        "label": "About",
+        "hint": "Which version of SmartChef this is, who makes it, and where its code lives."
       }
     }
   },

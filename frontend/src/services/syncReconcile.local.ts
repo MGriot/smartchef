@@ -24,11 +24,17 @@
 import { query, queryOne } from '../db/local';
 import { getEntityTable, resyncEntityToGit, forceApplyEntity, getEntityDisplayName, resolveAlias } from './conflicts.local';
 import { unitSymbolsFromSteps } from '../lib/sync/referenceHeal';
+import { parseTimestamp } from '../lib/mergeNormalize';
+import { parseHlc } from '../lib/changeLog/hlc';
 
 /** Every synced entity type, in the order writes must happen: categories
  *  and units before the ingredients that name them, and so on — the same
  *  order mergeBridge.ts merges in. */
-export const RECONCILE_TYPES = ['setting', 'category', 'unit', 'tag', 'tool', 'technique', 'ingredient', 'profile', 'recipe'] as const;
+export const RECONCILE_TYPES = ['setting', 'category', 'unit', 'tag', 'tool', 'technique', 'ingredient', 'profile', 'recipe',
+  // Sync v2 only (gitSync.ts V2_ONLY_DIRS). Listed here so the first sync
+  // after updating publishes the planner, lists and pantry a device
+  // already has: none of their rows is in sync_index yet.
+  'collection', 'menu', 'shopping_list', 'pantry_item', 'cook_log'] as const;
 
 /** Records that `entityType:id`'s file now reflects the row as of `updatedAt`. */
 /** Bookkeeping only: never fails the write it is recording — at worst the
@@ -41,6 +47,17 @@ export async function recordSynced(entityType: string, entityId: string, updated
        ON CONFLICT(entity_type, entity_id) DO UPDATE SET updated_at = excluded.updated_at`,
       [entityType, entityId, typeof updatedAt === 'string' ? updatedAt : null]
     );
+  } catch (err) {
+    console.warn('SmartChef: recording sync state failed:', err);
+  }
+}
+
+/** The opposite: the row counts as never published, whatever its
+ *  updated_at. That column has one-second steps, so a save that failed to
+ *  publish can carry the very time of the one before it. */
+export async function forgetSynced(entityType: string, entityId: string): Promise<void> {
+  try {
+    await query(`DELETE FROM sync_index WHERE entity_type = $1 AND entity_id = $2`, [entityType, entityId]);
   } catch (err) {
     console.warn('SmartChef: recording sync state failed:', err);
   }
@@ -67,14 +84,28 @@ export async function markAllInSync(): Promise<void> {
 
 /** Rows changed since their file was last written — never written at all
  *  included. Units have no updated_at and are published by their own
- *  writes only. */
-export async function findRowsAheadOfRepo(): Promise<Array<{ entityType: string; entityId: string }>> {
-  const out: Array<{ entityType: string; entityId: string }> = [];
+ *  writes only.
+ *
+ *  "Changed" means NEWER. A row older than the file sync_index says it
+ *  wrote is behind the repo — a merge reached the file but not the row —
+ *  and publishing it reverts every device to it. On 2026-11-30 a PC whose
+ *  database had missed the phone's edits republished Hummus from
+ *  September this way (rating 4 -> null). See publishRowsAheadOfRepo()
+ *  for what happens to those instead. */
+export async function findRowsAheadOfRepo(): Promise<RowRef[]> {
+  return (await classifyRowsAgainstRepo()).ahead;
+}
+
+type RowRef = { entityType: string; entityId: string };
+
+async function classifyRowsAgainstRepo(): Promise<{ ahead: RowRef[]; behind: RowRef[] }> {
+  const ahead: RowRef[] = [];
+  const behind: RowRef[] = [];
   for (const entityType of RECONCILE_TYPES) {
     const info = getEntityTable(entityType);
     if (!info?.hasUpdatedAt) continue;
-    const rows = await query<{ id: string }>(
-      `SELECT t.id FROM ${info.table} t
+    const rows = await query<{ id: string; row_at: string | null; file_at: string | null; indexed: number }>(
+      `SELECT t.id, t.updated_at AS row_at, s.updated_at AS file_at, s.entity_id IS NOT NULL AS indexed FROM ${info.table} t
          LEFT JOIN sync_index s ON s.entity_type = $1 AND s.entity_id = t.id
         WHERE (s.entity_id IS NULL OR s.updated_at IS NOT t.updated_at)
           -- A row waiting on a repair is BEHIND the repo, not ahead of it:
@@ -82,16 +113,88 @@ export async function findRowsAheadOfRepo(): Promise<Array<{ entityType: string;
           AND NOT EXISTS (SELECT 1 FROM sync_repair r WHERE r.entity_type = $1 AND r.entity_id = t.id)`,
       [entityType]
     );
-    for (const r of rows) out.push({ entityType, entityId: r.id });
+    for (const r of rows) {
+      const rowAt = parseTimestamp(r.row_at);
+      const fileAt = parseTimestamp(r.file_at);
+      const isBehind = Number(r.indexed) === 1 && rowAt !== null && fileAt !== null && rowAt < fileAt;
+      (isBehind ? behind : ahead).push({ entityType, entityId: r.id });
+    }
   }
-  return out;
+  return { ahead, behind };
 }
 
 /** Push direction: re-serializes every row ahead of the repo. Must run
- *  OUTSIDE the git queue — each write queues on it itself. */
-export async function publishRowsAheadOfRepo(): Promise<number> {
-  const rows = await findRowsAheadOfRepo();
+ *  OUTSIDE the git queue — each write queues on it itself. A row behind
+ *  its file is never published; with `repairBehind` (classic sync, whose
+ *  next pull re-applies queued repairs from HEAD) it is queued so the
+ *  database takes the file instead. */
+export async function publishRowsAheadOfRepo(options: { repairBehind?: boolean } = {}): Promise<number> {
+  const { ahead, behind } = await classifyRowsAgainstRepo();
+  for (const { entityType, entityId } of ahead) await resyncEntityToGit(entityType, entityId);
+  if (behind.length > 0) {
+    console.warn(`SmartChef: ${behind.length} item(s) are older here than in sync history — not re-publishing them`);
+    if (options.repairBehind) {
+      for (const { entityType, entityId } of behind) {
+        await queueRepair(entityType, entityId, 'This device holds an older copy than its sync history.');
+      }
+    }
+  }
+  return ahead.length;
+}
+
+/** Sync v2: rows deleted here that the change log still holds as alive.
+ *  Until v1.20.11 a deletion could fail to be recorded and be marked as
+ *  published all the same (see recordEntityChange()), which leaves nothing
+ *  else to notice it. A recorded value newer than the row's own last change
+ *  is left alone: another device restored it since. */
+export async function findUnrecordedDeletions(): Promise<RowRef[]> {
+  const found: RowRef[] = [];
+  for (const entityType of RECONCILE_TYPES) {
+    const info = getEntityTable(entityType);
+    if (!info?.hasUpdatedAt || !info.deletionField) continue;
+    const byStatus = info.deletionField === 'sync_status';
+    // A recipe in a shared cookbook has its deletion in the cookbook's log.
+    const scope = entityType === 'recipe' ? `COALESCE(t.cookbook_id, '')` : `''`;
+    const rows = await query<{ id: string; updated_at: string | null; hlc: string | null }>(
+      `SELECT t.id, t.updated_at, f.hlc FROM ${info.table} t
+         LEFT JOIN field_state f ON f.scope = ${scope} AND f.entity_type = $1 AND f.entity_id = t.id AND f.path = '${info.deletionField}'
+        WHERE ${byStatus ? `t.sync_status = 'deleted'` : `t.deleted_at IS NOT NULL`}
+          AND ${byStatus ? `f.value IS NOT '"deleted"'` : `f.value IS NULL`}
+          AND EXISTS (SELECT 1 FROM field_state k WHERE k.scope = ${scope} AND k.entity_type = $1 AND k.entity_id = t.id)
+          AND NOT EXISTS (SELECT 1 FROM sync_repair r WHERE r.entity_type = $1 AND r.entity_id = t.id)`,
+      [entityType]
+    );
+    for (const r of rows) {
+      const recordedAt = r.hlc ? parseHlc(r.hlc)?.ms ?? 0 : 0;
+      // updated_at is cut to the second, the log's stamps are not.
+      if (recordedAt < (parseTimestamp(r.updated_at) ?? 0) + 1000) found.push({ entityType, entityId: r.id });
+    }
+  }
+  return found;
+}
+
+/** Records the deletions found above, so the next upload carries them. */
+export async function publishUnrecordedDeletions(): Promise<number> {
+  const rows = await findUnrecordedDeletions();
   for (const { entityType, entityId } of rows) await resyncEntityToGit(entityType, entityId);
+  return rows.length;
+}
+
+/** Sync v2: unlogged cooks the change log doesn't hold yet — worked out
+ *  when an older library was upgraded (db/cookCounts.ts), which is no save
+ *  and leaves updated_at alone. Only that field is recorded, so a row that
+ *  is behind the log in another one does not publish it. */
+export async function publishUnloggedCooks(): Promise<number> {
+  const rows = await query<{ id: string; unlogged_cooks: number }>(
+    `SELECT r.id, r.unlogged_cooks FROM recipes r
+      WHERE r.unlogged_cooks > 0 AND NOT EXISTS (
+        SELECT 1 FROM field_state f WHERE f.scope = '' AND f.entity_type = 'recipe' AND f.entity_id = r.id
+           AND f.path = 'unlogged_cooks' AND CAST(f.value AS INTEGER) >= r.unlogged_cooks)`
+  );
+  if (rows.length === 0) return 0;
+  const [{ recordEntityChange, isChangeLogEnabled }, { getDeviceId }] = await Promise.all([import('./changeLog.local'), import('../lib/sync/gitSync')]);
+  if (!(await isChangeLogEnabled())) return 0;
+  for (const r of rows) await recordEntityChange('recipe', r.id, { unlogged_cooks: r.unlogged_cooks }, await getDeviceId());
   return rows.length;
 }
 

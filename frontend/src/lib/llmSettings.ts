@@ -23,6 +23,8 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import { Preferences } from '@capacitor/preferences';
+import { readCachedSetting } from './settingsCache';
+import { LLM_PROVIDER } from './settingsRegistry';
 
 /** Kept identical to the values the backend's `llm_provider` column
  *  accepts, since the same Account UI writes both. */
@@ -82,8 +84,14 @@ export async function getLlmSettings(): Promise<LlmSettings> {
     Preferences.get({ key: CLOUD_KEY_PREF.openai }),
     ...LLM_PROVIDERS.map((name) => Preferences.get({ key: MODEL_PREF[name] })),
   ]);
+  // This device's own choice wins. With none saved — the desktop's storage
+  // came back empty once, and every AI call then went to an Ollama the user
+  // never had — the library's synced choice is a far better guess than
+  // Ollama. The key still has to be on this device; that is checked when
+  // the call is made, with a message that says so.
+  const synced = readCachedSetting<string | null>(LLM_PROVIDER, null);
   return {
-    provider: normalizeProvider(provider.value),
+    provider: normalizeProvider(provider.value ?? synced),
     ollamaUrl: ollamaUrl.value || null,
     keys: {
       anthropic: anthropic.value || null,

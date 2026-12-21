@@ -17,6 +17,10 @@ import { DatabaseSync } from 'node:sqlite';
 
 let db: DatabaseSync;
 
+// Loaded in the background after a save. Left real, its import can outlive
+// the test file, and vitest then fails a run whose tests all passed.
+vi.mock('../lib/remoteImages', () => ({ localizeRemoteImagesSoon: () => {} }));
+
 vi.mock('@capacitor-community/sqlite', () => ({
   CapacitorSQLite: {},
   SQLiteConnection: vi.fn().mockImplementation(function SQLiteConnection() {

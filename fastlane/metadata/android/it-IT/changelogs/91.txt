@@ -1,0 +1,1 @@
+Gli ingredienti aggiunti modificando una ricetta come testo restano visibili: quando salvi puoi controllarli e aggiungerli alla libreria. La sincronizzazione non perde più un'eliminazione quando unisci due ricette, e invia di nuovo quelle perse. La prima sincronizzazione su Android è molto più veloce.

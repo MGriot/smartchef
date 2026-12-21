@@ -8,7 +8,7 @@ who has no account.
 
 ---
 
-## 📥 Bringing recipes in from elsewhere
+## Bringing recipes in from elsewhere
 
 The Import screen has four ways in, and they are tried in order of how much
 they can be trusted.
@@ -62,9 +62,30 @@ recipe's regions — places are located on the map when a geocoder is
 reachable — so an imported recipe shows up in the Atlas instead of under
 "unmapped". Nothing is invented: a recipe with no stated origin gets none.
 
+**Tags and units.** The model is shown the library's own tags and units
+too. It reuses an existing tag ("Dolce") before coining a new one
+("Dessert"), and a tag written as a translation or in another case is
+stored under the library's name. Units are asked for by their exact
+symbol, so "cucchiaino" lands on teaspoon rather than tablespoon.
+
+**Text is material, not instructions.** Page and pasted text is handed to
+the model between delimiters and every prompt says it is content to read,
+so a recipe page cannot steer the import.
+
+**Pictures.** An image given as a link is downloaded into the library's
+own image store, so it shows on every synced device even when the
+original site is gone.
+
+### Finding recipes to import
+
+**Discover** lists the newest recipe titles from the sites you follow,
+like a feed reader, with **Import to gallery** on each. **Search the
+sites** sends a query to every saved site's own search and shows only the
+pages that publish a recipe, best matches first.
+
 ---
 
-## 🥫 Pantry — what can I cook right now?
+## Pantry — what can I cook right now?
 
 Record what's in the house (Pantry tab), then ask what it lets you cook.
 
@@ -82,7 +103,7 @@ Loosen the filter to see near-misses and what's short.
 
 ---
 
-## 📨 Sending a copy to another SmartChef library
+## Sending a copy to another SmartChef library
 
 Works everywhere, standalone included. On a recipe, **Share → Export
 recipe** saves a `.smartchef.json` file: the recipe, its sub-recipes, the
@@ -98,7 +119,7 @@ opens **Import → File** and gets it as **their own** recipe:
 - later edits on either side stay separate. To keep a recipe in sync with
   someone instead, put it in a [shared cookbook](standalone-sync.md#shared-cookbooks--recipes-in-sync-with-other-people).
 
-## 🔗 Sharing a recipe with someone who has no account
+## Sharing a recipe with someone who has no account
 
 Server mode only, and deliberately: a public URL needs a server that is
 running and reachable, which is the one thing standalone mode is defined by

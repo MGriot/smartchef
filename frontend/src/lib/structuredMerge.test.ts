@@ -115,6 +115,13 @@ describe('mergeField — ADR 0006 rules', () => {
     });
   });
 
+  it('a counter that only grows takes the larger side instead of asking', () => {
+    const ctx = { fieldName: 'unlogged_cooks', policy: 'ask' as const };
+    expect(mergeField(null, 2, 3, ctx)).toEqual({ type: 'fast-forward', value: 3 });
+    expect(mergeField(null, 3, 2, ctx)).toEqual({ type: 'keep-local' });
+    expect(mergeField(3, 3, null, ctx)).toEqual({ type: 'keep-local' });
+  });
+
   it('newest policy: local wins when local is newer', () => {
     expect(mergeField('Base', 'Mine', 'Theirs', { fieldName: 'title', policy: 'newest', localUpdatedAt: newer, remoteUpdatedAt: older }))
       .toEqual({ type: 'auto-resolved', winner: 'local', value: 'Mine', reason: 'newest' });

@@ -17,6 +17,7 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
+import { addUnloggedCooks, RECOUNT_COOKS_SQL } from './cookCounts';
 
 const DB_NAME = 'smartchef_local';
 
@@ -539,7 +540,10 @@ CREATE TABLE IF NOT EXISTS recipes (
   sources         TEXT DEFAULT '[]',
   is_component    INTEGER DEFAULT 0,
   language_code   TEXT,
+  -- times_cooked is worked out: unlogged_cooks plus the cook_log rows. See
+  -- db/cookCounts.ts, also for what unlogged_cooks holds.
   times_cooked    INTEGER NOT NULL DEFAULT 0,
+  unlogged_cooks  INTEGER,
   creator_name    TEXT,
   -- "Come conservare" / "Consigli" — see
   -- db/migrations/033_recipe_storage_and_tips.sql. Backfilled onto
@@ -674,13 +678,15 @@ CREATE TABLE IF NOT EXISTS cook_log (
   id              TEXT PRIMARY KEY,
   recipe_id       TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
   cooked_by_name  TEXT,
-  cooked_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  cooked_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at      TEXT,
+  updated_at      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_cook_log_recipe ON cook_log(recipe_id);
 
--- What is actually in the house. Local-only like the shopping list and the
--- planner: a cupboard is this household's, not library content other
--- devices need.
+-- What is actually in the house. Synced since v1.20 (each row is a
+-- pantry_item entity, see services/pantry.local.ts). deleted_at is the
+-- deletion marker that lets a removal reach the other devices.
 --
 -- quantity and unit are nullable on purpose - "I have flour" is worth
 -- recording without weighing the bag, and a row with no quantity counts as
@@ -693,15 +699,14 @@ CREATE TABLE IF NOT EXISTS pantry_items (
   unit_id       TEXT,
   expires_at    TEXT,
   note          TEXT,
+  deleted_at    TEXT,
   created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (ingredient_id)
 );
 
 -- Free-form recipe collections (the Gallery's "Collections" sub-tab).
--- Local-only like menus and shopping lists below: the server keeps these
--- per-user rather than shared, and the sync snapshot carries library
--- content, not one person's groupings.
+-- Synced since v1.20 as collection entities, their recipes embedded.
 CREATE TABLE IF NOT EXISTS collections (
   id          TEXT PRIMARY KEY,
   name        TEXT NOT NULL,
@@ -719,9 +724,8 @@ CREATE TABLE IF NOT EXISTS collection_recipes (
   PRIMARY KEY (collection_id, recipe_id)
 );
 
--- Weekly menus (the Planner). Local-only for the same reason as shopping
--- lists below: a week's plan is personal and short-lived, and the sync
--- snapshot carries library content, not scheduling.
+-- Weekly menus (the Planner). Synced since v1.20 as menu entities, their
+-- menu_items embedded. deleted_at is the deletion marker.
 -- kind/meal_type/guests/courses and menu_items.course_id/sort_order are
 -- the event menu (one meal, by course) — db/migrations/043_event_menus.sql.
 -- Backfilled onto pre-existing local DBs via addColumnIfMissing() below.
@@ -734,6 +738,7 @@ CREATE TABLE IF NOT EXISTS menus (
   meal_type   TEXT,
   guests      INTEGER,
   courses     TEXT NOT NULL DEFAULT '[]',
+  deleted_at  TEXT,
   created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -751,17 +756,16 @@ CREATE TABLE IF NOT EXISTS menu_items (
 );
 CREATE INDEX IF NOT EXISTS idx_menu_items_menu ON menu_items(menu_id);
 
--- Shopping lists. Local-only, deliberately outside the sync snapshot
--- (backup.local.ts's Snapshot has no shopping section, and the server keeps
--- these owner-scoped rather than shared) — a shopping list is a throwaway
--- artefact of "what am I buying this week", not part of the library other
--- devices need. source_details is the JSON array of {recipeId, recipeTitle,
+-- Shopping lists. Synced since v1.20 as shopping_list entities, their
+-- items embedded, so a list made on the PC can be ticked off on the phone.
+-- deleted_at is the deletion marker. source_details is the JSON array of {recipeId, recipeTitle,
 -- servings, quantity, unitSymbol} that drives the by-recipe view, same
 -- shape the server stores.
 CREATE TABLE IF NOT EXISTS shopping_lists (
   id          TEXT PRIMARY KEY,
   menu_id     TEXT,
   name        TEXT NOT NULL,
+  deleted_at  TEXT,
   created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -1223,16 +1227,29 @@ export async function initLocalSchema(): Promise<void> {
     await addColumnIfMissing(db, 'menus', 'courses', "TEXT NOT NULL DEFAULT '[]'");
     await addColumnIfMissing(db, 'menu_items', 'course_id', 'TEXT');
     await addColumnIfMissing(db, 'menu_items', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+    // Planner, shopping lists, pantry and cook log joined sync (v1.20): a
+    // deletion marker for the three that used to hard-delete, and an
+    // created_at/updated_at for the cook log (reconciliation publishes a row
+    // by updated_at, and a synced-in row is created with both). Backfilled
+    // from cooked_at so existing rows look unedited.
+    await addColumnIfMissing(db, 'menus', 'deleted_at', 'TEXT');
+    await addColumnIfMissing(db, 'shopping_lists', 'deleted_at', 'TEXT');
+    await addColumnIfMissing(db, 'pantry_items', 'deleted_at', 'TEXT');
+    await addColumnIfMissing(db, 'cook_log', 'created_at', 'TEXT');
+    await addColumnIfMissing(db, 'cook_log', 'updated_at', 'TEXT');
+    await db.execute(`UPDATE cook_log SET created_at = COALESCE(created_at, cooked_at), updated_at = COALESCE(updated_at, cooked_at) WHERE updated_at IS NULL OR created_at IS NULL`);
     // The shared cookbook a recipe is in (services/sharedCookbooks.local.ts).
     await addColumnIfMissing(db, 'recipes', 'cookbook_id', 'TEXT');
     await migrateChangeLogScopes(db);
     await dropDanglingForeignKeys(db);
+    await addUnloggedCooks(db);
     // Indexes for the reads the gallery and the recipe page make: the sort
     // orders (no temporary sort tree per gallery page), the reverse lookups
     // that only had a composite key starting on the other column, the
     // creator-avatar lookup by name and the tag lookup by lower(name).
     // One execute for all of them (one bridge call), after the table
     // rebuilds above and the column additions they depend on (cookbook_id).
+    // The recount rides along: it repairs any count that was left behind.
     await db.execute(`
       CREATE INDEX IF NOT EXISTS idx_recipes_updated_at ON recipes(updated_at);
       CREATE INDEX IF NOT EXISTS idx_recipes_created_at ON recipes(created_at);
@@ -1243,6 +1260,7 @@ export async function initLocalSchema(): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_cook_log_cooked_at ON cook_log(cooked_at);
       CREATE INDEX IF NOT EXISTS idx_profiles_name ON profiles(name);
       CREATE INDEX IF NOT EXISTS idx_tags_lower_name ON tags(lower(name));
+      ${RECOUNT_COOKS_SQL};
     `);
     const seeded = await db.query('SELECT COUNT(*) as count FROM units');
     if ((seeded.values?.[0]?.count ?? 0) === 0) {

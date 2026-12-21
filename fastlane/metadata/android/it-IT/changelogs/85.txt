@@ -1,0 +1,1 @@
+Ingredienti: "q.b." e spruzzo non hanno un numero. Il campo quantità si disattiva e le dosi mostrano solo l'unità ("q.b.", non "1 q.b."). I pezzi mantengono il numero.

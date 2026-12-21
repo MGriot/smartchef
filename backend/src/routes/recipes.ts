@@ -336,7 +336,7 @@ recipeRouter.get("/:id", async (req: Request, res: Response) => {
     ingredientTranslatedQuantityText = "rit_lang.quantity_text";
   }
 
-  const recipe = await queryOne(
+  const recipe = await queryOne<{ steps: { stepNumber: number }[]; ingredients: { sortOrder: number }[] }>(
     `SELECT r.*, ${translatedCols},
             acc.name AS creator_name, acc.avatar_url AS creator_avatar_url,
             COALESCE(
@@ -425,6 +425,11 @@ recipeRouter.get("/:id", async (req: Request, res: Response) => {
 
 
   if (!recipe) return res.status(404).json({ error: "Ricetta non trovata" });
+  // json_agg(DISTINCT ...) sorts by the JSON itself, so by random id. The
+  // editor numbers both lists by position when it saves, which would store
+  // the steps shuffled and point {{ing:N}} references at other ingredients.
+  recipe.steps.sort((a, b) => a.stepNumber - b.stepNumber);
+  recipe.ingredients.sort((a, b) => a.sortOrder - b.sortOrder);
   res.json({ data: recipe });
 });
 

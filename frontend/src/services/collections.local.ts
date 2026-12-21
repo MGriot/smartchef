@@ -12,12 +12,52 @@
 // done in JS. The shapes are unchanged — snake_case rows with camelCase
 // nested objects — because Home.tsx / CollectionDetail.tsx / RecipeDetail.tsx
 // read them directly.
+//
+// Both sync since v1.20: a collection is a 'collection' entity with its
+// recipes embedded, and each cook-log row is a 'cook_log' entity.
 // ════════════════════════════════════════════════════════════════════════
 
 import { query, queryOne, inPlaceholders, chunk } from '../db/local';
 
 function newId(): string {
   return crypto.randomUUID();
+}
+
+/** Publishes one collection, its recipes included. Never fails the write
+ *  it follows: same contract as recipes.local.ts's syncRecipe(). */
+export async function syncCollection(id: string): Promise<void> {
+  try {
+    const row = await queryOne<Record<string, unknown>>('SELECT * FROM collections WHERE id=$1', [id]);
+    if (!row) return;
+    const [{ writeEntityFile }, { readExtraFields }] = await Promise.all([import('../lib/sync/gitSync'), import('./syncExtras.local')]);
+    await writeEntityFile('collections', id, { ...row, ...(await readExtraFields('collection', id, row)) });
+  } catch (err) {
+    console.error('SmartChef sync (collection) failed:', err);
+  }
+}
+
+export async function resyncAllCollections(): Promise<number> {
+  const rows = await query<{ id: string }>('SELECT id FROM collections');
+  for (const r of rows) await syncCollection(r.id);
+  return rows.length;
+}
+
+/** Publishes one cook-log row. */
+export async function syncCookLogEntry(id: string): Promise<void> {
+  try {
+    const row = await queryOne<Record<string, unknown>>('SELECT * FROM cook_log WHERE id=$1', [id]);
+    if (!row) return;
+    const { writeEntityFile } = await import('../lib/sync/gitSync');
+    await writeEntityFile('cook_log', id, row);
+  } catch (err) {
+    console.error('SmartChef sync (cook log) failed:', err);
+  }
+}
+
+export async function resyncAllCookLog(): Promise<number> {
+  const rows = await query<{ id: string }>('SELECT id FROM cook_log');
+  for (const r of rows) await syncCookLogEntry(r.id);
+  return rows.length;
 }
 
 /** Gallery list: each collection plus its item count and up to four cover
@@ -84,6 +124,7 @@ export async function createCollection(input: { name: string; description?: stri
   await query('INSERT INTO collections (id, name, description) VALUES ($1,$2,$3)', [
     id, input.name, input.description || null,
   ]);
+  await syncCollection(id);
   return { id };
 }
 
@@ -94,6 +135,7 @@ export async function updateCollection(id: string, input: { name: string; descri
     "UPDATE collections SET name=$1, description=$2, updated_at=CURRENT_TIMESTAMP WHERE id=$3",
     [input.name, input.description || null, id],
   );
+  await syncCollection(id);
   return true;
 }
 
@@ -106,6 +148,7 @@ export async function deleteCollection(id: string): Promise<boolean> {
     "UPDATE collections SET deleted_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=$1",
     [id],
   );
+  await syncCollection(id);
   return true;
 }
 
@@ -122,6 +165,8 @@ export async function addRecipeToCollection(collectionId: string, recipeId: stri
     'INSERT OR IGNORE INTO collection_recipes (collection_id, recipe_id, sort_order) VALUES ($1,$2,$3)',
     [collectionId, recipeId, next?.next ?? 0],
   );
+  await query('UPDATE collections SET updated_at=CURRENT_TIMESTAMP WHERE id=$1', [collectionId]);
+  await syncCollection(collectionId);
   return true;
 }
 
@@ -141,6 +186,8 @@ export async function listCollectionsForRecipe(recipeId: string): Promise<Array<
 
 export async function removeRecipeFromCollection(collectionId: string, recipeId: string): Promise<void> {
   await query('DELETE FROM collection_recipes WHERE collection_id=$1 AND recipe_id=$2', [collectionId, recipeId]);
+  await query('UPDATE collections SET updated_at=CURRENT_TIMESTAMP WHERE id=$1', [collectionId]);
+  await syncCollection(collectionId);
 }
 
 // ── Cook history ────────────────────────────────────────────────────────

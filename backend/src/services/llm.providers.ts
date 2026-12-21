@@ -37,7 +37,9 @@ const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-haiku-5-5";
 // gemini-2.0-flash was retired mid-2026 (HTTP 404, "no longer available
 // ... use models/gemini-3.6-flash"). Override with GEMINI_MODEL.
 const GEMINI_MODEL = process.env.GEMINI_MODEL ?? "gemini-3.6-flash";
-const OPENAI_MODEL = process.env.OPENAI_MODEL ?? "gpt-4o-mini";
+// gpt-4o-mini shuts down 2027-01-14; OpenAI names gpt-6-luna as its
+// replacement. Override with OPENAI_MODEL.
+const OPENAI_MODEL = process.env.OPENAI_MODEL ?? "gpt-6-luna";
 
 /** Same rule as the standalone twin's extractionTemperature(): a low
  *  temperature only for the older non-reasoning families. OpenAI's reasoning

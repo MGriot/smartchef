@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import AppLayout from '../components/AppLayout';
 import CoverImage from '../components/CoverImage';
 import { apiFetch } from '../lib/api';
+import { useOnSynced } from '../hooks/useOnSynced';
 
 interface CookLogEntry {
   id: string;
@@ -30,16 +31,17 @@ export default function CookHistory() {
   const [loading, setLoading] = useState(true);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
-  useEffect(() => {
+  const fetchEntries = () => {
     const from = toDateKey(month);
     const to = toDateKey(new Date(month.getFullYear(), month.getMonth() + 1, 0));
-    setLoading(true);
     apiFetch(`/api/cook-log?from=${from}&to=${to}`)
       .then((res) => res.json())
       .then((json) => setEntries(json.data || []))
       .catch(() => setEntries([]))
       .finally(() => setLoading(false));
-  }, [month]);
+  };
+  useEffect(() => { setLoading(true); fetchEntries(); }, [month]);
+  useOnSynced(fetchEntries);
 
   const entriesByDay = useMemo(() => {
     const map = new Map<string, CookLogEntry[]>();
@@ -140,7 +142,7 @@ export default function CookHistory() {
                       src={e.coverImageUrl}
                       alt=""
                       className="w-6 h-6 rounded-lg object-cover"
-                      fallbackSrc="https://images.unsplash.com/photo-1495195129352-aec325a55b65?q=80&w=200"
+                      iconSize={14}
                     />
                   ))}
                   {dayEntries.length > MAX_THUMBS_PER_DAY && (
@@ -186,7 +188,7 @@ export default function CookHistory() {
                     src={e.coverImageUrl}
                     alt=""
                     className="w-10 h-10 rounded-lg object-cover shrink-0"
-                    fallbackSrc="https://images.unsplash.com/photo-1495195129352-aec325a55b65?q=80&w=200"
+                    iconSize={20}
                   />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">{e.recipeTitle}</p>

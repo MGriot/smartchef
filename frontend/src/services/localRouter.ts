@@ -301,6 +301,42 @@ async function fillNamingWithAi(input: any): Promise<void> {
   }
 }
 
+/** A new ingredient typed in the recipe's own language (`lang`, not
+ *  English): the typed text is its name in THAT language, and the English
+ *  base name is the AI's to find, never something the user has to type.
+ *  Without a reachable AI the typed text stands in as the base name too —
+ *  the Library's "Tidy with AI" gives it an English one later.
+ *
+ *  Returns the id of an ingredient that is already in the catalog under the
+ *  resulting base name (the AI is told to reuse catalog names), after
+ *  giving it the typed name for `lang` if it had none: the recipe then
+ *  points at that one instead of a second "Walnuts". Null means create. */
+async function nameFromLanguage(input: any, lang: string, useAi: boolean): Promise<string | null> {
+  const typed = typeof input?.name === 'string' ? input.name.trim() : '';
+  if (!typed) return null;
+  input.name = typed;
+  const others = (Array.isArray(input.translations) ? input.translations : [])
+    .filter((t: any) => typeof t?.text === 'string' && t.text.trim() && String(t.lang).toLowerCase() !== lang);
+  input.translations = [{ lang, text: typed }, ...others];
+  if (useAi) {
+    try {
+      const [s] = await ingredients.suggestIngredientNaming([{ key: 'new', text: typed }]);
+      if (s) {
+        if (s.name.trim()) input.name = s.name.trim();
+        const have = new Set<string>(input.translations.map((t: any) => String(t.lang).toLowerCase()));
+        input.translations.push(...s.translations.filter((t) => !have.has(t.lang.toLowerCase())));
+        if (!input.parentIngredientId && s.parentId) input.parentIngredientId = s.parentId;
+      }
+    } catch (err) {
+      console.warn('AI naming of a new ingredient failed, keeping the typed name as its base name:', err);
+    }
+  }
+  const existing = await ingredients.findLiveIngredientByName(input.name);
+  if (!existing) return null;
+  await ingredients.addMissingIngredientTranslation(existing, lang, typed);
+  return existing;
+}
+
 async function dispatchIngredients(segments: string[], method: string, sp: URLSearchParams, init?: RequestInit): Promise<LocalDispatchResult | typeof NOT_HANDLED> {
   const [, first, second] = segments; // segments[0] === 'ingredients'
 
@@ -323,8 +359,14 @@ async function dispatchIngredients(segments: string[], method: string, sp: URLSe
   if (!first) {
     if (method === 'GET') return { status: 200, data: await ingredients.listIngredients({ q: sp.get('q') ?? undefined, lang: sp.get('lang') ?? undefined }) };
     if (method === 'POST') {
-      const { autoTranslate, ...input } = parseBody(init) ?? {};
-      if (autoTranslate) await fillNamingWithAi(input);
+      const { autoTranslate, nameLang, ...input } = parseBody(init) ?? {};
+      const lang = typeof nameLang === 'string' ? nameLang.trim().toLowerCase() : '';
+      if (lang && lang !== 'en') {
+        const existing = await nameFromLanguage(input, lang, !!autoTranslate);
+        if (existing) return { status: 200, data: { id: existing, existing: true } };
+      } else if (autoTranslate) {
+        await fillNamingWithAi(input);
+      }
       return { status: 200, data: await ingredients.createIngredient(input) };
     }
     return NOT_HANDLED;
@@ -846,7 +888,7 @@ async function dispatchGeocode(sp: URLSearchParams): Promise<LocalDispatchResult
 // Standalone mode has no account row and no session, so almost nothing
 // under /api/auth means anything here — but the AI Provider settings card
 // (Account.tsx's LlmProviderCard) is rendered in BOTH modes and talks to
-// exactly two of these endpoints. Without them the card fell through to
+// these endpoints (config, save, model list). Without them the card fell through to
 // the network path and failed with "No server configured — connect to your
 // SmartChef server first", which is both wrong (this device deliberately
 // has no server) and a dead end: there was no way to save a Gemini/
@@ -863,6 +905,37 @@ async function dispatchAuth(segments: string[], method: string, init?: RequestIn
 
   if (action === 'llm-config' && method === 'GET') {
     return { status: 200, data: await getLlmConfigSummary() };
+  }
+
+  // The provider's own model list, for the card's model picker. A POST so
+  // a key typed but not saved yet can travel in the body, never in a URL;
+  // without one, the key this device has saved is used.
+  if (action === 'llm-models' && method === 'POST') {
+    const body = parseBody(init) ?? {};
+    const { getLlmSettings, DEFAULT_OLLAMA_URL, LLM_PROVIDERS } = await import('../lib/llmSettings');
+    const { listAvailableModels, ModelListError } = await import('../lib/llmModels');
+    const provider = (LLM_PROVIDERS as readonly string[]).includes(body.provider) ? body.provider as (typeof LLM_PROVIDERS)[number] : null;
+    if (!provider) return { status: 400, error: 'Unknown provider' };
+    const settings = await getLlmSettings();
+    const typedUrl = typeof body.ollamaUrl === 'string' ? body.ollamaUrl.trim() : '';
+    const ollamaUrl = typedUrl || settings.ollamaUrl || DEFAULT_OLLAMA_URL;
+    let apiKey: string | undefined;
+    if (provider !== 'ollama') {
+      apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : settings.keys[provider] ?? '';
+      if (!apiKey) return { status: 400, error: i18n.t('account.llm.modelsNeedKey') };
+    }
+    try {
+      return { status: 200, data: { models: await listAvailableModels(provider, { apiKey, ollamaUrl }) } };
+    } catch (err) {
+      const { isConnectionRefused } = await import('./llmParser.local');
+      if (provider === 'ollama' && isConnectionRefused(err)) {
+        return { status: 502, error: i18n.t('account.llm.ollamaNotRunning', { url: ollamaUrl.replace(/\/+$/, '') }) };
+      }
+      if (err instanceof ModelListError && (err.statusCode === 400 || err.statusCode === 401 || err.statusCode === 403)) {
+        return { status: 502, error: i18n.t('account.llm.modelsBadKey', { detail: err.message }) };
+      }
+      return { status: 502, error: err instanceof Error ? err.message : String(err) };
+    }
   }
 
   if (action === 'account' && method === 'PUT') {
@@ -933,7 +1006,7 @@ export async function dispatchLocal(path: string, init?: RequestInit): Promise<L
 
   if (result === NOT_HANDLED) {
     // /api/auth is the one PARTIAL namespace here: dispatchAuth claims only
-    // the two LLM-settings endpoints, and everything else under it has to
+    // the LLM-settings endpoints, and everything else under it has to
     // keep falling through to apiFetch's pre-existing handling rather than
     // becoming a hard 501 — /api/auth/status in particular, whose
     // tryServeFromCache() branch serves the cached account offline.

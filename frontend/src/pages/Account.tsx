@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import AppLayout from '../components/AppLayout';
 import ImageUrlInput from '../components/ImageUrlInput';
@@ -37,6 +38,8 @@ import { checkTokenShape } from '../lib/sync/tokenShape';
 import { ExportSetupFileDialog, ImportSetupFileDialog } from '../components/SetupFileDialog';
 import type { AppliedSetup } from '../lib/setupFileTransfer';
 import { useFileExport } from '../hooks/useFileExport';
+import LlmModelPicker from '../components/LlmModelPicker';
+import type { LlmProvider } from '../lib/llmSettings';
 
 // How each verdict reads. Only 'writable' is a success; the amber group is
 // "this works for reading and will never upload", which is precisely the
@@ -146,6 +149,7 @@ function stuckReason(t: TFunction, error: string): string {
 const ENTITY_TYPE_KEY: Record<string, string> = {
   recipe: 'recipes', ingredient: 'ingredients', tool: 'tools', tag: 'tags', technique: 'techniques', profile: 'profiles',
   category: 'categories', unit: 'units', setting: 'settings',
+  menu: 'menus', shopping_list: 'shopping_lists', pantry_item: 'pantry', collection: 'collections', cook_log: 'cook_log',
 };
 
 /** "3 recipes, 5 ingredients" — the "which type" half of what a sync cycle
@@ -1813,6 +1817,14 @@ function ProviderKeyInput({
           </button>
         )}
       </div>
+      {/* The placeholder alone was the only sign a secret was stored, and a
+          narrow field cut it off — say it in words, under the field. */}
+      {!touched && (
+        <p className={`mt-1.5 flex items-center gap-1 text-xs font-bold ${hasKey ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`}>
+          <span className="material-symbols-outlined text-sm" aria-hidden="true">{hasKey ? 'check_circle' : 'radio_button_unchecked'}</span>
+          {hasKey ? t('account.llm.keySaved') : t('account.llm.keyNotSaved')}
+        </p>
+      )}
     </div>
   );
 }
@@ -1838,6 +1850,9 @@ function LlmProviderCard() {
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [models, setModels] = useState<Record<string, string | null>>({});
+  // Only standalone mode answers with `models`, and only it can list a
+  // provider's models: the server has no such endpoint.
+  const [canListModels, setCanListModels] = useState(false);
 
   useEffect(() => {
     apiFetch('/api/auth/llm-config')
@@ -1849,6 +1864,7 @@ function LlmProviderCard() {
           setOllamaUrl(json.data.ollamaUrl ?? '');
           setSavedOllamaUrl(json.data.ollamaUrl ?? '');
           setModels(json.data.models ?? {});
+          setCanListModels(json.data.models !== undefined);
           const current = json.data.models?.[json.data.provider] ?? '';
           setModel(current);
           setSavedModel(current);
@@ -1974,17 +1990,15 @@ function LlmProviderCard() {
           </div>
         )}
 
-        <div>
-          <label className="block text-[10px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest mb-2">{t('account.llm.model')}</label>
-          <input
-            type="text"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder={t('account.llm.modelPlaceholder')}
-            className="w-full bg-zinc-50 dark:bg-zinc-900 rounded-2xl border-none focus:ring-2 focus:ring-primary/20 text-zinc-900 dark:text-zinc-100 font-medium p-4"
-          />
-          <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-2">{t('account.llm.modelHint')}</p>
-        </div>
+        <LlmModelPicker
+          provider={provider as LlmProvider}
+          value={model}
+          onChange={setModel}
+          canListLive={canListModels}
+          typedKey={cloudProvider && keyTouched[cloudProvider] ? keyValue[cloudProvider] : undefined}
+          hasSavedKey={cloudProvider ? hasKey[cloudProvider] : false}
+          ollamaUrl={ollamaUrl}
+        />
 
         {error && <p className="text-sm text-red-600 font-medium">{error}</p>}
         <button
@@ -2938,7 +2952,10 @@ const ACCOUNT_SECTIONS = [
   { id: 'appearance', icon: 'palette' },
   { id: 'ai', icon: 'auto_awesome' },
   { id: 'data', icon: 'database' },
+  { id: 'about', icon: 'info' },
 ] as const;
+
+const REPO_URL = 'https://github.com/MGriot/smartchef';
 type AccountTab = typeof ACCOUNT_SECTIONS[number]['id'];
 
 /** Which build this is — the desktop app asks Electron for the installed
@@ -2949,12 +2966,30 @@ function AboutCard() {
   useEffect(() => {
     window.smartchefElectron?.getAppVersion?.().then((v) => { if (v) setVersion(v); }).catch(() => {});
   }, []);
+  const platform = window.smartchefElectron
+    ? t('account.about.platformDesktop')
+    : Capacitor.getPlatform() === 'android'
+      ? t('account.about.platformAndroid')
+      : t('account.about.platformWeb');
+  const rows: Array<[string, React.ReactNode]> = [
+    [t('account.about.version'), version],
+    [t('account.about.platform'), platform],
+    [t('account.about.author'), 'Matteo Griot'],
+    [t('account.about.license'), 'MIT'],
+    [t('account.about.source'), <a href={REPO_URL} target="_blank" rel="noreferrer" className="underline text-emerald-600 dark:text-emerald-400 break-all">github.com/MGriot/smartchef</a>],
+    [t('account.about.releases'), <a href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer" className="underline text-emerald-600 dark:text-emerald-400 break-all">github.com/MGriot/smartchef/releases</a>],
+  ];
   return (
-    <section className="border-t border-zinc-100 dark:border-zinc-800 pt-6">
+    <section>
       <h2 className="text-lg font-black text-zinc-900 dark:text-zinc-100">{t('account.about.heading')}</h2>
-      <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-        {t('account.about.version')}: <span className="font-black text-zinc-900 dark:text-zinc-100">{version}</span>
-      </p>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        {rows.map(([label, value]) => (
+          <React.Fragment key={label}>
+            <dt className="text-zinc-500 dark:text-zinc-400">{label}</dt>
+            <dd className="font-bold text-zinc-900 dark:text-zinc-100 min-w-0">{value}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
     </section>
   );
 }
@@ -3157,9 +3192,9 @@ export default function Account() {
           <>
             <BackupCard />
             <StorageModeCard />
-            <AboutCard />
           </>
         )}
+        {tab === 'about' && <AboutCard />}
       </div>
       </div>
     </AppLayout>

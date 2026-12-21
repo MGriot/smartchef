@@ -60,7 +60,7 @@ export interface Cookbook {
 const COLLECTIONS_KEY = 'smartchef.cookbooks';
 
 /** Fields of a recipe that belong to each library, never shared. */
-export const PERSONAL_RECIPE_FIELDS = ['rating', 'times_cooked', 'cookbook_id'];
+export const PERSONAL_RECIPE_FIELDS = ['rating', 'times_cooked', 'unlogged_cooks', 'cookbook_id'];
 
 const CATALOG_TYPES = new Set<string>(['ingredient', 'tool', 'technique']);
 
@@ -329,14 +329,15 @@ async function adoptDefinition(scope: string, w: EntityWrite, indexes: Map<Catal
   );
 }
 
-/** A new shared recipe's rating and times cooked: what this library's own
+/** A new shared recipe's rating and unlogged cooks: what this library's own
  *  log already holds for it (another of its devices may have rated it
- *  first), or a fresh start. */
+ *  first), or a fresh start. Its cook-log rows follow once it exists (see
+ *  settleCooks() in changeLog.local.ts). */
 async function personalFields(recipeId: string): Promise<Entity> {
   const [log, { assembleFields }] = await Promise.all([import('./changeLog.local'), import('../lib/changeLog/fieldPaths')]);
   const state = await log.listFieldState('recipe', recipeId, '');
-  const known = assembleFields(new Map([...state].map(([p, s]) => [p, s.value])), new Set(['rating', 'times_cooked']));
-  return { rating: null, times_cooked: 0, ...known };
+  const known = assembleFields(new Map([...state].map(([p, s]) => [p, s.value])), new Set(['rating', 'unlogged_cooks']));
+  return { rating: null, ...known };
 }
 
 /** Recipes whose cookbook changes were held back because they weren't in

@@ -73,9 +73,9 @@ services:
       # only relevant if you select a cloud provider for recipe-import
       # parsing; local Ollama needs none of this. See docker/.env.example.
       LLM_KEY_ENCRYPTION_SECRET: ${LLM_KEY_ENCRYPTION_SECRET:?Set LLM_KEY_ENCRYPTION_SECRET in docker/.env (openssl rand -hex 32)}
-      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-4-5-20251001}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
-      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.6-flash}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
     volumes:
       - uploads_data:/app/uploads
       - device_data:/app/device
