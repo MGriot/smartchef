@@ -3491,7 +3491,7 @@ const RecipeDetail: React.FC = () => {
                         )}
                       </div>
                       <span className="flex flex-col items-end text-sm text-zinc-500 dark:text-zinc-400 font-semibold tabular-nums">
-                        {formatAmount(ing.quantity, ing.unitSymbol, ing.translatedQuantityText || ing.quantityText)}
+                        {formatAmount(ing.quantity, ing.unitSymbol, ing.translatedQuantityText || ing.quantityText, ing.densityGPerMl)}
                         {weightHint(ing.quantity, ing.unitSymbol, ing.densityGPerMl) && (
                           <span className="text-[10px] font-medium text-zinc-400 dark:text-zinc-500" title={t('recipeDetail.weightFromDensity')}>
                             {weightHint(ing.quantity, ing.unitSymbol, ing.densityGPerMl)}
@@ -3511,7 +3511,7 @@ const RecipeDetail: React.FC = () => {
                           </IngredientNameLink>
                         </div>
                         <span className="text-sm text-zinc-400 dark:text-zinc-500 font-semibold tabular-nums shrink-0">
-                          {formatAmount(alt.quantity, alt.unitSymbol, alt.translatedQuantityText || alt.quantityText)}
+                          {formatAmount(alt.quantity, alt.unitSymbol, alt.translatedQuantityText || alt.quantityText, alt.densityGPerMl)}
                         </span>
                       </div>
                     ))}

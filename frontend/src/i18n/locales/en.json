@@ -1415,13 +1415,17 @@
       "editDish": "Edit {{title}}",
       "editDishTitle": "Edit dish",
       "addDish": "Add dish",
+      "addDrink": "Pair a drink",
+      "drinkTitle": "Drink for this course",
+      "drinkName": "Wine or drink",
+      "drinkNamePlaceholder": "e.g. Franciacorta Brut DOCG",
+      "drinkNote": "Details (optional)",
+      "drinkNotePlaceholder": "e.g. Ca’ del Bosco, Lombardy, 2021",
       "addCourse": "Add course",
       "courseNamePlaceholder": "Course name, e.g. Cheeses",
       "course": "Course",
       "dishNote": "Note on the menu (optional)",
       "dishNotePlaceholder": "e.g. with burrata and basil",
-      "forGuests_one": "For {{count}} guest",
-      "forGuests_other": "For {{count}} guests",
       "menuNutrition": "Nutrition for the whole menu",
       "perGuest": "≈{{kcal}} kcal per guest",
       "saveFailed": "Could not update the menu.",
@@ -1516,7 +1520,9 @@
     "menu": {
       "pageTitle": "Print menu",
       "loadFailed": "Couldn't load this menu.",
-      "showNotes": "Dish notes"
+      "showNotes": "Dish notes",
+      "showDrinks": "Drinks",
+      "pairedWith": "Paired with"
     },
     "week": {
       "pageTitle": "Print weekly plan",

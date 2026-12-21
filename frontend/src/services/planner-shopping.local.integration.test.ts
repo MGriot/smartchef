@@ -172,6 +172,39 @@ describe('standalone shopping lists', () => {
     expect(basil?.totalQuantity).toBe(10);
   });
 
+  it('names ingredients, aisles and recipes in the language asked for', async () => {
+    const { initLocalSchema, query } = await import('../db/local');
+    await initLocalSchema();
+    const { mainId, otherId } = await seed();
+    await query("UPDATE ingredients SET plural_name='Tomatoes' WHERE id='ing-tomato'");
+    await query("INSERT INTO ingredient_translations (id, ingredient_id, language_code, translated_name) VALUES ('t1','ing-tomato','it','Pomodoro')");
+    await query("INSERT INTO ingredient_category_translations (id, category_id, language_code, name) VALUES ('t2','cat-veg','it','Verdure')");
+    await query("INSERT INTO recipe_translations (id, recipe_id, language_code, title) VALUES ('t3',$1,'it','Bruschetta al pomodoro')", [otherId]);
+    const { dispatchLocal } = await import('./localRouter');
+
+    type Item = { ingredientName: string; ingredientPluralName?: string; categoryName: string; sourceDetails: Array<{ recipeTitle: string }> };
+    const created = (await dispatchLocal('/api/shopping/generate?lang=it', {
+      method: 'POST',
+      body: JSON.stringify({ recipes: [{ recipeId: otherId, servings: 4 }, { recipeId: mainId, servings: 4 }] }),
+    }))!.data as { id: string; items: Item[] };
+
+    const tomato = created.items.find((i) => i.ingredientName === 'Pomodoro')!;
+    expect(tomato.categoryName).toBe('Verdure');
+    // Never the English plural next to an Italian name.
+    expect(tomato.ingredientPluralName).toBeUndefined();
+    expect(tomato.sourceDetails.map((x) => x.recipeTitle)).toEqual(['Bruschetta al pomodoro', 'Pasta al pomodoro']);
+    // Nothing translated: the library's own names.
+    expect(created.items.find((i) => i.ingredientName === 'Basil')?.categoryName).toBe('Herbs');
+
+    // The same list, read in another language, is not stuck in the first.
+    const english = (await dispatchLocal(`/api/shopping/${created.id}?lang=en`))!.data as { items: Item[] };
+    expect(english.items.map((i) => i.ingredientName).sort()).toEqual(['Basil', 'Tomato']);
+
+    const { markdown } = (await dispatchLocal(`/api/shopping/${created.id}/export?lang=it`))!.data as { markdown: string };
+    expect(markdown).toContain('## Verdure');
+    expect(markdown).toContain('**Pomodoro**');
+  });
+
   it('scales quantities by the requested servings', async () => {
     await (await import('../db/local')).initLocalSchema();
     const { otherId } = await seed();
@@ -428,6 +461,27 @@ describe('standalone event menus', () => {
     item = ((await dispatchLocal(`/api/menus/${menu.id}`))!.data as EventDetail).items[0];
     expect(item.notes).toBeNull();
     expect(item.courseId).toBe('main');
+  });
+
+  it('keeps the drink paired with a course, and drops junk', async () => {
+    await (await import('../db/local')).initLocalSchema();
+    const { dispatchLocal } = await import('./localRouter');
+    const { id } = (await dispatchLocal('/api/menus', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Cena', weekStart: '2026-12-24', kind: 'event' }),
+    }))!.data as { id: string };
+    await dispatchLocal(`/api/menus/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ courses: [
+        { id: 'starter', name: 'Antipasti', drink: 'Franciacorta Brut', drinkNote: 'Lombardia, 2021' },
+        { id: 'main', name: 'Secondi', drink: 42 },
+      ] }),
+    });
+    const detail = (await dispatchLocal(`/api/menus/${id}`))!.data as { courses: unknown };
+    expect(detail.courses).toEqual([
+      { id: 'starter', name: 'Antipasti', drink: 'Franciacorta Brut', drinkNote: 'Lombardia, 2021' },
+      { id: 'main', name: 'Secondi' },
+    ]);
   });
 
   it('renames and reorders courses and changes guests through PATCH', async () => {

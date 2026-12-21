@@ -15,6 +15,10 @@ export interface MenuCourse {
   /** Which meal of a day menu this course belongs to. Absent on a menu
    *  that is just one meal (its meal is the menu's own meal_type). */
   mealType?: MealType;
+  /** The wine or drink served with this course, and a line about it
+   *  (producer, region, vintage). Free text: a bottle is not a recipe. */
+  drink?: string;
+  drinkNote?: string;
 }
 
 export interface MenuSummary {

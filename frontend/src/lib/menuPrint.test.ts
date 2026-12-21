@@ -3,10 +3,10 @@ import { buildMenuCard, type MenuCardInput, type MenuCardItem, type MenuCardOpti
 
 const opts: MenuCardOptions = {
   showNotes: true,
+  showDrinks: true,
   locale: 'en-GB',
   mealName: (m) => m.toUpperCase(),
   otherDishesLabel: 'Other',
-  forGuestsLabel: (n) => `for ${n}`,
   titleFor: (i) => i.recipe_title,
 };
 
@@ -18,7 +18,6 @@ const plain: MenuCardInput = {
   notes: 'Welcome',
   week_start: '2025-03-09',
   meal_type: 'lunch',
-  guests: 6,
   courses: [{ id: 'starter', name: 'Starter' }, { id: 'main', name: 'Main' }, { id: 'dessert', name: 'Dessert' }],
   items: [dish('a', 'main', 1), dish('b', 'main', 0, 'with love'), dish('c', 'starter')],
 };
@@ -30,17 +29,35 @@ describe('buildMenuCard', () => {
     expect(card.sections[1].dishes.map((d) => d.name)).toEqual(['Dish b', 'Dish a']);
   });
 
-  it('puts the meal and the date in the kicker, the guests in the footer', () => {
+  it('puts the meal and the date in the kicker', () => {
     const card = buildMenuCard(plain, opts);
     expect(card.kicker).toContain('LUNCH');
     expect(card.kicker).toContain('9 March 2025');
-    expect(card.footer).toBe('for 6');
     expect(card.intro).toBe('Welcome');
   });
 
   it('hides notes unless asked', () => {
     expect(buildMenuCard(plain, opts).sections[1].dishes[0].note).toBe('with love');
     expect(buildMenuCard(plain, { ...opts, showNotes: false }).sections[1].dishes[0].note).toBeNull();
+  });
+
+  it('pairs a drink with its course, and prints a course that is only a drink', () => {
+    const menu: MenuCardInput = {
+      ...plain,
+      courses: [
+        { id: 'aperitif', name: 'Aperitif', drink: 'Franciacorta Brut' },
+        { id: 'starter', name: 'Starter' },
+        { id: 'main', name: 'Main', drink: 'Barolo', drinkNote: 'Piedmont, 2019' },
+      ],
+    };
+    const card = buildMenuCard(menu, opts);
+    expect(card.sections.map((s) => [s.courseName, s.drink])).toEqual([
+      ['Aperitif', { name: 'Franciacorta Brut', note: null }],
+      ['Starter', null],
+      ['Main', { name: 'Barolo', note: 'Piedmont, 2019' }],
+    ]);
+    const without = buildMenuCard(menu, { ...opts, showDrinks: false });
+    expect(without.sections.map((s) => [s.courseName, s.drink])).toEqual([['Starter', null], ['Main', null]]);
   });
 
   it('gathers dishes of a deleted course under the catch-all', () => {

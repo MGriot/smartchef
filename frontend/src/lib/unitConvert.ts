@@ -104,6 +104,13 @@ export function toGrams(value: number, symbol: string | null | undefined, densit
   return value * unit.toBase * densityGPerMl;
 }
 
+/** Whether a metric reader would put this on a scale rather than in a jug.
+ *  Flour, sugar, butter, oil and honey are weighed; water, milk, wine and
+ *  stock, all close to water's density, are poured. */
+export function isWeighed(densityGPerMl: number | null | undefined): boolean {
+  return !!densityGPerMl && densityGPerMl > 0 && (densityGPerMl < 0.95 || densityGPerMl >= 1.2);
+}
+
 /** Ladders, largest first, for picking a readable unit. */
 const LADDERS: Record<Dimension, Record<MeasurementSystem, string[]>> = {
   mass: { metric: ['kg', 'g'], imperial: ['lb', 'oz'] },

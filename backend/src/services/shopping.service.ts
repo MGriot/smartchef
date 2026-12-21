@@ -32,7 +32,8 @@ export type ShoppingListSource =
 export async function generateShoppingList(
   source: ShoppingListSource,
   listName: string,
-  ownerId: UUID
+  ownerId: UUID,
+  lang: string | null = null
 ): Promise<ShoppingList> {
   const menuId = "menuId" in source ? source.menuId : undefined;
 
@@ -145,15 +146,16 @@ export async function generateShoppingList(
   // otherwise arrive with no aisle data and render ungrouped until the user
   // navigated away and back. Reading back also guarantees this response is
   // identical to a later GET /shopping/:id of the same list.
-  const saved = await loadShoppingList(listId, ownerId);
+  const saved = await loadShoppingList(listId, ownerId, lang);
   if (!saved) throw new Error("Shopping list could not be saved");
   return saved;
 }
 
 /**
  * Ricarica una lista della spesa già generata (con i suoi item) dal DB.
+ * Con `lang`, i nomi di ingredienti, corsie e ricette arrivano tradotti.
  */
-export async function loadShoppingList(listId: UUID, ownerId: UUID): Promise<ShoppingList | null> {
+export async function loadShoppingList(listId: UUID, ownerId: UUID, lang: string | null = null): Promise<ShoppingList | null> {
   const listRow = await queryOne<{
     id: UUID; menu_id: UUID | null; name: string;
     sync_status: string; created_at: string; updated_at: string;
@@ -176,17 +178,32 @@ export async function loadShoppingList(listId: UUID, ownerId: UUID): Promise<Sho
     category_color: string | null; category_icon: string | null;
     category_sort_order: number | null;
   }>(
-    `SELECT sli.*, i.name AS ingredient_name, i.plural_name AS ingredient_plural_name,
+    `SELECT sli.*, COALESCE(it.translated_name, i.name) AS ingredient_name,
+            CASE WHEN it.translated_name IS NULL THEN i.plural_name ELSE it.plural_translation END AS ingredient_plural_name,
             u.symbol AS unit_symbol, u.name AS unit_name,
-            ic.id AS category_id, ic.name AS category_name, ic.color AS category_color,
+            ic.id AS category_id, COALESCE(ict.name, ic.name) AS category_name, ic.color AS category_color,
             ic.icon AS category_icon, ic.sort_order AS category_sort_order
      FROM shopping_list_items sli
      LEFT JOIN ingredients i ON i.id = sli.ingredient_id
      LEFT JOIN units u ON u.id = sli.unit_id
      LEFT JOIN ingredient_categories ic ON ic.id = i.category_id
+     LEFT JOIN ingredient_translations it
+            ON it.ingredient_id = i.id AND LOWER(it.language_code) = LOWER($2::text)
+     LEFT JOIN ingredient_category_translations ict
+            ON ict.category_id = ic.id AND LOWER(ict.language_code) = LOWER($2::text)
      WHERE sli.shopping_list_id = $1`,
-    [listId]
+    [listId, lang]
   );
+
+  const recipeIds = [...new Set(itemRows.flatMap(r => (r.source_details ?? []).map(s => s.recipeId)))];
+  const titleRows = lang && recipeIds.length
+    ? await query<{ recipe_id: UUID; title: string | null }>(
+        `SELECT recipe_id, title FROM recipe_translations
+          WHERE LOWER(language_code) = LOWER($1) AND recipe_id = ANY($2::uuid[])`,
+        [lang, recipeIds]
+      )
+    : [];
+  const titles = new Map(titleRows.filter(r => r.title).map(r => [r.recipe_id, r.title!]));
 
   const items: ShoppingListItem[] = itemRows.map(r => ({
     id: r.id,
@@ -199,7 +216,7 @@ export async function loadShoppingList(listId: UUID, ownerId: UUID): Promise<Sho
     unitId: r.unit_id ?? undefined,
     unit: r.unit_id ? { id: r.unit_id, name: r.unit_name ?? "", symbol: r.unit_symbol ?? "", unitType: "weight" } : undefined,
     isChecked: r.is_checked,
-    sourceDetails: r.source_details ?? [],
+    sourceDetails: (r.source_details ?? []).map(s => ({ ...s, recipeTitle: titles.get(s.recipeId) ?? s.recipeTitle })),
     categoryId: r.category_id ?? undefined,
     categoryName: r.category_name ?? undefined,
     categoryColor: r.category_color ?? undefined,

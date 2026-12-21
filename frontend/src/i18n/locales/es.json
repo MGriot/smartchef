@@ -1415,13 +1415,17 @@
       "editDish": "Editar {{title}}",
       "editDishTitle": "Editar plato",
       "addDish": "Añadir plato",
+      "addDrink": "Maridar una bebida",
+      "drinkTitle": "Bebida del plato",
+      "drinkName": "Vino o bebida",
+      "drinkNamePlaceholder": "p. ej. Cava Brut",
+      "drinkNote": "Detalles (opcional)",
+      "drinkNotePlaceholder": "p. ej. bodega, región, añada",
       "addCourse": "Añadir tiempo",
       "courseNamePlaceholder": "Nombre del tiempo, p. ej. Quesos",
       "course": "Tiempo",
       "dishNote": "Nota en el menú (opcional)",
       "dishNotePlaceholder": "p. ej. con burrata y albahaca",
-      "forGuests_one": "Para {{count}} comensal",
-      "forGuests_other": "Para {{count}} comensales",
       "menuNutrition": "Valores nutricionales de todo el menú",
       "perGuest": "≈{{kcal}} kcal por comensal",
       "saveFailed": "No se pudo actualizar el menú.",
@@ -1516,7 +1520,9 @@
     "menu": {
       "pageTitle": "Imprimir menú",
       "loadFailed": "No se pudo cargar este menú.",
-      "showNotes": "Notas de los platos"
+      "showNotes": "Notas de los platos",
+      "showDrinks": "Bebidas",
+      "pairedWith": "Maridaje"
     },
     "week": {
       "pageTitle": "Imprimir plan semanal",

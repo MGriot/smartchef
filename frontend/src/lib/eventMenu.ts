@@ -30,6 +30,10 @@ export interface EventCourse {
   /** The meal of a day menu this course belongs to; absent while the menu
    *  is just one meal. */
   mealType?: EventMealType;
+  /** The wine or drink served with this course, and a line about it
+   *  (producer, region, vintage). Free text: a bottle is not a recipe. */
+  drink?: string;
+  drinkNote?: string;
 }
 
 export interface EventDish {

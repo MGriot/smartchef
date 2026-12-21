@@ -44,6 +44,8 @@ export interface MenuCourse {
   id: string;
   name: string;
   mealType?: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+  drink?: string;
+  drinkNote?: string;
 }
 
 export type MenuKind = 'week' | 'event';
@@ -95,9 +97,13 @@ function parseCourses(raw: unknown): MenuCourse[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter((c): c is MenuCourse => !!c && typeof c.id === 'string' && typeof c.name === 'string')
-    .map((c) => (MEAL_TYPE_SET.has(c.mealType as string)
-      ? { id: c.id, name: c.name, mealType: c.mealType }
-      : { id: c.id, name: c.name }));
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      ...(MEAL_TYPE_SET.has(c.mealType as string) ? { mealType: c.mealType } : {}),
+      ...(typeof c.drink === 'string' && c.drink ? { drink: c.drink } : {}),
+      ...(typeof c.drinkNote === 'string' && c.drinkNote ? { drinkNote: c.drinkNote } : {}),
+    }));
 }
 
 /** Summaries for the Planner's menu switcher — snake_case with an

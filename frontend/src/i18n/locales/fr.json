@@ -1415,13 +1415,17 @@
       "editDish": "Modifier {{title}}",
       "editDishTitle": "Modifier le plat",
       "addDish": "Ajouter un plat",
+      "addDrink": "Associer une boisson",
+      "drinkTitle": "Boisson du plat",
+      "drinkName": "Vin ou boisson",
+      "drinkNamePlaceholder": "ex. Champagne Brut",
+      "drinkNote": "Détails (facultatif)",
+      "drinkNotePlaceholder": "ex. domaine, région, millésime",
       "addCourse": "Ajouter un service",
       "courseNamePlaceholder": "Nom du service, ex. Fromages",
       "course": "Service",
       "dishNote": "Note sur le menu (facultative)",
       "dishNotePlaceholder": "ex. avec burrata et basilic",
-      "forGuests_one": "Pour {{count}} convive",
-      "forGuests_other": "Pour {{count}} convives",
       "menuNutrition": "Valeurs nutritionnelles de tout le menu",
       "perGuest": "≈{{kcal}} kcal par convive",
       "saveFailed": "Impossible de mettre à jour le menu.",
@@ -1516,7 +1520,9 @@
     "menu": {
       "pageTitle": "Imprimer le menu",
       "loadFailed": "Impossible de charger ce menu.",
-      "showNotes": "Notes des plats"
+      "showNotes": "Notes des plats",
+      "showDrinks": "Boissons",
+      "pairedWith": "Accord"
     },
     "week": {
       "pageTitle": "Imprimer le planning de la semaine",

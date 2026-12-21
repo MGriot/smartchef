@@ -819,8 +819,9 @@ async function dispatchMenus(segments: string[], method: string, init?: RequestI
  *  implementation, so there are never any menus to generate from in
  *  standalone mode. A menuId body reaches the explicit 501 below rather
  *  than silently producing an empty list. */
-async function dispatchShopping(segments: string[], method: string, init?: RequestInit): Promise<LocalDispatchResult | typeof NOT_HANDLED> {
+async function dispatchShopping(segments: string[], method: string, sp: URLSearchParams, init?: RequestInit): Promise<LocalDispatchResult | typeof NOT_HANDLED> {
   const [, first, second, itemId, action] = segments; // segments[0] === 'shopping'
+  const lang = sp.get('lang') || undefined;
 
   if (!first) {
     if (method === 'GET') return { status: 200, data: await shopping.listShoppingLists() };
@@ -838,7 +839,7 @@ async function dispatchShopping(segments: string[], method: string, init?: Reque
       return { status: 400, error: body.menuId ? 'That menu has no recipes planned yet.' : 'Pick at least one recipe first.' };
     }
     const listName = typeof body.listName === 'string' && body.listName.trim() ? body.listName.trim() : 'Shopping List';
-    return { status: 201, data: await shopping.generateShoppingList(recipes, listName, body.menuId ?? null) };
+    return { status: 201, data: await shopping.generateShoppingList(recipes, listName, body.menuId ?? null, lang) };
   }
 
   // /shopping/:listId/items/:itemId/check
@@ -849,13 +850,13 @@ async function dispatchShopping(segments: string[], method: string, init?: Reque
   }
 
   if (second === 'export' && method === 'GET') {
-    const list = await shopping.loadShoppingList(first);
+    const list = await shopping.loadShoppingList(first, lang);
     if (!list) return { status: 404, error: i18n.t('errors.shoppingListNotFound') };
     return { status: 200, data: { markdown: shopping.exportShoppingListMarkdown(list) } };
   }
 
   if (!second && method === 'GET') {
-    const list = await shopping.loadShoppingList(first);
+    const list = await shopping.loadShoppingList(first, lang);
     if (!list) return { status: 404, error: i18n.t('errors.shoppingListNotFound') };
     return { status: 200, data: list };
   }
@@ -989,7 +990,7 @@ export async function dispatchLocal(path: string, init?: RequestInit): Promise<L
     else if (segments[0] === 'units') result = await dispatchUnits(segments, method, searchParams, init);
     else if (segments[0] === 'tools') result = await dispatchTools(segments, method, searchParams, init);
     else if (segments[0] === 'tags') result = await dispatchTags(segments, method, searchParams, init);
-    else if (segments[0] === 'shopping') result = await dispatchShopping(segments, method, init);
+    else if (segments[0] === 'shopping') result = await dispatchShopping(segments, method, searchParams, init);
     else if (segments[0] === 'menus') result = await dispatchMenus(segments, method, init);
     else if (segments[0] === 'collections') result = await dispatchCollections(segments, method, init);
     else if (segments[0] === 'cook-log') result = await dispatchCookLog(method, searchParams);

@@ -1415,13 +1415,17 @@
       "editDish": "Modifica {{title}}",
       "editDishTitle": "Modifica piatto",
       "addDish": "Aggiungi piatto",
+      "addDrink": "Abbina una bevanda",
+      "drinkTitle": "Bevanda della portata",
+      "drinkName": "Vino o bevanda",
+      "drinkNamePlaceholder": "es. Franciacorta Brut DOCG",
+      "drinkNote": "Dettagli (facoltativi)",
+      "drinkNotePlaceholder": "es. Ca’ del Bosco, Lombardia, 2021",
       "addCourse": "Aggiungi portata",
       "courseNamePlaceholder": "Nome della portata, es. Formaggi",
       "course": "Portata",
       "dishNote": "Nota nel menù (facoltativa)",
       "dishNotePlaceholder": "es. con burrata e basilico",
-      "forGuests_one": "Per {{count}} ospite",
-      "forGuests_other": "Per {{count}} ospiti",
       "menuNutrition": "Valori nutrizionali dell'intero menù",
       "perGuest": "≈{{kcal}} kcal a persona",
       "saveFailed": "Impossibile aggiornare il menù.",
@@ -1516,7 +1520,9 @@
     "menu": {
       "pageTitle": "Stampa menù",
       "loadFailed": "Impossibile caricare questo menù.",
-      "showNotes": "Note dei piatti"
+      "showNotes": "Note dei piatti",
+      "showDrinks": "Bevande",
+      "pairedWith": "In abbinamento"
     },
     "week": {
       "pageTitle": "Stampa piano settimanale",
