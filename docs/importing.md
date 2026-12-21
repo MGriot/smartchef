@@ -8,7 +8,7 @@ who has no account.
 
 ---
 
-## 📥 Bringing recipes in from elsewhere
+## Bringing recipes in from elsewhere
 
 The Import screen has four ways in, and they are tried in order of how much
 they can be trusted.
@@ -85,7 +85,7 @@ pages that publish a recipe, best matches first.
 
 ---
 
-## 🥫 Pantry — what can I cook right now?
+## Pantry — what can I cook right now?
 
 Record what's in the house (Pantry tab), then ask what it lets you cook.
 
@@ -103,7 +103,7 @@ Loosen the filter to see near-misses and what's short.
 
 ---
 
-## 📨 Sending a copy to another SmartChef library
+## Sending a copy to another SmartChef library
 
 Works everywhere, standalone included. On a recipe, **Share → Export
 recipe** saves a `.smartchef.json` file: the recipe, its sub-recipes, the
@@ -119,7 +119,7 @@ opens **Import → File** and gets it as **their own** recipe:
 - later edits on either side stay separate. To keep a recipe in sync with
   someone instead, put it in a [shared cookbook](standalone-sync.md#shared-cookbooks--recipes-in-sync-with-other-people).
 
-## 🔗 Sharing a recipe with someone who has no account
+## Sharing a recipe with someone who has no account
 
 Server mode only, and deliberately: a public URL needs a server that is
 running and reachable, which is the one thing standalone mode is defined by

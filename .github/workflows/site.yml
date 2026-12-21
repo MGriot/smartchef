@@ -1,0 +1,66 @@
+# Builds the website from docs/ and publishes it to GitHub Pages.
+#
+# The gh-pages branch is shared with fdroid-repo.yml, which owns the
+# fdroid-repo/ folder in it. This workflow replaces everything else and leaves
+# that folder alone. Same concurrency group, so the two never push at once.
+name: Website
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'docs/**'
+      - 'fdroid/README.md'
+      - 'PRIVACY.md'
+      - 'frontend/public/chef.svg'
+      - '.github/workflows/site.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'fdroid/README.md'
+      - 'PRIVACY.md'
+      - '.github/workflows/site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Fails on a link to a file or a heading that does not exist.
+      - run: npm ci && npm run build
+        working-directory: docs/site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: docs/site/dist
+          include-hidden-files: true
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: fdroid-repo
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+      - run: find . -mindepth 1 -maxdepth 1 ! -name .git ! -name fdroid-repo -exec rm -rf {} +
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || { git commit -m "Website: ${GITHUB_SHA::7}" && git push origin HEAD:gh-pages; }

@@ -1,15 +1,37 @@
 # The Android app
 
-Installing the APK, reaching a server from outside the house with
-Tailscale, and building the app yourself.
+Installing SmartChef on a phone or tablet, reaching a server at home from
+outside, and building the app yourself.
 
 > Part of the [SmartChef documentation](../README.md#documentation).
 
 ---
 
-## 📱 Mobile App (Android) & Remote Access via Tailscale
+## Installing
 
-SmartChef is already an installable PWA, but for a native Android app with a real offline cache, a [Capacitor](https://capacitorjs.com) wrapper (`frontend/android/`) was added, reusing the entire existing React frontend. For it to work — both at home and away — the backend needs a reachable HTTPS address, provided by [Tailscale](https://tailscale.com) instead of a traditional reverse proxy/public domain: no router ports to open, one stable address that's identical on LAN and remote.
+1. On the phone, open the [latest release](https://github.com/MGriot/smartchef/releases/latest)
+   and download `SmartChef-<version>-android.apk`.
+2. Open the file. The first time, Android asks you to allow installs from your
+   browser.
+3. Choose how to use it:
+   - **Use offline on this device** keeps everything on the phone. You can
+     [sync it with your other devices](standalone-sync.md) whenever you like.
+   - **Connect to a server** uses a [SmartChef server](server-setup.md) you run.
+   - **I have a setup file** copies the sync settings from a device you already use.
+
+To update, install the newer APK over the old one. Your recipes stay. The app needs
+Android 7 or later.
+
+If you use it offline, you can stop here. The rest of this page is about servers and
+building.
+
+---
+
+## Reaching a server from outside the house
+
+The app needs an HTTPS address for the server. [Tailscale](https://tailscale.com)
+gives you one that works the same at home and away, with no ports to open on the
+router.
 
 ### 1. Install Tailscale on both devices
 
@@ -42,19 +64,7 @@ podman compose up -d --build backend
 podman restart smartchef_frontend   # otherwise nginx keeps caching the backend's old IP
 ```
 
-### 4. Build the Android app
-
-```bash
-cd frontend
-npm install
-npx cap sync android
-cd android
-./gradlew assembleDebug
-```
-
-The debug APK is generated at `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. Install it on the phone (via `adb install app-debug.apk`, or transfer the file and open it directly — requires allowing "install from unknown sources").
-
-### 5. Connect the app to the server
+### 4. Connect the app to the server
 
 On first launch the app shows a "Connect to your SmartChef server" screen — enter the Tailscale address (`https://<machine-name>.<your-tailnet>.ts.net`). The app checks `/health` before saving the address; if that check fails, confirm Tailscale is connected on the phone and steps 2–3 above are complete.
 
@@ -63,3 +73,20 @@ On first launch the app shows a "Connect to your SmartChef server" screen — en
 Once logged in, the phone keeps a local cache (SQLite) of the whole library (recipes, ingredients, tags, tools, collections) and a queue of changes made without connectivity (creating/editing recipes and ingredients, ratings, deletions, logging a cook), automatically replayed against the backend as soon as the connection returns.
 
 ---
+
+## Building the app
+
+You need Node 22, JDK 21 and the Android SDK.
+
+```bash
+cd frontend
+npm install
+npm run build
+npx cap sync android
+cd android
+./gradlew assembleDebug
+```
+
+The APK is `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. A debug
+build cannot update an app installed from Releases, because the two are signed with
+different keys. For a signed build, see [Publishing on F-Droid](../fdroid/README.md#signing-a-release-build-locally).

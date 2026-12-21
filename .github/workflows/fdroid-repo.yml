@@ -71,7 +71,7 @@ jobs:
             exit 0
           fi
           echo "ready=false" >> "$GITHUB_OUTPUT"
-          msg="Missing repository secret(s):$missing. See fdroid/README.md - 'Your own F-Droid repository' - for how to create the repo signing key and add these. The index must be signed with the SAME key every time, or every user has to remove and re-add the repository."
+          msg="Missing repository secret(s):$missing. See fdroid/README.md - 'Our own repository' - for how to create the repo signing key and add these. The index must be signed with the SAME key every time, or every user has to remove and re-add the repository."
           if [ "$EVENT" = "workflow_dispatch" ]; then
             echo "::error::$msg"
             exit 1

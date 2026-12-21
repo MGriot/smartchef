@@ -16,4 +16,4 @@ Incolla un URL e i dati schema.org della pagina vengono letti direttamente. Impo
 Pianificatore settimanale, liste della spesa raggruppate per reparto, una dispensa che risponde a "cosa posso cucinare adesso?", una mappa della provenienza delle ricette e un diario delle cotture.
 
 <b>I tuoi dati</b>
-Sincronizza tra i tuoi dispositivi tramite una cartella già replicata dal tuo strumento di sync, o un remote git che controlli tu. Merge campo per campo, con i conflitti veri mostrati invece che risolti in silenzio. Backup completo con esportazione e ripristino. Interfaccia e contenuti in inglese, italiano, francese e spagnolo.
+Sincronizza tra i tuoi dispositivi tramite una cartella già replicata dal tuo strumento di sync, un remote git che controlli tu, WebDAV o Dropbox, con cifratura predefinita nel nuovo motore di sync. Merge campo per campo, con i conflitti veri mostrati invece che risolti in silenzio. Backup completo con esportazione e ripristino. Interfaccia in italiano e inglese.
