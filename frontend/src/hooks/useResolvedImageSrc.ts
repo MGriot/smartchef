@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { resolveImageSrc, isLocalImagePath, peekResolvedImageSrc } from '../lib/localImages';
+import { currentAvatarUrl } from '../lib/avatarPresets';
 
 /** Resolves a stored image value into something safe to drop straight into
  *  `<img src>`. Most values (an absolute http(s) URL, a root-relative
  *  bundled asset path) are already directly loadable and pass through
- *  unchanged. A standalone-mode content-addressed path (`images/<hash>.ext`,
+ *  unchanged, except a preset avatar saved under an older build's file name
+ *  (see currentAvatarUrl()). A standalone-mode content-addressed path (`images/<hash>.ext`,
  *  as produced by localImages.ts's storeImage()) is NOT directly loadable —
  *  it needs an async per-platform resolve step (Capacitor.convertFileSrc()
  *  on Android, a Blob object URL read over Electron's IPC bridge on
@@ -28,7 +30,7 @@ export function useResolvedImageSrc(value: string | null | undefined): string | 
       return;
     }
     if (!isLocalImagePath(value)) {
-      setResolved(value);
+      setResolved(currentAvatarUrl(value));
       return;
     }
 
@@ -65,6 +67,6 @@ export function useResolvedImageSrc(value: string | null | undefined): string | 
 
 function initialFor(value: string | null | undefined): string | null {
   if (!value) return null;
-  if (!isLocalImagePath(value)) return value;
+  if (!isLocalImagePath(value)) return currentAvatarUrl(value);
   return peekResolvedImageSrc(value);
 }

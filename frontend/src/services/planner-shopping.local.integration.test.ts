@@ -172,6 +172,30 @@ describe('standalone shopping lists', () => {
     expect(basil?.totalQuantity).toBe(10);
   });
 
+  it('puts an ingredient on one line whatever units the recipes use', async () => {
+    await (await import('../db/local')).initLocalSchema();
+    const { query, queryOne } = await import('../db/local');
+    const { unitId } = await seed();
+    const { createRecipe } = await import('./recipes.local');
+    const { dispatchLocal } = await import('./localRouter');
+    const unit = async (symbol: string) => (await queryOne<{ id: string }>('SELECT id FROM units WHERE symbol=$1', [symbol]))!.id;
+    await query("UPDATE ingredients SET density_g_per_ml=0.5 WHERE id='ing-basil'");
+    const recipe = async (title: string, ingredients: object[]) =>
+      (await createRecipe({ title, servings: 4, ingredients: ingredients.map((i, sortOrder) => ({ sortOrder, isOptional: false, ...i })), steps: [] } as never, 'Matteo')).id;
+    const a = await recipe('A', [{ ingredientId: 'ing-tomato', quantity: 1 }, { ingredientId: 'ing-basil', quantity: 200, quantityText: '200g', unitId }]);
+    const b = await recipe('B', [{ ingredientId: 'ing-tomato', quantity: 2, unitId: await unit('pz') }, { ingredientId: 'ing-basil', quantity: 2, unitId: await unit('tbsp') }, { ingredientId: 'ing-basil', quantityText: 'q.b.' }]);
+
+    const res = await dispatchLocal('/api/shopping/generate', {
+      method: 'POST',
+      body: JSON.stringify({ listName: 'One line each', recipes: [{ recipeId: a, servings: 2 }, { recipeId: b, servings: 4 }] }),
+    });
+    const items = (res!.data as { items: Array<{ ingredientName: string; totalQuantity?: number; quantityText?: string; unit?: { symbol: string } }> }).items;
+    expect(items.map((i) => [i.ingredientName, i.totalQuantity, i.unit?.symbol, i.quantityText ?? null])).toEqual([
+      ['Basil', 115, 'g', null],
+      ['Tomato', 2.5, 'pz', null],
+    ]);
+  });
+
   it('names ingredients, aisles and recipes in the language asked for', async () => {
     const { initLocalSchema, query } = await import('../db/local');
     await initLocalSchema();

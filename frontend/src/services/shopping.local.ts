@@ -2,8 +2,8 @@
 // SmartChef — Shopping lists, standalone mode
 //
 // Port of backend/src/services/shopping.service.ts onto the local SQLite
-// store. Same aggregation rule (one row per ingredient+unit, quantities
-// summed across every recipe, each contribution kept in source_details so
+// store. Same aggregation rule (one row per ingredient, quantities summed
+// across every recipe by lib/shoppingMerge.ts, each contribution kept in source_details so
 // the by-recipe view can be rebuilt), same response shapes, so
 // pages/ShoppingList.tsx cannot tell which side answered it.
 //
@@ -20,6 +20,8 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import { query, queryOne } from '../db/local';
+import { formatQuantity } from '../lib/ingredientAmount';
+import { mergeAmounts, type MergeInput as ResolvedLine } from '../lib/shoppingMerge';
 import i18n from '../i18n';
 import { calculatePortions, type UUID } from './matrioska.local';
 
@@ -216,24 +218,13 @@ export async function generateShoppingList(
   );
   const titleById = new Map(titleRows.map((r) => [r.id, r.title]));
 
-  const aggregated = new Map<string, {
-    ingredientId: UUID;
-    ingredientName: string;
-    totalQuantity: number;
-    quantityText?: string;
-    unitId: UUID;
-    unitSymbol: string;
-    sources: ShoppingListItemSource[];
-  }>();
+  const aggregated = new Map<UUID, { lines: ResolvedLine[]; sources: ShoppingListItemSource[] }>();
 
   for (const entry of recipes) {
     const result = await calculatePortions(entry.recipeId, entry.servings);
     const recipeTitle = titleById.get(entry.recipeId) ?? result.recipeTitle ?? 'Recipe';
 
     for (const ing of result.resolvedIngredients) {
-      // Same key as the server: an ingredient in grams and the same
-      // ingredient in "pieces" are two shopping lines, not one wrong sum.
-      const key = `${ing.ingredientId}::${ing.unitId}`;
       const source: ShoppingListItemSource = {
         recipeId: entry.recipeId,
         recipeTitle,
@@ -241,28 +232,22 @@ export async function generateShoppingList(
         quantity: ing.quantity,
         unitSymbol: ing.unitSymbol,
       };
-      const existing = aggregated.get(key);
-      if (existing) {
-        existing.totalQuantity += ing.quantity;
-        existing.sources.push(source);
-      } else {
-        aggregated.set(key, {
-          ingredientId: ing.ingredientId,
-          ingredientName: ing.ingredientName,
-          totalQuantity: ing.quantity,
-          quantityText: ing.quantityText,
-          unitId: ing.unitId,
-          unitSymbol: ing.unitSymbol,
-          sources: [source],
-        });
-      }
+      const entryFor = aggregated.get(ing.ingredientId) ?? { lines: [], sources: [] };
+      entryFor.lines.push(ing);
+      entryFor.sources.push(source);
+      aggregated.set(ing.ingredientId, entryFor);
     }
   }
 
   const listId = newId();
   await query('INSERT INTO shopping_lists (id, menu_id, name) VALUES ($1, $2, $3)', [listId, menuId, listName]);
 
-  for (const agg of aggregated.values()) {
+  const densityById = new Map((await query<{ id: string; density_g_per_ml: number | null }>(
+    `SELECT id, density_g_per_ml FROM ingredients WHERE id IN (SELECT ingredient_id FROM recipe_ingredients) AND density_g_per_ml IS NOT NULL`,
+  )).map((r) => [r.id, r.density_g_per_ml]));
+
+  for (const [ingredientId, agg] of aggregated) {
+    const amount = mergeAmounts(agg.lines, densityById.get(ingredientId), (n, unit) => formatQuantity(n, unit));
     await query(
       `INSERT INTO shopping_list_items
          (id, shopping_list_id, ingredient_id, total_quantity, quantity_text, unit_id, is_checked, source_details)
@@ -270,10 +255,10 @@ export async function generateShoppingList(
       [
         newId(),
         listId,
-        agg.ingredientId,
-        agg.totalQuantity > 0 ? agg.totalQuantity : null,
-        agg.quantityText ?? null,
-        agg.unitId || null,
+        ingredientId,
+        amount.totalQuantity,
+        amount.quantityText,
+        amount.unitId,
         JSON.stringify(agg.sources),
       ],
     );

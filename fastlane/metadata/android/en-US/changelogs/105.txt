@@ -1,0 +1,1 @@
+Profile pictures that disappeared after an update are back. The shopping list keeps each ingredient on one line, with amounts added up and scaled to the servings you chose.
