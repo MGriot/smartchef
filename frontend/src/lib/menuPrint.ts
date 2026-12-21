@@ -3,7 +3,7 @@
 //
 // What goes on the menu card, decided here (pure, tested — the suite has no
 // jsdom) so pages/MenuPrint.tsx only has to lay it out: the heading line,
-// each course with its dishes in order, a new meal heading where a day menu
+// each course with its dishes in order and the drink paired with it, a new meal heading where a day menu
 // moves on to the next meal, and which of those headings must start a fresh
 // sheet.
 // ════════════════════════════════════════════════════════════════════════
@@ -28,17 +28,16 @@ export interface MenuCardInput {
   notes?: string | null;
   week_start: string;
   meal_type?: EventMealType | null;
-  guests?: number | null;
   courses?: EventCourse[] | null;
   items?: MenuCardItem[] | null;
 }
 
 export interface MenuCardOptions {
   showNotes: boolean;
+  showDrinks: boolean;
   locale: string;
   mealName: (meal: EventMealType) => string;
   otherDishesLabel: string;
-  forGuestsLabel: (count: number) => string;
   titleFor: (item: MenuCardItem) => string;
 }
 
@@ -50,6 +49,8 @@ export interface MenuCardSection {
   startsNewPage: boolean;
   courseName: string;
   dishes: Array<{ id: string; name: string; note: string | null }>;
+  /** The drink served with the course, under its dishes. */
+  drink: { name: string; note: string | null } | null;
 }
 
 export interface MenuCard {
@@ -57,7 +58,6 @@ export interface MenuCard {
   title: string;
   intro: string | null;
   sections: MenuCardSection[];
-  footer: string;
 }
 
 export function buildMenuCard(menu: MenuCardInput, opts: MenuCardOptions): MenuCard {
@@ -79,7 +79,8 @@ export function buildMenuCard(menu: MenuCardInput, opts: MenuCardOptions): MenuC
       })()
     : groups;
 
-  const shown = ordered.filter((g) => g.dishes.length > 0);
+  // A course can be a drink alone: the aperitif before dinner.
+  const shown = ordered.filter((g) => g.dishes.length > 0 || (opts.showDrinks && !!g.course?.drink));
   const sections: MenuCardSection[] = shown.map((group, i) => {
     const meal = group.course?.mealType;
     const startsMeal = multi && !!meal && shown[i - 1]?.course?.mealType !== meal;
@@ -92,6 +93,9 @@ export function buildMenuCard(menu: MenuCardInput, opts: MenuCardOptions): MenuC
         name: opts.titleFor(item),
         note: opts.showNotes && item.notes ? item.notes : null,
       })),
+      drink: opts.showDrinks && group.course?.drink
+        ? { name: group.course.drink, note: group.course.drinkNote || null }
+        : null,
     };
   });
 
@@ -108,6 +112,5 @@ export function buildMenuCard(menu: MenuCardInput, opts: MenuCardOptions): MenuC
     title: menu.name,
     intro: menu.notes || null,
     sections,
-    footer: opts.forGuestsLabel(menu.guests ?? 4),
   };
 }

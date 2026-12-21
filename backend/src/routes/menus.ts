@@ -14,6 +14,9 @@ const coursesSchema = z.array(z.object({
   name: z.string().max(120),
   // Which meal of a day menu the course belongs to. Absent = the menu's one meal.
   mealType: z.enum(MEAL_TYPES).optional(),
+  // The wine or drink served with the course, and a line about it.
+  drink: z.string().max(200).optional(),
+  drinkNote: z.string().max(200).optional(),
 })).max(60);
 
 // GET /menus

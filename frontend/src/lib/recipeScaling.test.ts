@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { createRecipeScaler, type ScalerIngredient, type ScalerStep } from './recipeScaling';
-import { toSystem } from './unitConvert';
 
 // Lifted out of RecipeDetail so the printed report can use the very same
 // arithmetic. These pin the behaviour the page had, so the move (and any
@@ -41,6 +40,22 @@ describe('createRecipeScaler — weight hint from density', () => {
     expect(scaler(4, 'imperial').weightHint(1, 'cup', 1.03)).toBe('≈ 8.6 oz');
   });
 
+  it('hides an ounce hint too small to weigh', () => {
+    expect(scaler(4, 'imperial').weightHint(1, 'tsp', 1.03)).toBeNull();
+  });
+
+  it('gives a metric reader solids by weight, with the volume as the hint', () => {
+    const s = scaler(4);
+    expect(s.formatAmount(2, 'cup', null, 0.85)).toBe('402 g');
+    expect(s.weightHint(2, 'cup', 0.85)).toBe('≈ 473 ml');
+    expect(s.formatAmount(6, 'cup', null, 0.85)).toBe('1.21 kg');
+    // Liquids are poured, spoons stay spoons, imperial stays in cups.
+    expect(s.formatAmount(2.5, 'cup', null, 1)).toBe('591 ml');
+    expect(s.formatAmount(1, 'tbsp', null, 0.85)).toBe('1 tbsp');
+    expect(scaler(4, 'imperial').formatAmount(2, 'cup', null, 0.85)).toBe('2 cup');
+    expect(scaler(4, 'imperial').weightHint(2, 'cup', 0.85)).toBe('≈ 14.2 oz');
+  });
+
   it('shows nothing for weights, pieces or unknown density', () => {
     expect(scaler(4).weightHint(200, 'g', 1)).toBeNull();
     expect(scaler(4).weightHint(1, 'cup', null)).toBeNull();
@@ -67,8 +82,12 @@ describe('createRecipeScaler — amounts', () => {
 
   it('restates in the reader\'s system where a conversion exists', () => {
     const s = scalerAt(4, 'imperial');
-    const expected = toSystem(600, 'g', 'imperial')!;
-    expect(s.formatAmount(600, 'g')).toBe(`${expected.value} ${expected.symbol}`);
+    expect(s.formatAmount(600, 'g')).toBe('1 lb 5 oz');
+    expect(s.formatAmount(100, 'g')).toBe('3.5 oz');
+    expect(s.formatAmount(453.6, 'g')).toBe('1 lb');
+    expect(s.formatAmount(250, 'ml')).toBe('1 cup');
+    expect(s.formatAmount(300, 'ml')).toBe('1 ¼ cup');
+    expect(s.formatAmount(50, 'ml')).toBe('1.7 fl oz');
   });
 
   it('leaves countable units and text-only amounts as written', () => {

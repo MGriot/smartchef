@@ -42,6 +42,8 @@ export const SHOW_NOTES_KEY = 'smartchef.planner.cardShowsNotes';
 
 export { parseMenuDate };
 
+type DrinkForm = { courseId: string; name: string; note: string };
+
 type DishForm = {
   mode: 'add' | 'edit';
   itemId?: string;
@@ -103,6 +105,7 @@ export default function EventMenu({
   const [dish, setDish] = useState<DishForm | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [newCourse, setNewCourse] = useState<string | null>(null);
+  const [drink, setDrink] = useState<DrinkForm | null>(null);
   const [showNotes, setShowNotes] = useState<boolean>(() => {
     try { return localStorage.getItem(SHOW_NOTES_KEY) !== '0'; } catch { return true; }
   });
@@ -150,6 +153,18 @@ export default function EventMenu({
     setRenaming(null);
     if (!name) return;
     run(() => saveCourses(courses.map((c) => (c.id === renaming.id ? { ...c, name } : c))));
+  };
+
+  /** An empty name takes the drink off the course. */
+  const saveDrink = (form: DrinkForm) => {
+    setDrink(null);
+    const name = form.name.trim();
+    const note = form.note.trim();
+    run(() => saveCourses(courses.map((c) => {
+      if (c.id !== form.courseId) return c;
+      const { drink: _drink, drinkNote: _note, ...rest } = c;
+      return name ? { ...rest, drink: name, ...(note ? { drinkNote: note } : {}) } : rest;
+    })));
   };
 
   const deleteCourse = (course: MenuCourse, dishCount: number) => {
@@ -426,15 +441,43 @@ export default function EventMenu({
                 ))}
               </ul>
 
+              {course?.drink && (
+                <div className="mt-2 flex items-center gap-3 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-700 px-3 py-2">
+                  <span className="material-symbols-outlined text-[20px] shrink-0 text-primary" aria-hidden="true">wine_bar</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200 break-words">{course.drink}</p>
+                    {course.drinkNote && <p className="text-xs italic text-zinc-500 dark:text-zinc-400 break-words">{course.drinkNote}</p>}
+                  </div>
+                  <button onClick={() => setDrink({ courseId: course.id, name: course.drink ?? '', note: course.drinkNote ?? '' })} disabled={busy} className={iconButton} aria-label={t('planner.event.editDish', { title: course.drink })}>
+                    <span className="material-symbols-outlined text-[18px]">edit</span>
+                  </button>
+                  <button onClick={() => saveDrink({ courseId: course.id, name: '', note: '' })} disabled={busy} className={`${iconButton} hover:!text-red-500`} aria-label={t('planner.removeMeal', { title: course.drink })}>
+                    <span className="material-symbols-outlined text-[18px]">close</span>
+                  </button>
+                </div>
+              )}
+
               {course && (
-                <button
-                  onClick={() => openAddDish(course.id)}
-                  disabled={busy}
-                  className="mt-3 flex items-center gap-1.5 text-xs font-bold text-primary hover:opacity-70 disabled:opacity-40"
-                >
-                  <span className="material-symbols-outlined text-[16px]">add</span>
-                  {t('planner.event.addDish')}
-                </button>
+                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+                  <button
+                    onClick={() => openAddDish(course.id)}
+                    disabled={busy}
+                    className="flex items-center gap-1.5 text-xs font-bold text-primary hover:opacity-70 disabled:opacity-40"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">add</span>
+                    {t('planner.event.addDish')}
+                  </button>
+                  {!course.drink && (
+                    <button
+                      onClick={() => setDrink({ courseId: course.id, name: '', note: '' })}
+                      disabled={busy}
+                      className="flex items-center gap-1.5 text-xs font-bold text-primary hover:opacity-70 disabled:opacity-40"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">wine_bar</span>
+                      {t('planner.event.addDrink')}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
             </div>
@@ -488,6 +531,43 @@ export default function EventMenu({
           </form>
         )}
       </div>
+
+      {/* ── The drink served with a course ─────────────────────── */}
+      <Modal
+        open={drink !== null}
+        onClose={() => setDrink(null)}
+        onSubmit={(e) => { e.preventDefault(); if (drink) saveDrink(drink); }}
+        size="sm"
+        title={t('planner.event.drinkTitle')}
+        subtitle={courses.find((c) => c.id === drink?.courseId)?.name}
+        footer={
+          <>
+            <ModalCancelButton onClick={() => setDrink(null)}>{t('common.cancel')}</ModalCancelButton>
+            <ModalSubmitButton disabled={!drink?.name.trim()}>{t('common.save')}</ModalSubmitButton>
+          </>
+        }
+      >
+        {drink && (
+          <div className="space-y-4">
+            <Field label={t('planner.event.drinkName')}>
+              <input
+                type="text" autoFocus maxLength={200} value={drink.name}
+                onChange={(e) => setDrink({ ...drink, name: e.target.value })}
+                placeholder={t('planner.event.drinkNamePlaceholder')}
+                className="sc-field"
+              />
+            </Field>
+            <Field label={t('planner.event.drinkNote')}>
+              <input
+                type="text" maxLength={200} value={drink.note}
+                onChange={(e) => setDrink({ ...drink, note: e.target.value })}
+                placeholder={t('planner.event.drinkNotePlaceholder')}
+                className="sc-field"
+              />
+            </Field>
+          </div>
+        )}
+      </Modal>
 
       {/* ── Add / edit a dish ──────────────────────────────────── */}
       <Modal

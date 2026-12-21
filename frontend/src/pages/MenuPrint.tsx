@@ -34,6 +34,8 @@ import { menuKind, type MenuDetail, type RecipeOption } from '../components/plan
 import PrintToolbar from '../components/PrintToolbar';
 import { SmartChefMenuMark, SmartChefWatermark } from '../components/SmartChefLogo';
 
+const SHOW_DRINKS_KEY = 'smartchef.planner.cardShowsDrinks';
+
 export default function MenuPrint() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -46,6 +48,9 @@ export default function MenuPrint() {
   const [paper, setPaper] = useState(loadPaperSize);
   const [showNotes, setShowNotes] = useState<boolean>(() => {
     try { return localStorage.getItem(SHOW_NOTES_KEY) !== '0'; } catch { return true; }
+  });
+  const [showDrinks, setShowDrinks] = useState<boolean>(() => {
+    try { return localStorage.getItem(SHOW_DRINKS_KEY) !== '0'; } catch { return true; }
   });
   const [busy, setBusy] = useState<'print' | 'pdf' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -99,13 +104,14 @@ export default function MenuPrint() {
   const card = useMemo(() => (menu && !isWeek
     ? buildMenuCard(menu, {
         showNotes,
+        showDrinks,
         locale: i18n.language,
         mealName,
         otherDishesLabel: t('planner.event.otherDishes'),
-        forGuestsLabel: (count) => t('planner.event.forGuests', { count }),
         titleFor,
       })
-    : null), [menu, isWeek, showNotes, recipes, t]); // eslint-disable-line react-hooks/exhaustive-deps
+    : null), [menu, isWeek, showNotes, showDrinks, recipes, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hasDrinks = !!menu && !isWeek && (menu.courses ?? []).some((c) => c.drink);
 
   const week = useMemo(() => (menu && isWeek
     ? buildWeekSheet({ ...menu, items: menu.items }, { locale: i18n.language, showNotes, mealName, titleFor })
@@ -114,6 +120,11 @@ export default function MenuPrint() {
   const toggleNotes = (value: boolean) => {
     setShowNotes(value);
     try { localStorage.setItem(SHOW_NOTES_KEY, value ? '1' : '0'); } catch { /* ignore */ }
+  };
+
+  const toggleDrinks = (value: boolean) => {
+    setShowDrinks(value);
+    try { localStorage.setItem(SHOW_DRINKS_KEY, value ? '1' : '0'); } catch { /* ignore */ }
   };
 
   const handlePrint = async () => {
@@ -190,6 +201,23 @@ export default function MenuPrint() {
           />
           {t(isWeek ? 'print.week.showNotes' : 'print.menu.showNotes')}
         </label>
+        {hasDrinks && (
+          <label
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition-colors ${
+              showDrinks
+                ? 'border-primary/40 bg-primary/10 text-primary'
+                : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
+            }`}
+          >
+            <input
+              type="checkbox"
+              className="accent-primary w-3.5 h-3.5"
+              checked={showDrinks}
+              onChange={(e) => toggleDrinks(e.target.checked)}
+            />
+            {t('print.menu.showDrinks')}
+          </label>
+        )}
       </PrintToolbar>
 
       <div className="recipe-report-sheet-wrap px-0 sm:px-4 py-0 sm:py-8">
@@ -203,9 +231,8 @@ export default function MenuPrint() {
             style={{ maxWidth: sheetWidth }}
           >
             <div className="menu-card">
-              <SmartChefMenuMark className="menu-card-logo" />
-              {card.kicker && <p className="menu-card-kicker">{card.kicker}</p>}
               <h1 className="menu-card-title">{card.title}</h1>
+              {card.kicker && <p className="menu-card-kicker">{card.kicker}</p>}
               {card.intro && <p className="menu-card-intro">{card.intro}</p>}
               <div className="menu-card-rule" aria-hidden="true" />
               {card.sections.map((section, i) => (
@@ -218,10 +245,19 @@ export default function MenuPrint() {
                       {dish.note && <p className="menu-card-dish-note">{dish.note}</p>}
                     </div>
                   ))}
+                  {section.drink && (
+                    <p className="menu-card-drink">
+                      <svg className="menu-card-glass" viewBox="0 0 16 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={t('print.menu.pairedWith')}>
+                        <path d="M4 1.5 H12 C13.5 8 12 12.5 8 12.5 C4 12.5 2.5 8 4 1.5 Z M8 12.5 V22 M4.5 22 H11.5 M3.2 6.5 H12.8" />
+                      </svg>
+                      <span className="menu-card-drink-name">{section.drink.name}</span>
+                      {section.drink.note && <span className="menu-card-drink-note">{section.drink.note}</span>}
+                    </p>
+                  )}
                 </section>
               ))}
               <div className="menu-card-rule" aria-hidden="true" />
-              <p className="menu-card-footer">{card.footer}</p>
+              <SmartChefMenuMark className="menu-card-logo" />
             </div>
           </div>
         ) : week ? (

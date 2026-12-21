@@ -14,7 +14,7 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import { remainingBeforeStep, stepIngredientConsumption } from './stepRefs';
-import { toGrams, toSystem, roundForDisplay, type MeasurementSystem } from './unitConvert';
+import { convert, isWeighed, lookupUnit, toGrams, toSystem, roundForDisplay, type ConvertedQuantity, type MeasurementSystem } from './unitConvert';
 import { formatQuantity, isNoAmountUnit } from './ingredientAmount';
 
 /** Imports often keep the amount as written ("8", "½", "1/4 tazza") next to
@@ -26,6 +26,33 @@ const LEADING_AMOUNT_RE = /^[\d\s.,/½¼¾⅓⅔⅛⅜⅝⅞⅕⅖⅗⅘⅙⅚�
  *  "1/4 tazza (~60 ml)", "" of "8", the whole text when it has no number. */
 export function textAfterAmount(quantityText?: string | null): string {
   return (quantityText ?? '').replace(LEADING_AMOUNT_RE, '').trim();
+}
+
+const metricWeight = (grams: number): string =>
+  grams >= 1000 ? `${roundForDisplay(grams / 1000)} kg` : `${Math.round(grams) || roundForDisplay(grams)} g`;
+
+/** A converted amount as a kitchen reads it: pounds and ounces rather than
+ *  "1.32 lb", ounces to one decimal, and cups to the nearest marked measure
+ *  rather than "1.06 cup". Metric amounts come rounded already. */
+export function kitchenAmount({ value, symbol }: ConvertedQuantity): string {
+  if (symbol === 'oz' || symbol === 'lb') {
+    const ounces = convert(value, symbol, 'oz')!;
+    if (ounces >= 15.95) {
+      const whole = Math.round(ounces);
+      const rest = whole % 16;
+      return `${Math.floor(whole / 16)} lb${rest ? ` ${rest} oz` : ''}`;
+    }
+    return `${ounces >= 0.1 ? Math.round(ounces * 10) / 10 : value} oz`;
+  }
+  if (symbol === 'fl oz') return `${value >= 0.1 ? Math.round(value * 10) / 10 : value} fl oz`;
+  if (symbol === 'cup' || symbol === 'pint' || symbol === 'quart') {
+    const marks = [0, 1 / 8, 1 / 4, 1 / 3, 3 / 8, 1 / 2, 5 / 8, 2 / 3, 3 / 4, 7 / 8, 1];
+    const whole = Math.floor(value);
+    const frac = value - whole;
+    const nearest = marks.reduce((best, m) => (Math.abs(m - frac) < Math.abs(best - frac) ? m : best));
+    return `${formatQuantity(whole + nearest, symbol)} ${symbol}`;
+  }
+  return `${value} ${symbol}`;
 }
 
 export interface ScalerIngredient {
@@ -112,8 +139,17 @@ export function createRecipeScaler(opts: RecipeScalerOptions) {
    *  unit ("2 pz"), a vague one ("q.b."), a spoon, or a unit already in the
    *  requested system — and the original is rendered unchanged in every one
    *  of those cases. A quantityText with no number ("a pinch") never even
-   *  reaches it. */
-  const formatAmount = (qty: number | null, unitSymbol?: string | null, quantityText?: string | null): string => {
+   *  reaches it.
+   *
+   *  With a density, a metric reader gets "402 g" for "2 cup" of sugar, not
+   *  473 ml: cups of anything a scale is used for read as a weight, and
+   *  weightHint() then carries the volume. */
+  const weighsCups = (unitSymbol?: string | null, density?: number | null): boolean => {
+    const unit = lookupUnit(unitSymbol);
+    return displaySystem === 'metric' && unit?.dimension === 'volume' && unit.system === 'imperial' && isWeighed(density);
+  };
+
+  const formatAmount = (qty: number | null, unitSymbol?: string | null, quantityText?: string | null, densityGPerMl?: number | null): string => {
     if (isNoAmountUnit(unitSymbol)) return unitSymbol!.trim();
     const scaled = scaleNum(qty);
     if (scaled === null) return quantityText || '';
@@ -124,29 +160,34 @@ export function createRecipeScaler(opts: RecipeScalerOptions) {
     const words = unitSymbol ? '' : textAfterAmount(quantityText);
     const fallback = `${formatQuantity(v, unitSymbol)}${unitSymbol ? ` ${unitSymbol}` : words ? ` ${words}` : ''}`;
     if (!unitSymbol) return fallback;
+    if (weighsCups(unitSymbol, densityGPerMl)) return metricWeight(toGrams(v, unitSymbol, densityGPerMl)!);
     const converted = toSystem(v, unitSymbol, displaySystem);
-    return converted ? `${converted.value} ${converted.symbol}` : fallback;
+    return converted ? kitchenAmount(converted) : fallback;
   };
 
   /** "≈ 120 g" under a volume amount ("1 cup flour") whose ingredient has
    *  a density; null for anything already a weight, countable or of
    *  unknown density. Scaled like the amount it sits under, and given in
-   *  ounces when the reader asked for imperial. */
+   *  ounces when the reader asked for imperial, unless that is under a
+   *  quarter of an ounce, which no kitchen scale there shows. Where the
+   *  amount itself is already the weight (weighsCups), the volume. */
   const weightHint = (qty: number | null, unitSymbol?: string | null, densityGPerMl?: number | null): string | null => {
     const v = scaleNum(qty);
     if (v === null) return null;
     const grams = toGrams(v, unitSymbol, densityGPerMl);
     if (grams === null || grams <= 0) return null;
-    const restated = toSystem(grams, 'g', displaySystem);
-    if (restated) return `≈ ${restated.value} ${restated.symbol}`;
-    return grams >= 1000 ? `≈ ${roundForDisplay(grams / 1000)} kg` : `≈ ${Math.round(grams) || roundForDisplay(grams)} g`;
+    if (weighsCups(unitSymbol, densityGPerMl)) return `≈ ${kitchenAmount(toSystem(v, unitSymbol!, 'metric')!)}`;
+    if (displaySystem === 'imperial') {
+      return grams < 7 ? null : `≈ ${kitchenAmount(toSystem(grams, 'g', 'imperial')!)}`;
+    }
+    return `≈ ${metricWeight(grams)}`;
   };
 
   /** Context for resolving {{ing:N}} inline refs in step text. */
   const stepTextIngredients: StepTextIngredient[] = ingredients.map(ing => ({
     sortOrder: ing.sortOrder,
     name: ing.ingredientName || ing.subRecipeTitle || 'ingredient',
-    quantity: ing.quantity !== null ? formatAmount(ing.quantity, ing.unitSymbol, ing.quantityText) : '',
+    quantity: ing.quantity !== null ? formatAmount(ing.quantity, ing.unitSymbol, ing.quantityText, ing.densityGPerMl) : '',
   }));
 
   /** The same context, narrowed to one step: an inline reference inside a
@@ -167,12 +208,12 @@ export function createRecipeScaler(opts: RecipeScalerOptions) {
         return {
           ...ctx,
           stepQuantity: ref.quantity != null
-            ? formatAmount(ref.quantity, ref.unitSymbol || ing.unitSymbol)
+            ? formatAmount(ref.quantity, ref.unitSymbol || ing.unitSymbol, null, ing.densityGPerMl)
             : undefined,
         };
       }
       const consumed = stepIngredientConsumption(ref, { sortOrder: ing.sortOrder, quantity: ing.quantity, unitSymbol: ing.unitSymbol });
-      return { ...ctx, stepQuantity: consumed != null ? formatAmount(consumed, ing.unitSymbol) : undefined };
+      return { ...ctx, stepQuantity: consumed != null ? formatAmount(consumed, ing.unitSymbol, null, ing.densityGPerMl) : undefined };
     });
   };
 

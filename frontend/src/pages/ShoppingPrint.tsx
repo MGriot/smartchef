@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { apiFetch } from '../lib/api';
+import { useStore } from '../store/app.store';
 import { printPage, savePageAsPdf } from '../lib/print';
 import { loadPaperSize, savePaperSize, sheetSize, usePageRule } from '../lib/paperSize';
 import { buildShoppingSheet, type ShoppingListDetail, type ShoppingView } from '../lib/shoppingPrint';
@@ -34,6 +35,7 @@ export default function ShoppingPrint() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const contentLang = useStore((s) => s.contentLang);
 
   const [list, setList] = useState<ShoppingListDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -56,7 +58,7 @@ export default function ShoppingPrint() {
     setLoadError(null);
     (async () => {
       try {
-        const res = await apiFetch(`/api/shopping/${id}`);
+        const res = await apiFetch(`/api/shopping/${id}${contentLang ? `?lang=${contentLang}` : ''}`);
         const json = await res.json();
         if (!res.ok || !json.data) throw new Error(t('print.list.loadFailed'));
         if (!cancelled) setList(json.data);
@@ -66,7 +68,7 @@ export default function ShoppingPrint() {
       }
     })();
     return () => { cancelled = true; };
-  }, [id, t]);
+  }, [id, t, contentLang]);
 
   const groups = useMemo(() => (list
     ? buildShoppingSheet(list, { ...options, otherAisleLabel: t('shopping.otherAisle'), t: (k) => t(k) })

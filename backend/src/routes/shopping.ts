@@ -5,6 +5,8 @@ import { generateShoppingList, exportShoppingListMarkdown, loadShoppingList } fr
 
 export const shoppingRouter = Router();
 
+const langOf = (req: Request) => (typeof req.query.lang === "string" && req.query.lang ? req.query.lang : null);
+
 // GET /shopping — elenco delle liste generate finora
 shoppingRouter.get("/", async (req: Request, res: Response) => {
   const rows = await query(
@@ -47,7 +49,8 @@ shoppingRouter.post("/generate", async (req: Request, res: Response) => {
     const list = await generateShoppingList(
       menuId ? { menuId } : { recipes: recipes! },
       listName,
-      req.userId!
+      req.userId!,
+      langOf(req)
     );
     res.status(201).json({ data: list });
   } catch (err) {
@@ -58,14 +61,14 @@ shoppingRouter.post("/generate", async (req: Request, res: Response) => {
 
 // GET /shopping/:id — dettaglio lista con item
 shoppingRouter.get("/:id", async (req: Request, res: Response) => {
-  const list = await loadShoppingList(req.params.id, req.userId!);
+  const list = await loadShoppingList(req.params.id, req.userId!, langOf(req));
   if (!list) return res.status(404).json({ error: "Lista non trovata" });
   res.json({ data: list });
 });
 
 // GET /shopping/:id/export — Export Markdown
 shoppingRouter.get("/:id/export", async (req: Request, res: Response) => {
-  const list = await loadShoppingList(req.params.id, req.userId!);
+  const list = await loadShoppingList(req.params.id, req.userId!, langOf(req));
   if (!list) return res.status(404).json({ error: "Lista non trovata" });
 
   const md = exportShoppingListMarkdown(list);

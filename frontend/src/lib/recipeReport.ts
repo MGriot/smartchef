@@ -346,14 +346,14 @@ function buildIngredientGroups(
 
     groups[groups.length - 1].items.push({
       name: label(ing),
-      amount: scaler.formatAmount(ing.quantity, ing.unitSymbol, ing.translatedQuantityText || ing.quantityText),
+      amount: scaler.formatAmount(ing.quantity, ing.unitSymbol, ing.translatedQuantityText || ing.quantityText, ing.densityGPerMl),
       weight: scaler.weightHint(ing.quantity, ing.unitSymbol, ing.densityGPerMl),
       optional: !!ing.isOptional,
       note: nonEmpty(tidyNote(ing.translatedNotes || ing.notes)),
       componentAnchor: ing.subRecipeId && printedComponents.has(ing.subRecipeId) ? anchorFor(ing.subRecipeId) : null,
       substitutes: (substitutesFor.get(ing.sortOrder) ?? []).map(alt => ({
         name: label(alt),
-        amount: scaler.formatAmount(alt.quantity, alt.unitSymbol, alt.translatedQuantityText || alt.quantityText),
+        amount: scaler.formatAmount(alt.quantity, alt.unitSymbol, alt.translatedQuantityText || alt.quantityText, alt.densityGPerMl),
         note: nonEmpty(tidyNote(alt.translatedNotes || alt.notes)),
       })),
     });

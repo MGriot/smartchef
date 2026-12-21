@@ -20,6 +20,7 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import { query, queryOne } from '../db/local';
+import i18n from '../i18n';
 import { calculatePortions, type UUID } from './matrioska.local';
 
 export interface ShoppingListItemSource {
@@ -97,7 +98,9 @@ export async function listShoppingLists(): Promise<Array<Record<string, unknown>
   );
 }
 
-export async function loadShoppingList(listId: string): Promise<ShoppingListDetail | null> {
+/** With a `lang`, ingredient, aisle and recipe names come back in it, each
+ *  falling back to the library's own name where no translation exists. */
+export async function loadShoppingList(listId: string, lang?: string): Promise<ShoppingListDetail | null> {
   const listRow = await queryOne<{
     id: string; menu_id: string | null; name: string; created_at: string; updated_at: string;
   }>('SELECT * FROM shopping_lists WHERE id=$1 AND deleted_at IS NULL', [listId]);
@@ -115,17 +118,25 @@ export async function loadShoppingList(listId: string): Promise<ShoppingListDeta
     category_color: string | null; category_icon: string | null;
     category_sort_order: number | null;
   }>(
-    `SELECT sli.*, i.name AS ingredient_name, i.plural_name AS ingredient_plural_name,
+    `SELECT sli.*, COALESCE(it.translated_name, i.name) AS ingredient_name,
+            CASE WHEN it.translated_name IS NULL THEN i.plural_name ELSE it.plural_translation END AS ingredient_plural_name,
             u.symbol AS unit_symbol, u.name AS unit_name,
-            ic.id AS category_id, ic.name AS category_name, ic.color AS category_color,
+            ic.id AS category_id, COALESCE(ict.name, ic.name) AS category_name, ic.color AS category_color,
             ic.icon AS category_icon, ic.sort_order AS category_sort_order
        FROM shopping_list_items sli
        LEFT JOIN ingredients i ON i.id = sli.ingredient_id
        LEFT JOIN units u ON u.id = sli.unit_id
        LEFT JOIN ingredient_categories ic ON ic.id = i.category_id
+       LEFT JOIN ingredient_translations it
+              ON it.ingredient_id = i.id AND LOWER(it.language_code) = LOWER($2)
+       LEFT JOIN ingredient_category_translations ict
+              ON ict.category_id = ic.id AND LOWER(ict.language_code) = LOWER($2)
       WHERE sli.shopping_list_id = $1`,
-    [listId],
+    [listId, lang ?? ''],
   );
+
+  const sourcesByItem = new Map(itemRows.map((r) => [r.id, safeParseSources(r.source_details)]));
+  const titles = await translatedTitles([...sourcesByItem.values()].flat().map((s) => s.recipeId), lang);
 
   const items: ShoppingListItem[] = itemRows.map((r) => ({
     id: r.id,
@@ -142,7 +153,7 @@ export async function loadShoppingList(listId: string): Promise<ShoppingListDeta
     // SQLite has no boolean type — 0/1 comes back as a number, and the page
     // renders the checkbox off `isChecked` directly.
     isChecked: !!r.is_checked,
-    sourceDetails: safeParseSources(r.source_details),
+    sourceDetails: sourcesByItem.get(r.id)!.map((s) => ({ ...s, recipeTitle: titles.get(s.recipeId) ?? s.recipeTitle })),
     categoryId: r.category_id ?? undefined,
     categoryName: r.category_name ?? undefined,
     categoryColor: r.category_color ?? undefined,
@@ -160,6 +171,17 @@ export async function loadShoppingList(listId: string): Promise<ShoppingListDeta
     createdAt: listRow.created_at,
     updatedAt: listRow.updated_at,
   };
+}
+
+async function translatedTitles(recipeIds: string[], lang?: string): Promise<Map<string, string>> {
+  const ids = [...new Set(recipeIds)];
+  if (!lang || ids.length === 0) return new Map();
+  const rows = await query<{ recipe_id: string; title: string | null }>(
+    `SELECT recipe_id, title FROM recipe_translations
+      WHERE LOWER(language_code) = LOWER($1) AND recipe_id IN (${ids.map((_, i) => `$${i + 2}`).join(',')})`,
+    [lang, ...ids],
+  );
+  return new Map(rows.filter((r) => r.title).map((r) => [r.recipe_id, r.title!]));
 }
 
 function safeParseSources(raw: string | null): ShoppingListItemSource[] {
@@ -184,6 +206,7 @@ export async function generateShoppingList(
   recipes: Array<{ recipeId: string; servings: number }>,
   listName: string,
   menuId: string | null = null,
+  lang?: string,
 ): Promise<ShoppingListDetail> {
   if (!recipes.length) throw new Error('No recipes selected');
 
@@ -260,7 +283,7 @@ export async function generateShoppingList(
 
   // Read back rather than assembling in memory: guarantees the response is
   // byte-identical to a later GET /api/shopping/:id of the same list.
-  const saved = await loadShoppingList(listId);
+  const saved = await loadShoppingList(listId, lang);
   if (!saved) throw new Error('Shopping list could not be saved');
   return saved;
 }
@@ -343,22 +366,22 @@ export function groupByAisle(items: ShoppingListItem[], uncategorisedLabel = 'Ot
 export function exportShoppingListMarkdown(list: ShoppingListDetail): string {
   const lines: string[] = [
     `# 🛒 ${list.name}`,
-    `_${new Date(list.createdAt).toLocaleDateString()}_`,
+    `_${new Date(list.createdAt).toLocaleDateString(i18n.language)}_`,
     '',
   ];
 
-  for (const group of groupByAisle(list.items)) {
+  for (const group of groupByAisle(list.items, i18n.t('shopping.otherAisle'))) {
     lines.push(`## ${group.categoryName}`);
     for (const item of group.items) {
-      const name = item.ingredientName ?? 'unknown ingredient';
+      const name = item.ingredientName ?? i18n.t('shopping.ingredientFallback');
       const qty = item.quantityText
         ? item.quantityText
         : item.totalQuantity
           ? `${item.totalQuantity.toFixed(1)} ${item.unit?.symbol ?? ''}`.trim()
-          : 'to taste';
+          : i18n.t('shopping.toTaste');
       lines.push(`- [ ] **${name}** — ${qty}`);
       for (const src of item.sourceDetails) {
-        lines.push(`    - ${src.recipeTitle} (${src.servings} servings): ${src.quantity.toFixed(1)} ${src.unitSymbol}`);
+        lines.push(`    - ${src.recipeTitle} (${i18n.t('planner.servingsCount', { count: src.servings })}): ${src.quantity.toFixed(1)} ${src.unitSymbol}`);
       }
     }
     lines.push('');

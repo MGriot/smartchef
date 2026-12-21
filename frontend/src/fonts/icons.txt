@@ -419,5 +419,6 @@ widgets
 width
 wifi_tethering
 window
+wine_bar
 work
 workflow

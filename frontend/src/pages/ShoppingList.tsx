@@ -49,6 +49,7 @@ export default function ShoppingList() {
   const addToCart = useStore((s) => s.addToShoppingCart);
   const clearCart = useStore((s) => s.clearShoppingCart);
   const contentLang = useStore((s) => s.contentLang);
+  const langQuery = contentLang ? `?lang=${contentLang}` : '';
 
   const [menus, setMenus] = useState<MenuSummary[]>([]);
   const [selectedMenuId, setSelectedMenuId] = useState('');
@@ -109,20 +110,26 @@ export default function ShoppingList() {
     })();
   }, [contentLang]);
 
-  useOnSynced(() => {
-    void fetchMenus();
-    void fetchPastLists();
+  /** Re-reads the open list in place: whichever way it is being read stays. */
+  const refreshOpenList = () => {
     if (!activeList) return;
-    // In place: whichever way the list is being read stays.
-    apiFetch(`/api/shopping/${activeList.id}`)
+    apiFetch(`/api/shopping/${activeList.id}${langQuery}`)
       .then((res) => res.json())
       .then((json) => setActiveList((open) => (open?.id === activeList.id ? json.data ?? null : open)))
       .catch((err) => console.error('Failed to refresh the shopping list:', err));
+  };
+
+  useEffect(refreshOpenList, [contentLang]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useOnSynced(() => {
+    void fetchMenus();
+    void fetchPastLists();
+    refreshOpenList();
   });
 
   const openList = async (id: string) => {
     try {
-      const res = await apiFetch(`/api/shopping/${id}`);
+      const res = await apiFetch(`/api/shopping/${id}${langQuery}`);
       const json = await res.json();
       setActiveList(json.data);
       setViewMode('ingredient');
@@ -135,7 +142,7 @@ export default function ShoppingList() {
     setError(null);
     try {
       const menuName = menus.find(m => m.id === selectedMenuId)?.name || t('shopping.menuFallback');
-      const res = await apiFetch('/api/shopping/generate', {
+      const res = await apiFetch(`/api/shopping/generate${langQuery}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ menuId: selectedMenuId, listName: t('shopping.listFromMenu', { menu: menuName }) }),
@@ -161,7 +168,7 @@ export default function ShoppingList() {
     setGenerating(true);
     setError(null);
     try {
-      const res = await apiFetch('/api/shopping/generate', {
+      const res = await apiFetch(`/api/shopping/generate${langQuery}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -230,7 +237,7 @@ export default function ShoppingList() {
     if (!activeList) return;
     setError(null);
     try {
-      const res = await apiFetch(`/api/shopping/${activeList.id}/export`);
+      const res = await apiFetch(`/api/shopping/${activeList.id}/export${langQuery}`);
       if (!res.ok) throw new Error(`Export failed (${res.status})`);
       const isJson = (res.headers.get('content-type') || '').includes('application/json');
       const markdown = isJson ? (await res.json()).data?.markdown : await res.text();
