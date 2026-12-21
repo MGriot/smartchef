@@ -174,9 +174,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd fdroid-repo
-          # Every release, not just the newest: an F-Droid repo is a catalogue,
-          # and a user on an older Android wants the version that still runs.
-          for tag in $(gh release list --limit 50 --json tagName --jq '.[].tagName'); do
+          # The last few, so a bad version can be rolled back. Not all of them:
+          # at 17 MB each, fifty releases would reach the 1 GB GitHub Pages
+          # allows for a site.
+          for tag in $(gh release list --limit 5 --json tagName --jq '.[].tagName'); do
             gh release download "$tag" --dir repo --pattern '*.apk' --clobber || true
           done
           ls -la repo/
@@ -228,7 +229,7 @@ jobs:
           # An orphan branch: the APKs and the index are build output, and
           # keeping them out of master's history stops it growing by ~16 MB a
           # release.
-          git fetch origin gh-pages --depth=1 2>/dev/null || true
+          git fetch origin +gh-pages:refs/remotes/origin/gh-pages --depth=1 || true
           rm -rf .pages && mkdir .pages
           if git show-ref --verify --quiet refs/remotes/origin/gh-pages; then
             git worktree add .pages origin/gh-pages
