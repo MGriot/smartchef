@@ -1,6 +1,8 @@
 // The front page, in both languages. The sample recipe is the lasagne from the
 // app's screenshots: [name, amount, unit], amounts for BASE portions.
 export const BASE = 6;
+// Opens F-Droid with our repository filled in, key fingerprint included.
+const FDROID = 'https://fdroid.link/#https://mgriot.github.io/smartchef/fdroid-repo/repo?fingerprint=D589CBAAC32A0940AB54917019D3B7D4F2D9A8841B0E0F57AC2EA796EE14C634';
 const en = {
   lang: 'en', title: 'SmartChef: a recipe library that works offline',
   desc: 'A free recipe manager for Windows and Android. Works offline, keeps your recipes on your device, and scales recipes made of other recipes.',
@@ -27,7 +29,7 @@ const en = {
   install: 'Get SmartChef',
   ways: [
     ['Windows', 'Download the installer and run it.', 'Download for Windows', 'release'],
-    ['Android', 'Download the APK and open it on your phone. Needs Android 7 or later. F-Droid is on the way.', 'Download for Android', 'release'],
+    ['Android', 'Download the APK and open it on your phone. Needs Android 7 or later. F-Droid can install it and keep it up to date.', 'Download for Android', 'release', ['Add to F-Droid', FDROID]],
     ['Your own server', 'Run it with Docker for a shared library, accounts and public links to recipes.', 'Server guide', 'server-setup.html'],
   ],
   guidesH: 'Guides',
@@ -70,7 +72,7 @@ const it = {
   install: 'Installa SmartChef',
   ways: [
     ['Windows', 'Scarica il programma di installazione e avvialo.', 'Scarica per Windows', 'release'],
-    ['Android', 'Scarica l’APK e aprilo sul telefono. Serve Android 7 o successivo. F-Droid è in arrivo.', 'Scarica per Android', 'release'],
+    ['Android', 'Scarica l’APK e aprilo sul telefono. Serve Android 7 o successivo. F-Droid può installarlo e tenerlo aggiornato.', 'Scarica per Android', 'release', ['Aggiungi a F-Droid', FDROID]],
     ['Il tuo server', 'Avvialo con Docker per avere un ricettario condiviso, account e link pubblici alle ricette.', 'Guida al server', 'server-setup.html'],
   ],
   guidesH: 'Guide (in inglese)',
@@ -116,7 +118,7 @@ export function home(t, up, guides, repo) {
 </section>
 <section class="wrap row"><div><h2>${t.sync[0]}</h2></div><div><p style="margin-top:0">${t.sync[1]}</p><p><a href="${up}standalone-sync.html">${t.sync[2]}</a></p></div></section>
 <section class="get"><div class="wrap sec"><h2>${t.install}</h2>
-  <div class="ways">${t.ways.map(([h, p, a, to]) => `<div><h3>${h}</h3><p>${p}</p><a href="${to === 'release' ? release : up + to}">${a}</a></div>`).join('')}</div>
+  <div class="ways">${t.ways.map(([h, p, a, to, more]) => `<div><h3>${h}</h3><p>${p}</p><a href="${to === 'release' ? release : up + to}">${a}</a>${more ? `<br><a href="${more[1]}">${more[0]}</a>` : ''}</div>`).join('')}</div>
 </div></section>
 <section class="wrap sec" id="guides"><h2>${t.guidesH}</h2>
   <ul class="guides">${guides.map(g => `<li><a href="${up}${g.out}" hreflang="en">${g.nav}</a><span>${t.guideText[g.id]}</span></li>`).join('')}</ul>
