@@ -162,15 +162,17 @@ who download it from GitHub, but F-Droid will skip that version.</p>
 the APKs on the GitHub releases, every time a release is published. Until the key
 below exists, the workflow skips itself and the address does not answer.</p>
 <h3 id="setting-it-up-once"><a class="anchor" href="#setting-it-up-once">Setting it up, once</a></h3>
-<ol>
-<li><p>Create the repository&#39;s signing key. It is not the app&#39;s key:</p>
-<pre><code class="language-bash">keytool -genkeypair -v -keystore fdroid-repo-keystore.p12 -storetype PKCS12 \
-        -alias fdroid-repo -keyalg RSA -keysize 4096 -validity 10000
+<p>On Windows, signed in to the GitHub CLI (<code>gh auth login</code>), run this from the
+repository folder:</p>
+<pre><code class="language-powershell">powershell -ExecutionPolicy Bypass -File fdroid/setup-repo-key.ps1
 </code></pre>
-<p>Keep a copy somewhere safe. If this key is lost, everyone has to remove the
+<p><a href="https://github.com/MGriot/smartchef/blob/master/fdroid/setup-repo-key.ps1">The script</a> creates the repository&#39;s signing key, which is not
+the app&#39;s key, saves it with its password in <code>Documents\SmartChef-fdroid-key</code>, stores
+both as secrets on GitHub and starts the first publication.</p>
+<p>Copy that folder somewhere safe. If the key is lost, everyone has to remove the
 repository and add it again.</p>
-</li>
-<li><p>Add these under <strong>Settings → Secrets and variables → Actions</strong>:</p>
+<p>To do it by hand, create a PKCS12 key with <code>keytool</code>, add these under <strong>Settings →
+Secrets and variables → Actions</strong>, and run the workflow from the Actions tab:</p>
 <div class="table" tabindex="0" role="group"><table>
 <thead>
 <tr>
@@ -180,7 +182,7 @@ repository and add it again.</p>
 </thead>
 <tbody><tr>
 <td><code>FDROID_KEYSTORE_B64</code></td>
-<td>the file in base64 (<code>base64 -w0 fdroid-repo-keystore.p12</code>)</td>
+<td>the key file in base64</td>
 </tr>
 <tr>
 <td><code>FDROID_KEYSTORE_PASS</code></td>
@@ -196,12 +198,8 @@ repository and add it again.</p>
 </tr>
 </tbody></table></div>
 <p>Avoid <code>&quot;</code> and <code>\</code> in the passwords.</p>
-</li>
-<li><p>Run the workflow once from <strong>Actions → F-Droid repository → Run workflow</strong>.</p>
-</li>
-</ol>
 <p>The <strong>dry_run</strong> option builds everything with a throwaway key and publishes
-nothing. Only APKs signed with the app&#39;s release key are included.</p>
+nothing. The repository offers the last five releases, and only APKs signed with the app&#39;s release key.</p>
 <hr>
 <h2 id="izzyondroid"><a class="anchor" href="#izzyondroid">IzzyOnDroid</a></h2>
 <p>Earlier versions of this page recommended it. Its
