@@ -3214,7 +3214,7 @@ const RecipeDetail: React.FC = () => {
             )}
             {recipe.creator_name && (
               <div className="flex items-center gap-2 mt-3">
-                <img
+                <ResolvedImage
                   src={recipe.creator_avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${recipe.creator_name}`}
                   alt={recipe.creator_name}
                   className="w-5 h-5 rounded-full object-cover"

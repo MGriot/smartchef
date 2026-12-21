@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '../components/AppLayout';
+import { ResolvedImage } from '../components/CoverImage';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
 
@@ -132,7 +133,7 @@ export default function ManageUsers() {
             <div className="space-y-2">
               {users.map((u) => (
                 <div key={u.id} className="flex items-center gap-3 px-4 py-3 bg-zinc-50 dark:bg-zinc-900 rounded-xl">
-                  <img
+                  <ResolvedImage
                     src={u.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`}
                     alt={u.name}
                     className="w-8 h-8 rounded-full object-cover shrink-0"

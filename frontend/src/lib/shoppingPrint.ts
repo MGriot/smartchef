@@ -7,7 +7,7 @@
 // be tested — the suite has no jsdom.
 // ════════════════════════════════════════════════════════════════════════
 
-import { formatQuantity } from './ingredientAmount';
+import { formatQuantity, isNoAmountUnit } from './ingredientAmount';
 import { pickIngredientName } from './ingredientDisplay';
 
 export interface ShoppingListSource {
@@ -85,8 +85,10 @@ export function displayName(item: ShoppingListItem, t: Translate): string {
 }
 
 export function formatQty(item: ShoppingListItem, t: Translate): string {
-  if (item.quantityText) return item.quantityText;
-  if (item.totalQuantity) {
+  // With a number and a unit, the text is what the recipe said before it was
+  // scaled ("200g" on a line that needs 33); lists made before v1.20.25 have it.
+  if (item.quantityText && !(item.totalQuantity && item.unit)) return item.quantityText;
+  if (item.totalQuantity && !isNoAmountUnit(item.unit?.symbol)) {
     const v = item.totalQuantity;
     return `${formatQuantity(v, item.unit?.symbol)} ${item.unit?.symbol ?? ''}`.trim();
   }
@@ -155,7 +157,7 @@ export function buildShoppingSheet(list: Pick<ShoppingListDetail, 'items'>, opts
       name: displayName(item, opts.t),
       quantity: formatQty(item, opts.t),
       checked: item.isChecked,
-      usedIn: item.sourceDetails.map((s) => s.recipeTitle).join(', '),
+      usedIn: [...new Set(item.sourceDetails.map((s) => s.recipeTitle))].join(', '),
     })),
   }));
 }

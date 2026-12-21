@@ -25,7 +25,7 @@ import { hasUiBundle, isValidLanguageCode, languageLabel, normalizeLanguageCode 
 import { persistUiLang } from '../lib/uiLanguage';
 import type { ThemeMode } from '../store/app.store';
 import { apiFetch, isNative, getServerUrl } from '../lib/api';
-import { AVATAR_PRESETS, DEFAULT_AVATAR } from '../lib/avatarPresets';
+import { AVATAR_PRESETS, DEFAULT_AVATAR, currentAvatarUrl } from '../lib/avatarPresets';
 import { ResolvedImage } from '../components/CoverImage';
 import type { StandaloneProfile } from '../lib/standalone';
 import type { MigrationSummary } from '../lib/storageMigration';
@@ -2153,8 +2153,8 @@ function StandaloneProfileCard() {
     import('../lib/standalone').then(({ getActiveProfile }) => getActiveProfile()).then((profile) => {
       setName(profile?.name ?? '');
       setSavedName(profile?.name ?? '');
-      setAvatarUrl(profile?.avatarUrl ?? '');
-      setSavedAvatarUrl(profile?.avatarUrl ?? '');
+      setAvatarUrl(currentAvatarUrl(profile?.avatarUrl ?? ''));
+      setSavedAvatarUrl(currentAvatarUrl(profile?.avatarUrl ?? ''));
     });
   }, []);
 
@@ -3010,7 +3010,7 @@ export default function Account() {
 
   const [name, setName] = useState(account?.name ?? '');
   const [username, setUsername] = useState(account?.username ?? '');
-  const [avatarUrl, setAvatarUrl] = useState(account?.avatarUrl ?? '');
+  const [avatarUrl, setAvatarUrl] = useState(currentAvatarUrl(account?.avatarUrl ?? ''));
   const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -5,6 +5,7 @@
 
 import { query, queryOne } from "../db/pool";
 import { calculatePortions } from "./matrioska.engine";
+import { mergeAmounts, type MergeInput as ResolvedLine } from "./shoppingMerge";
 import { randomUUID as uuidv4 } from "crypto";
 import type {
   ShoppingList,
@@ -66,18 +67,7 @@ export async function generateShoppingList(
   }
 
   // 2. Risolvi ogni ricetta e raccogli gli ingredienti
-  const aggregated = new Map<
-    string, // ingredientId::unitId
-    {
-      ingredientId: UUID;
-      ingredientName: string;
-      totalQuantity: number;
-      quantityText?: string;
-      unitId: UUID;
-      unitSymbol: string;
-      sources: ShoppingListItemSource[];
-    }
-  >();
+  const aggregated = new Map<UUID, { lines: ResolvedLine[]; sources: ShoppingListItemSource[] }>();
 
   const allWarnings: string[] = [];
 
@@ -86,8 +76,6 @@ export async function generateShoppingList(
     allWarnings.push(...result.warnings);
 
     for (const ing of result.resolvedIngredients) {
-      const key = `${ing.ingredientId}::${ing.unitId}`;
-
       const source: ShoppingListItemSource = {
         recipeId: item.recipe_id,
         recipeTitle: item.recipe_title,
@@ -96,21 +84,10 @@ export async function generateShoppingList(
         unitSymbol: ing.unitSymbol,
       };
 
-      if (aggregated.has(key)) {
-        const existing = aggregated.get(key)!;
-        existing.totalQuantity += ing.quantity;
-        existing.sources.push(source);
-      } else {
-        aggregated.set(key, {
-          ingredientId: ing.ingredientId,
-          ingredientName: ing.ingredientName,
-          totalQuantity: ing.quantity,
-          quantityText: ing.quantityText,
-          unitId: ing.unitId,
-          unitSymbol: ing.unitSymbol,
-          sources: [source],
-        });
-      }
+      const entryFor = aggregated.get(ing.ingredientId) ?? { lines: [], sources: [] };
+      entryFor.lines.push(ing);
+      entryFor.sources.push(source);
+      aggregated.set(ing.ingredientId, entryFor);
     }
   }
 
@@ -122,7 +99,13 @@ export async function generateShoppingList(
     [listId, menuId ?? null, listName, ownerId]
   );
 
-  for (const [, agg] of aggregated) {
+  const densityById = new Map((await query<{ id: UUID; density_g_per_ml: string | null }>(
+    `SELECT id, density_g_per_ml FROM ingredients WHERE id = ANY($1::uuid[])`,
+    [[...aggregated.keys()]]
+  )).map(r => [r.id, r.density_g_per_ml === null ? null : Number(r.density_g_per_ml)]));
+
+  for (const [ingredientId, agg] of aggregated) {
+    const amount = mergeAmounts(agg.lines, densityById.get(ingredientId), (n) => String(Math.round(n * 100) / 100));
     const itemId = uuidv4();
     await query(
       `INSERT INTO shopping_list_items
@@ -132,10 +115,10 @@ export async function generateShoppingList(
       [
         itemId,
         listId,
-        agg.ingredientId,
-        agg.totalQuantity > 0 ? agg.totalQuantity : null,
-        agg.quantityText ?? null,
-        agg.unitId || null,
+        ingredientId,
+        amount.totalQuantity,
+        amount.quantityText,
+        amount.unitId,
         JSON.stringify(agg.sources),
       ]
     );

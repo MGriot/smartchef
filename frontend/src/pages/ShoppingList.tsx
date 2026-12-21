@@ -496,7 +496,7 @@ export default function ShoppingList() {
                               <p className={`text-sm font-bold text-zinc-800 dark:text-zinc-200 ${item.isChecked ? 'line-through' : ''}`}>{displayName(item)}</p>
                               {item.sourceDetails.length > 0 && (
                                 <p className="text-[11px] text-zinc-400 dark:text-zinc-500 font-medium truncate">
-                                  {t('shopping.usedIn')} {item.sourceDetails.map(s => s.recipeTitle).join(', ')}
+                                  {t('shopping.usedIn')} {[...new Set(item.sourceDetails.map(s => s.recipeTitle))].join(', ')}
                                 </p>
                               )}
                             </div>
