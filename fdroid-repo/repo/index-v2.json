@@ -14,11 +14,16 @@
       }
     },
     "address": "https://mgriot.github.io/smartchef/fdroid-repo/repo",
-    "timestamp": 1797848042000,
+    "timestamp": 1797848350000,
     "categories": {
-      "fdroid-repo": {
+      "Recipe Manager": {
         "name": {
-          "en-US": "fdroid-repo"
+          "en-US": "Recipe Manager"
+        }
+      },
+      "Shopping List": {
+        "name": {
+          "en-US": "Shopping List"
         }
       }
     }
@@ -26,11 +31,16 @@
   "packages": {
     "com.smartchef.app": {
       "metadata": {
-        "added": 1797848035000,
+        "added": 1797848341000,
         "categories": [
-          "fdroid-repo"
+          "Recipe Manager",
+          "Shopping List"
         ],
-        "lastUpdated": 1797848036000,
+        "changelog": "https://github.com/MGriot/smartchef/releases",
+        "issueTracker": "https://github.com/MGriot/smartchef/issues",
+        "lastUpdated": 1797848343000,
+        "license": "MIT",
+        "sourceCode": "https://github.com/MGriot/smartchef",
         "screenshots": {
           "phone": {
             "en-US": [
@@ -119,8 +129,10 @@
             ]
           }
         },
+        "authorName": "Matteo Griot",
         "name": {
-          "en-US": "SmartChef"
+          "en-US": "SmartChef",
+          "it-IT": "SmartChef"
         },
         "summary": {
           "en-US": "Offline recipe manager with nested recipes, scaling and device-to-device sync",
@@ -146,7 +158,7 @@
       },
       "versions": {
         "1b205a308b9771e0297a8150b59de8ba54b73ac604deb2953e506ecfd1a90418": {
-          "added": 1797848036000,
+          "added": 1797848343000,
           "file": {
             "name": "/SmartChef-1.20.22-android.apk",
             "sha256": "1b205a308b9771e0297a8150b59de8ba54b73ac604deb2953e506ecfd1a90418",
@@ -187,10 +199,15 @@
                 "name": "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
               }
             ]
+          },
+          "antiFeatures": {
+            "NonFreeNet": {
+              "en-US": "Recipe maps load tiles from Esri. Optional AI features can use Anthropic, Google Gemini or OpenAI, and optional sync can use Dropbox."
+            }
           }
         },
         "b390e8dfbd3d75a7d39619079652ea835b7be370c529a48ab4b308ddf5bdf8ed": {
-          "added": 1797848036000,
+          "added": 1797848343000,
           "file": {
             "name": "/SmartChef-1.20.21-android.apk",
             "sha256": "b390e8dfbd3d75a7d39619079652ea835b7be370c529a48ab4b308ddf5bdf8ed",
@@ -231,10 +248,15 @@
                 "name": "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
               }
             ]
+          },
+          "antiFeatures": {
+            "NonFreeNet": {
+              "en-US": "Recipe maps load tiles from Esri. Optional AI features can use Anthropic, Google Gemini or OpenAI, and optional sync can use Dropbox."
+            }
           }
         },
         "8b5f19ab1ff1f1c2cc34fb291308d02f21a6cb1d5ef2bfb4c09e7d7471a5c2a5": {
-          "added": 1797848035000,
+          "added": 1797848342000,
           "file": {
             "name": "/SmartChef-1.20.20-android.apk",
             "sha256": "8b5f19ab1ff1f1c2cc34fb291308d02f21a6cb1d5ef2bfb4c09e7d7471a5c2a5",
@@ -275,10 +297,15 @@
                 "name": "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
               }
             ]
+          },
+          "antiFeatures": {
+            "NonFreeNet": {
+              "en-US": "Recipe maps load tiles from Esri. Optional AI features can use Anthropic, Google Gemini or OpenAI, and optional sync can use Dropbox."
+            }
           }
         },
         "4a49a3bcc577d6f16284866cd9ab34259865b64b0a23412ec4111fa9354cc5fd": {
-          "added": 1797848035000,
+          "added": 1797848342000,
           "file": {
             "name": "/SmartChef-1.20.19-android.apk",
             "sha256": "4a49a3bcc577d6f16284866cd9ab34259865b64b0a23412ec4111fa9354cc5fd",
@@ -319,10 +346,15 @@
                 "name": "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
               }
             ]
+          },
+          "antiFeatures": {
+            "NonFreeNet": {
+              "en-US": "Recipe maps load tiles from Esri. Optional AI features can use Anthropic, Google Gemini or OpenAI, and optional sync can use Dropbox."
+            }
           }
         },
         "d057342abc6c946b392dde31c9e14e423c154903d4048dbe3a78ea38b8129752": {
-          "added": 1797848035000,
+          "added": 1797848341000,
           "file": {
             "name": "/SmartChef-1.20.18-android.apk",
             "sha256": "d057342abc6c946b392dde31c9e14e423c154903d4048dbe3a78ea38b8129752",
@@ -363,6 +395,11 @@
                 "name": "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
               }
             ]
+          },
+          "antiFeatures": {
+            "NonFreeNet": {
+              "en-US": "Recipe maps load tiles from Esri. Optional AI features can use Anthropic, Google Gemini or OpenAI, and optional sync can use Dropbox."
+            }
           }
         }
       }

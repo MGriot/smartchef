@@ -1,6 +1,12 @@
 {
   "/etc/issue.net": "Ubuntu 26.04.1 LTS",
-  "antiFeatures": {},
+  "antiFeatures": {
+    "NonFreeNet": {
+      "apps": [
+        "com.smartchef.app"
+      ]
+    }
+  },
   "apksigner": "/usr/bin/apksigner",
   "archivePolicy0": [],
   "commandLine": [
@@ -9,13 +15,11 @@
     "--pretty"
   ],
   "disabled": [],
-  "endTimestamp": 1797848046447,
+  "endTimestamp": 1797848353981,
   "failedBuilds": {},
   "jarsigner": "/usr/bin/jarsigner",
   "keytool": "/usr/bin/keytool",
-  "needsUpdate": [
-    "com.smartchef.app"
-  ],
+  "needsUpdate": [],
   "noPackages": [
     "com.smartchef.app"
   ],
@@ -23,14 +27,14 @@
     "com.smartchef.app"
   ],
   "stages": {
-    "delete_disabled_builds": 1797848034681,
-    "index.make repo": 1797848042595,
-    "prepare_apps repo": 1797848036579,
-    "process_apks": 1797848034681,
-    "read_added_date_from_all_apks": 1797848036579,
-    "remove_apks": 1797848036576,
-    "scan_repo_files": 1797848036575
+    "delete_disabled_builds": 1797848341435,
+    "index.make repo": 1797848350030,
+    "prepare_apps repo": 1797848343486,
+    "process_apks": 1797848341435,
+    "read_added_date_from_all_apks": 1797848343486,
+    "remove_apks": 1797848343485,
+    "scan_repo_files": 1797848343484
   },
-  "startTimestamp": 1797848034000,
+  "startTimestamp": 1797848341000,
   "subcommand": "update"
 }
