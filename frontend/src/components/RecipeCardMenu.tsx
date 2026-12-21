@@ -163,7 +163,7 @@ export default function RecipeCardMenu({
           collection: {
             // The picker has its own heading; the way back names the recipe.
             title,
-            content: <AddToCollectionPicker recipeId={recipeId} servings={count} onMembershipChange={setInCollection} />,
+            content: <AddToCollectionPicker recipeId={recipeId} servings={count} onMembershipChange={setInCollection} onClose={() => setOpen(false)} />,
           },
         }}
       />

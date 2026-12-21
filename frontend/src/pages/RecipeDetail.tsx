@@ -3094,7 +3094,7 @@ const RecipeDetail: React.FC = () => {
         onClose={() => setShowCollectionPicker(false)}
         anchorRef={menuAnchor}
         label={t('recipeDetail.addToCollection')}
-        views={{ main: { content: <AddToCollectionPicker recipeId={id!} servings={servings} onMembershipChange={setInAnyCollection} /> } }}
+        views={{ main: { content: <AddToCollectionPicker recipeId={id!} servings={servings} onMembershipChange={setInAnyCollection} onClose={() => setShowCollectionPicker(false)} /> } }}
       />
     </>
   );
