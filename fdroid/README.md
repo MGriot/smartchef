@@ -7,7 +7,7 @@ each one and what is left to do.
 |---|---|---|---|
 | Who can find the app | Everyone with F-Droid | People who add our address | People who enable Izzy's repository |
 | Who builds the APK | F-Droid, from source | We do | We do |
-| Status | Recipe ready and tested. Can go in from **11 February 2027** | Workflow ready, needs a signing key | **Not possible**, see below |
+| Status | Recipe ready and tested. Can go in from **11 February 2027** | **Online** since 21 December 2026 | **Not possible**, see below |
 
 > Part of the [SmartChef documentation](../README.md#documentation).
 
@@ -105,17 +105,26 @@ who download it from GitHub, but F-Droid will skip that version.
 
 ## Our own repository
 
-This works today, without a review. People add one address to their F-Droid app:
+This works today, without a review. People open
+[this link](https://fdroid.link/#https://mgriot.github.io/smartchef/fdroid-repo/repo?fingerprint=D589CBAAC32A0940AB54917019D3B7D4F2D9A8841B0E0F57AC2EA796EE14C634)
+on the phone, or add one address to their F-Droid app:
 
 ```
 https://mgriot.github.io/smartchef/fdroid-repo/repo
 ```
 
+The fingerprint of its signing key is:
+
+```
+D589CBAAC32A0940AB54917019D3B7D4F2D9A8841B0E0F57AC2EA796EE14C634
+```
+
 [`fdroid-repo.yml`](../.github/workflows/fdroid-repo.yml) builds and signs it from
-the APKs on the GitHub releases, every time a release is published. Until the key
-below exists, the workflow skips itself and the address does not answer.
+the APKs on the GitHub releases, every time a release is published. Without the key below it skips itself.
 
 ### Setting it up, once
+
+Already done. This is for restoring it, or for a fork.
 
 On Windows, signed in to the GitHub CLI (`gh auth login`), run this from the
 repository folder:

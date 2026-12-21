@@ -120,6 +120,14 @@ jobs:
             mkdir -p "fdroid-repo/metadata/com.smartchef.app/$locale"
             cp -r "$locale_dir". "fdroid-repo/metadata/com.smartchef.app/$locale/"
           done
+          # Licence, links, categories and anti-features come from the recipe we
+          # keep for f-droid.org. The parts about building from source do not
+          # apply to an APK that is already built.
+          sed -e '/^Builds:/,/^[A-Z]/{/^Builds:/d;/^[^A-Z]/d;/^$/d}' \
+              -e '/^Binaries:/,/^$/d' -e '/^AllowedAPKSigningKeys:/d' \
+              -e '/^RepoType:/d' -e '/^Repo:/d' -e '/^AutoUpdateMode:/d' -e '/^UpdateCheckMode:/d' \
+              fdroid/metadata/com.smartchef.app.yml > fdroid-repo/metadata/com.smartchef.app.yml
+          cat fdroid-repo/metadata/com.smartchef.app.yml
           find fdroid-repo/metadata -type f | sort
 
       - name: Generate a throwaway key (rehearsal only)

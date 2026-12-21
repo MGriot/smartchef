@@ -19,8 +19,29 @@ outside, and building the app yourself.
    - **Connect to a server** uses a [SmartChef server](server-setup.md) you run.
    - **I have a setup file** copies the sync settings from a device you already use.
 
-To update, install the newer APK over the old one. Your recipes stay. The app needs
-Android 7 or later.
+### With F-Droid
+
+F-Droid can install SmartChef and tell you about new versions. On the phone, open
+[this link](https://fdroid.link/#https://mgriot.github.io/smartchef/fdroid-repo/repo?fingerprint=D589CBAAC32A0940AB54917019D3B7D4F2D9A8841B0E0F57AC2EA796EE14C634),
+or in F-Droid go to **Settings → Repositories**, press **+** and enter:
+
+```
+https://mgriot.github.io/smartchef/fdroid-repo/repo
+```
+
+F-Droid shows the fingerprint of the key that signs the repository. It should be:
+
+```
+D589CBAAC32A0940AB54917019D3B7D4F2D9A8841B0E0F57AC2EA796EE14C634
+```
+
+Then search for SmartChef. If you already installed the APK from GitHub, F-Droid
+updates it in place, because both carry the same signature.
+
+### Updating
+
+F-Droid tells you when there is a new version. Without it, install the newer APK over the old one. Your recipes stay.
+The app needs Android 7 or later.
 
 If you use it offline, you can stop here. The rest of this page is about servers and
 building.

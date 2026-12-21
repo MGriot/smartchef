@@ -73,7 +73,22 @@ that answers "what can I cook?", and a map of where your recipes come from.
 
 **Android.** Download `SmartChef-<version>-android.apk` from
 [Releases](https://github.com/MGriot/smartchef/releases/latest) and open it. Needs
-Android 7 or later. F-Droid is [on the way](fdroid/README.md).
+Android 7 or later.
+
+**Android, through F-Droid**, which also tells you about updates. On the phone, open
+[this link](https://fdroid.link/#https://mgriot.github.io/smartchef/fdroid-repo/repo?fingerprint=D589CBAAC32A0940AB54917019D3B7D4F2D9A8841B0E0F57AC2EA796EE14C634)
+to add the SmartChef repository, or add this address in F-Droid under **Settings →
+Repositories**:
+
+```
+https://mgriot.github.io/smartchef/fdroid-repo/repo
+```
+
+<details><summary>Fingerprint of the repository key</summary>
+
+`D589CBAAC32A0940AB54917019D3B7D4F2D9A8841B0E0F57AC2EA796EE14C634`
+
+</details>
 
 **Server.**
 
