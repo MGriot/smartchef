@@ -1,0 +1,1 @@
+Diets now look inside recipes used as ingredients: a sauce made with mayonnaise is no longer marked vegan.
