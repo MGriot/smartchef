@@ -751,9 +751,9 @@ export async function updateIngredient(id: string, d: IngredientInput): Promise<
   syncIngredientInBackground(id);
   // What an ingredient contains decides the diets of every recipe using it.
   if (d.tagIds && JSON.stringify([...new Set(d.tagIds)].sort()) !== JSON.stringify(tagsBefore)) {
-    const users = await query<{ recipe_id: string }>("SELECT DISTINCT recipe_id FROM recipe_ingredients WHERE ingredient_id=$1", [id]);
-    const { refreshRecipeAutoTags } = await import('./tags.local');
-    await refreshRecipeAutoTags(users.map(r => r.recipe_id));
+    const users = (await query<{ recipe_id: string }>("SELECT DISTINCT recipe_id FROM recipe_ingredients WHERE ingredient_id=$1", [id])).map(r => r.recipe_id);
+    const { refreshRecipeAutoTags, recipesUsing } = await import('./tags.local');
+    await refreshRecipeAutoTags([...users, ...await recipesUsing(users)]);
   }
 }
 

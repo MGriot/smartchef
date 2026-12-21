@@ -17,11 +17,13 @@ const catalog: Row[] = [
 ];
 
 /** `presentIds` are the tags on the recipe's ingredients. The real query
- *  only returns live tags there; the catalog query returns every row. */
-function clientWith(presentIds: string[], rows: Row[] = catalog, ingredientRows = 3): LocalClient {
+ *  only returns live tags there; the catalog query returns every row.
+ *  `components` are the recipes it uses, with their row counts. */
+function clientWith(presentIds: string[], rows: Row[] = catalog, ingredientRows = 3,
+  components: Array<{ id: string; n: number; live: number }> = []): LocalClient {
   return {
-    query: async (sql: string) => sql.includes('COUNT(*)')
-      ? { rows: [{ n: ingredientRows }] }
+    query: async (sql: string) => sql.includes('AS live')
+      ? { rows: [{ id: 'r1', n: ingredientRows, live: 1 }, ...components] }
       : sql.includes('FROM recipe_ingredients')
         ? { rows: rows.filter(t => presentIds.includes(t.id) && !t.deleted_at).map(t => ({ id: t.id, name: t.name })) }
         : { rows },
@@ -65,6 +67,17 @@ describe('computeAutoTags', () => {
     const auto = await computeAutoTags(clientWith([], catalog, 0), 'r1');
     expect(auto.add).toEqual([]);
     expect(auto.drop).toEqual(['Vegetariano']);
+  });
+
+  // A sauce made from another recipe can only be checked if that one can.
+  it('gives no diet when a component recipe has no list or is gone', async () => {
+    for (const component of [{ id: 'mayo', n: 0, live: 1 }, { id: 'mayo', n: 4, live: 0 }]) {
+      const auto = await computeAutoTags(clientWith(['gluten'], catalog, 3, [component]), 'r1');
+      expect(auto.add).toEqual(['Glutine']);
+      expect(auto.drop).toEqual(['Vegetariano']);
+    }
+    expect((await computeAutoTags(clientWith(['gluten'], catalog, 3, [{ id: 'mayo', n: 4, live: 1 }]), 'r1')).add.sort())
+      .toEqual(['Glutine', 'Vegetariano']);
   });
 
   it('stops checking an exclusion whose tag was deleted', async () => {

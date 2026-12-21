@@ -440,14 +440,33 @@ export interface AutoTags {
  *  (db/rekeyNameEntities.ts) — because then nothing could ever exclude it,
  *  and every recipe, wild boar stew included, came out vegan. */
 export async function computeAutoTags(client: LocalClient, recipeId: string): Promise<AutoTags> {
+  // The recipe and every recipe it uses as a component, however deep:
+  // "Maionese piccante" is a mayonnaise row, and the eggs are in there.
+  // UNION, not UNION ALL, so a recipe that ends up using itself stops.
+  const used = `WITH RECURSIVE used(id) AS (
+       SELECT $1
+       UNION
+       SELECT ri.sub_recipe_id FROM recipe_ingredients ri JOIN used ON ri.recipe_id = used.id
+       WHERE ri.sub_recipe_id IS NOT NULL
+     )`;
   const presentRows = await client.query<{ id: string; name: string }>(
-    `SELECT DISTINCT t.id, t.name
+    `${used}
+     SELECT DISTINCT t.id, t.name
      FROM recipe_ingredients ri
+     JOIN used ON ri.recipe_id = used.id
      JOIN ingredient_tags it ON it.ingredient_id = ri.ingredient_id
      JOIN tags t ON t.id = it.tag_id
-     WHERE ri.recipe_id = $1 AND ri.ingredient_id IS NOT NULL AND t.deleted_at IS NULL`,
+     WHERE ri.ingredient_id IS NOT NULL AND t.deleted_at IS NULL`,
     [recipeId]
   );
+  const scope = (await client.query<{ id: string; n: number; live: number }>(
+    `${used}
+     SELECT used.id AS id,
+       (SELECT COUNT(*) FROM recipe_ingredients x WHERE x.recipe_id = used.id) AS n,
+       (SELECT COUNT(*) FROM recipes r WHERE r.id = used.id AND r.sync_status != 'deleted') AS live
+     FROM used`,
+    [recipeId]
+  )).rows;
   // Deleted rows too, only to tell an exclusion of a deleted tag (no longer
   // checked) from one of an id never seen here. Only live tags are stamped:
   // a deleted diet tag kept being stamped back onto every recipe saved
@@ -470,14 +489,13 @@ export async function computeAutoTags(client: LocalClient, recipeId: string): Pr
   const add = new Set(present.map(r => r.name));
   const drop = new Set<string>();
   // No ingredients is no evidence: a recipe whose list was lost is not vegan.
-  const [{ n: rowCount }] = (await client.query<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM recipe_ingredients WHERE recipe_id = $1`, [recipeId]
-  )).rows;
+  // Nor is one using a component that is missing here or has no list.
+  const listsMissing = scope.some(r => Number(r.n) === 0 || (r.id !== recipeId && Number(r.live) === 0));
 
   for (const tag of live) {
     const exclusions = excludeIds(tag);
     if (exclusions.length === 0) continue;
-    const unverifiable = Number(rowCount) === 0 || exclusions.some(id => !knownIds.has(id));
+    const unverifiable = listsMissing || exclusions.some(id => !knownIds.has(id));
     if (unverifiable || exclusions.some(id => presentTagIds.has(id))) drop.add(tag.name);
     else add.add(tag.name);
   }
@@ -489,6 +507,27 @@ export async function computeAutoTags(client: LocalClient, recipeId: string): Pr
 export function applyAutoTags(tags: string[], auto: AutoTags): string[] {
   const drop = new Set(auto.drop.map(n => n.trim().toLowerCase()));
   return unionTagNames(tags.filter(t => !drop.has(t.trim().toLowerCase())), auto.add);
+}
+
+/** The recipes that use any of `recipeIds` as a component, however deep,
+ *  not those recipes themselves: their diets follow what is in them. */
+export async function recipesUsing(recipeIds: string[]): Promise<string[]> {
+  const found = new Set<string>();
+  for (const ids of chunk(recipeIds)) {
+    const params: unknown[] = [];
+    const rows = await query<{ id: string }>(
+      `WITH RECURSIVE users(id) AS (
+         SELECT recipe_id FROM recipe_ingredients WHERE sub_recipe_id IN (${inPlaceholders(params, ids)})
+         UNION
+         SELECT ri.recipe_id FROM recipe_ingredients ri JOIN users ON ri.sub_recipe_id = users.id
+       )
+       SELECT id FROM users`,
+      params
+    );
+    for (const r of rows) found.add(r.id);
+  }
+  for (const id of recipeIds) found.delete(id);
+  return Array.from(found);
 }
 
 /** Re-applies the verdict to recipes already saved (all of them when

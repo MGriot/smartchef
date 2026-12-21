@@ -31,7 +31,7 @@ import { query, queryOne, withTransaction, inPlaceholders, chunk, type LocalClie
 import { RECOUNT_COOKS_SQL, UNLOGGED_COOKS_SQL } from "../db/cookCounts";
 import i18n from "../i18n";
 import { calculatePortions, resolveCookSequence } from "./matrioska.local";
-import { applyAutoTags, computeAutoTags } from "./tags.local";
+import { applyAutoTags, computeAutoTags, recipesUsing, refreshRecipeAutoTags } from "./tags.local";
 
 function newId(): string {
   return crypto.randomUUID();
@@ -1052,6 +1052,8 @@ export async function updateRecipe(id: string, d: RecipeInput): Promise<{ id: st
   logIfSlow('updateRecipe db writes', dbStartedAt, `${(d.ingredients ?? []).length} ingredients, ${(d.steps ?? []).length} steps`);
 
   syncRecipeInBackground(id);
+  // A recipe used as a component decides the diets of those using it.
+  await refreshRecipeAutoTags(await recipesUsing([id]));
   return { id };
 }
 
@@ -1105,6 +1107,8 @@ export async function deleteRecipe(id: string): Promise<void> {
   // from "another device hasn't created it yet" by a device that pulls
   // later, whereas a row with sync_status='deleted' unambiguously can.
   syncRecipeInBackground(id);
+  // Those using it as a component can no longer be checked.
+  await refreshRecipeAutoTags(await recipesUsing([id]));
 }
 
 // ── GET /recipes/:id/merge-preview ─────────────────────────────────────
