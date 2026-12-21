@@ -43,7 +43,7 @@ each one and what is left to do.</p>
 <tr>
 <td>Status</td>
 <td>Recipe ready and tested. Can go in from <strong>11 February 2027</strong></td>
-<td>Workflow ready, needs a signing key</td>
+<td><strong>Online</strong> since 21 December 2026</td>
 <td><strong>Not possible</strong>, see below</td>
 </tr>
 </tbody></table></div>
@@ -155,13 +155,18 @@ matters, because the recipe&#39;s <code>Binaries</code> line looks for it.</p>
 who download it from GitHub, but F-Droid will skip that version.</p>
 <hr>
 <h2 id="our-own-repository"><a class="anchor" href="#our-own-repository">Our own repository</a></h2>
-<p>This works today, without a review. People add one address to their F-Droid app:</p>
+<p>This works today, without a review. People open
+<a href="https://fdroid.link/#https://mgriot.github.io/smartchef/fdroid-repo/repo?fingerprint=D589CBAAC32A0940AB54917019D3B7D4F2D9A8841B0E0F57AC2EA796EE14C634">this link</a>
+on the phone, or add one address to their F-Droid app:</p>
 <pre><code>https://mgriot.github.io/smartchef/fdroid-repo/repo
 </code></pre>
+<p>The fingerprint of its signing key is:</p>
+<pre><code>D589CBAAC32A0940AB54917019D3B7D4F2D9A8841B0E0F57AC2EA796EE14C634
+</code></pre>
 <p><a href="https://github.com/MGriot/smartchef/blob/master/.github/workflows/fdroid-repo.yml"><code>fdroid-repo.yml</code></a> builds and signs it from
-the APKs on the GitHub releases, every time a release is published. Until the key
-below exists, the workflow skips itself and the address does not answer.</p>
+the APKs on the GitHub releases, every time a release is published. Without the key below it skips itself.</p>
 <h3 id="setting-it-up-once"><a class="anchor" href="#setting-it-up-once">Setting it up, once</a></h3>
+<p>Already done. This is for restoring it, or for a fork.</p>
 <p>On Windows, signed in to the GitHub CLI (<code>gh auth login</code>), run this from the
 repository folder:</p>
 <pre><code class="language-powershell">powershell -ExecutionPolicy Bypass -File fdroid/setup-repo-key.ps1
