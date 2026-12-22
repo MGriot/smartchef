@@ -789,9 +789,7 @@ const RecipeDetail: React.FC = () => {
   });
 
   /* The yield's unit, or null when this device cannot resolve it. The
-     recipe's own `yield_unit_symbol` (serialized by syncRecipe) is the
-     fallback for a unit row that never arrived here — better to render
-     "2 loaves" from the symbol than "2" from nothing. */
+     recipe carries its symbol: `allUnits` is only loaded for editing. */
   const yieldUnitSymbol =
     allUnits.find((u) => u.id === recipe?.yield_unit_id)?.symbol
     ?? (typeof recipe?.yield_unit_symbol === 'string' && recipe.yield_unit_symbol ? recipe.yield_unit_symbol : null);

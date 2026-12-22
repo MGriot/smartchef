@@ -679,6 +679,7 @@ export async function getRecipe(id: string, lang?: string, options?: { withSubRe
 
   const recipe = await queryOne<Record<string, unknown>>(
     `SELECT r.*, ${translatedCols}, r.creator_name AS creator_name,
+            (SELECT symbol FROM units WHERE id = r.yield_unit_id) AS yield_unit_symbol,
             (SELECT avatar_url FROM profiles cp WHERE cp.name = r.creator_name AND cp.deleted_at IS NULL ORDER BY cp.created_at LIMIT 1) AS creator_avatar_url
      FROM recipes r
      ${langJoin}
