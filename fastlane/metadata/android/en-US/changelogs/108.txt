@@ -1,0 +1,1 @@
+A recipe's yield shows its unit again (for example "2 pcs") while you are just reading it.
