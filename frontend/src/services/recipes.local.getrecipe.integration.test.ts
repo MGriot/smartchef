@@ -182,6 +182,19 @@ describe('standalone getRecipe', () => {
     expect(recipe.techniques.every((t) => t.translated_name === null)).toBe(true);
   });
 
+  // The recipe page only loads the unit list for editing, so the symbol
+  // has to come with the recipe or the yield reads as a bare number.
+  it("carries the yield unit's symbol", async () => {
+    const { initLocalSchema, query } = await import('../db/local');
+    await initLocalSchema();
+    await seed(1);
+    const { getRecipe } = await import('./recipes.local');
+
+    expect(((await getRecipe(RECIPE_ID)) as never as { yield_unit_symbol: string | null }).yield_unit_symbol).toBeNull();
+    await query("UPDATE recipes SET yield_amount=2, yield_unit_id=(SELECT id FROM units WHERE symbol='pz') WHERE id=$1", [RECIPE_ID]);
+    expect(((await getRecipe(RECIPE_ID)) as never as { yield_unit_symbol: string | null }).yield_unit_symbol).toBe('pz');
+  });
+
   it('does not issue more queries as the recipe grows', async () => {
     await (await import('../db/local')).initLocalSchema();
     await seed(3);

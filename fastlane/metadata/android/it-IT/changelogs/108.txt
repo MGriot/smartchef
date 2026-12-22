@@ -1,0 +1,1 @@
+La resa di una ricetta mostra di nuovo la sua unità (per esempio "2 pz") anche quando la stai solo leggendo.

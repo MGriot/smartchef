@@ -338,6 +338,7 @@ recipeRouter.get("/:id", async (req: Request, res: Response) => {
 
   const recipe = await queryOne<{ steps: { stepNumber: number }[]; ingredients: { sortOrder: number }[] }>(
     `SELECT r.*, ${translatedCols},
+            (SELECT symbol FROM units WHERE id = r.yield_unit_id) AS yield_unit_symbol,
             acc.name AS creator_name, acc.avatar_url AS creator_avatar_url,
             COALESCE(
               (SELECT json_agg(json_build_object(
