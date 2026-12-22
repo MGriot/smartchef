@@ -1,0 +1,1 @@
+Recipe references (link, book, video) can now be edited: tap the pencil next to an entry. Changing the original link also updates the one used when printing.

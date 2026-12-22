@@ -1,0 +1,1 @@
+I riferimenti di una ricetta (link, libro, video) ora si possono modificare: tocca la matita accanto alla voce. Cambiando il link originale si aggiorna anche quello usato nella stampa.

@@ -20,6 +20,7 @@ import RenderFaIcon from '../components/RenderFaIcon';
 import Autocomplete from '../components/Autocomplete';
 import type { StepIngredientAmount } from '../components/StepEditor';
 import StepFormCard from '../components/StepFormCard';
+import { editedSourceUrl, parseSources } from '../lib/recipeSources';
 import RecipeSourcesEditor, { RecipeSourceEntry, SOURCE_TYPE_META } from '../components/RecipeSourcesEditor';
 import ImageUrlInput from '../components/ImageUrlInput';
 import type { TranslationEntry } from '../components/TranslationsEditor';
@@ -938,8 +939,8 @@ const RecipeDetail: React.FC = () => {
         yieldAmount: draft.yield_amount || undefined,
         yieldUnitId: draft.yield_unit_id || undefined,
         coverImageUrl: draft.cover_image_url || null,
-        sourceUrl: draft.source_url || null,
-        sources: draft.sources || [],
+        sourceUrl: editedSourceUrl(draft.source_url, recipe?.sources, draft.sources),
+        sources: parseSources(draft.sources),
         isComponent: draft.is_component || false,
         languageCode: draft.language_code || recipe?.language_code || undefined,
         translations: draft.translations || [],
