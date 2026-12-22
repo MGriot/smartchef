@@ -143,6 +143,21 @@
 <td>✅ Complete</td>
 </tr>
 <tr>
+<td>Shared shopping list</td>
+<td>Everyone in the household sees the same lists, and a ticked item says who took it and when. While a list is open it is synced about every 15 seconds and shortly after each tick (<code>lib/sync/liveSync.ts</code>, new sync engine only; with a server the page reads the list again instead). Two people ticking the same item are never asked to settle it: the newest tick stands</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Pull down to sync</td>
+<td>In the apps, pulling any page down from its top on a touch screen runs an ordinary sync (<code>components/PullToSync.tsx</code>)</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Kitchen measures</td>
+<td><em>Bicchierino</em> (60 ml), <em>tazzina</em> (80), <em>mestolo</em> (120), <em>bicchiere</em> (200), <em>pizzico</em> (3.5) and <em>pugnetto</em> (35) beside the spoons and the cup, sized so that an ingredient&#39;s density gives the grams of La Cucina Italiana&#39;s table (<code>lib/kitchenMeasures.test.ts</code>). New libraries have them from the start; an existing one adds them under Library → Units</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
 <td>AI recipe import</td>
 <td>Real Ollama-backed parsing (URL/raw text) with fuzzy ingredient/tool matching, source-language detection, progress feedback, fills every recipe field (ingredient groups, storage instructions, tips included), links each step to its ingredients, <strong>tools and techniques</strong> (inline <code>{{tool:…}}</code> / <code>{{tech:…}}</code> references) and sets the dish&#39;s <strong>regions</strong> of origin for the Atlas; portable-file import/export for sharing between instances</td>
 <td>✅ Complete</td>
@@ -189,7 +204,7 @@
 </tr>
 <tr>
 <td>Auth</td>
-<td>Username/password login, admin-invited multi-user accounts (recipes stay a shared household cookbook — accounts drive attribution + private shopping list/planner/collections, not access control), session JWT cookie</td>
+<td>Username/password login, admin-invited multi-user accounts (recipes stay a shared household cookbook — accounts drive attribution + private planner/collections, while shopping lists are shared, not access control), session JWT cookie</td>
 <td>✅ Complete</td>
 </tr>
 <tr>
