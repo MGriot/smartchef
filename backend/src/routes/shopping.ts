@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { query, queryOne } from "../db/pool";
-import { generateShoppingList, exportShoppingListMarkdown, loadShoppingList } from "../services/shopping.service";
+import { generateShoppingList, updateShoppingList, exportShoppingListMarkdown, loadShoppingList } from "../services/shopping.service";
 
 export const shoppingRouter = Router();
 
@@ -55,6 +55,21 @@ shoppingRouter.post("/generate", async (req: Request, res: Response) => {
   } catch (err) {
     console.error("Shopping list generation failed:", err);
     res.status(400).json({ error: err instanceof Error ? err.message : "Generazione fallita" });
+  }
+});
+
+// POST /shopping/:id/update — il menù è cambiato: aggiorna la lista
+shoppingRouter.post("/:id/update", async (req: Request, res: Response) => {
+  const menu = await queryOne<{ id: string }>(
+    "SELECT m.id FROM shopping_lists sl JOIN menus m ON m.id = sl.menu_id WHERE sl.id=$1 AND m.owner_id=$2",
+    [req.params.id, req.userId]
+  );
+  if (!menu) return res.status(404).json({ error: "Menù non trovato" });
+  try {
+    res.json({ data: await updateShoppingList(req.params.id, menu.id, langOf(req)) });
+  } catch (err) {
+    console.error("Shopping list update failed:", err);
+    res.status(400).json({ error: err instanceof Error ? err.message : "Aggiornamento fallito" });
   }
 });
 

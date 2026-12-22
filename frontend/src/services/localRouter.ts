@@ -812,13 +812,7 @@ async function dispatchMenus(segments: string[], method: string, init?: RequestI
   return NOT_HANDLED;
 }
 
-/** Shopping lists — see shopping.local.ts.
- *
- *  The menu-backed half of the server's POST /shopping/generate is
- *  deliberately not ported: menus live in /api/menus, which has no local
- *  implementation, so there are never any menus to generate from in
- *  standalone mode. A menuId body reaches the explicit 501 below rather
- *  than silently producing an empty list. */
+/** Shopping lists — see shopping.local.ts. */
 async function dispatchShopping(segments: string[], method: string, sp: URLSearchParams, init?: RequestInit): Promise<LocalDispatchResult | typeof NOT_HANDLED> {
   const [, first, second, itemId, action] = segments; // segments[0] === 'shopping'
   const lang = sp.get('lang') || undefined;
@@ -840,6 +834,15 @@ async function dispatchShopping(segments: string[], method: string, sp: URLSearc
     }
     const listName = typeof body.listName === 'string' && body.listName.trim() ? body.listName.trim() : 'Shopping List';
     return { status: 201, data: await shopping.generateShoppingList(recipes, listName, body.menuId ?? null, lang) };
+  }
+
+  // /shopping/:listId/update — the menu changed since the list was made
+  if (second === 'update' && method === 'POST') {
+    const list = await shopping.loadShoppingList(first);
+    if (!list) return { status: 404, error: i18n.t('errors.shoppingListNotFound') };
+    const recipes = list.menuId ? await menus.menuRecipesForShopping(list.menuId) : [];
+    if (recipes.length === 0) return { status: 400, error: i18n.t('shopping.menuEmpty') };
+    return { status: 200, data: await shopping.updateShoppingList(first, recipes, lang) };
   }
 
   // /shopping/:listId/items/:itemId/check

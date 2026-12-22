@@ -295,7 +295,9 @@ export async function deleteMenu(id: string): Promise<void> {
  *  work offline. */
 export async function menuRecipesForShopping(menuId: string): Promise<Array<{ recipeId: string; servings: number }>> {
   const rows = await query<{ recipe_id: string; servings: number }>(
-    'SELECT recipe_id, servings FROM menu_items WHERE menu_id=$1 ORDER BY day_of_week, meal_type',
+    `SELECT recipe_id, servings FROM menu_items
+      WHERE menu_id=$1 AND EXISTS (SELECT 1 FROM menus WHERE id=$1 AND deleted_at IS NULL)
+      ORDER BY day_of_week, meal_type`,
     [menuId],
   );
   return rows.map((r) => ({ recipeId: r.recipe_id, servings: r.servings }));

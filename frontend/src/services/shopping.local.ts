@@ -21,9 +21,9 @@
 
 import { query, queryOne } from '../db/local';
 import { formatQuantity } from '../lib/ingredientAmount';
-import { mergeAmounts, type MergeInput as ResolvedLine } from '../lib/shoppingMerge';
+import { updateRows, type ListRow, type NeededLine } from '../lib/shoppingMerge';
 import i18n from '../i18n';
-import { calculatePortions, type UUID } from './matrioska.local';
+import { calculatePortions } from './matrioska.local';
 import { withShoppingListLock } from './syncExtras.local';
 
 export interface ShoppingListItemSource {
@@ -220,29 +220,23 @@ function safeParseSources(raw: string | null): ShoppingListItemSource[] {
   }
 }
 
+type Recipes = Array<{ recipeId: string; servings: number }>;
+
 /**
- * Aggregates every ingredient across the given recipes and persists the
- * result as a new list.
+ * What the given recipes ask for, by ingredient.
  *
  * Each recipe goes through the matrioska engine first, so a recipe used as
  * a sub-recipe contributes its own ingredients scaled correctly — which is
  * the whole reason this can't just sum recipe_ingredients rows.
  */
-export async function generateShoppingList(
-  recipes: Array<{ recipeId: string; servings: number }>,
-  listName: string,
-  menuId: string | null = null,
-  lang?: string,
-): Promise<ShoppingListDetail> {
-  if (!recipes.length) throw new Error('No recipes selected');
-
+async function neededFor(recipes: Recipes): Promise<Map<string, NeededLine<ShoppingListItemSource>[]>> {
   const titleRows = await query<{ id: string; title: string }>(
     `SELECT id, title FROM recipes WHERE id IN (${recipes.map((_, i) => `$${i + 1}`).join(',')})`,
     recipes.map((r) => r.recipeId),
   );
   const titleById = new Map(titleRows.map((r) => [r.id, r.title]));
 
-  const aggregated = new Map<UUID, { lines: ResolvedLine[]; sources: ShoppingListItemSource[] }>();
+  const needed = new Map<string, NeededLine<ShoppingListItemSource>[]>();
 
   for (const entry of recipes) {
     const result = await calculatePortions(entry.recipeId, entry.servings);
@@ -256,38 +250,70 @@ export async function generateShoppingList(
         quantity: ing.quantity,
         unitSymbol: ing.unitSymbol,
       };
-      const entryFor = aggregated.get(ing.ingredientId) ?? { lines: [], sources: [] };
-      entryFor.lines.push(ing);
-      entryFor.sources.push(source);
-      aggregated.set(ing.ingredientId, entryFor);
+      const lines = needed.get(ing.ingredientId) ?? [];
+      lines.push({ line: ing, source });
+      needed.set(ing.ingredientId, lines);
     }
   }
+  return needed;
+}
 
-  const listId = newId();
-  await query('INSERT INTO shopping_lists (id, menu_id, name) VALUES ($1, $2, $3)', [listId, menuId, listName]);
+/** Makes a list's rows match what is needed, leaving alone those already
+ *  right. A new list is simply one with no rows yet. */
+async function writeRows(listId: string, needed: Map<string, NeededLine<ShoppingListItemSource>[]>): Promise<void> {
+  const rowsBy = new Map<string, ListRow<ShoppingListItemSource>[]>();
+  const stored = await query<{
+    id: string; ingredient_id: string | null; total_quantity: number | null; quantity_text: string | null;
+    unit_id: string | null; is_checked: number; source_details: string;
+  }>('SELECT * FROM shopping_list_items WHERE shopping_list_id=$1 ORDER BY checked_at, id', [listId]);
+  for (const r of stored) {
+    const rows = rowsBy.get(r.ingredient_id ?? '') ?? [];
+    rows.push({
+      id: r.id, isChecked: !!r.is_checked, sources: safeParseSources(r.source_details),
+      totalQuantity: r.total_quantity, quantityText: r.quantity_text, unitId: r.unit_id,
+    });
+    rowsBy.set(r.ingredient_id ?? '', rows);
+  }
 
   const densityById = new Map((await query<{ id: string; density_g_per_ml: number | null }>(
     `SELECT id, density_g_per_ml FROM ingredients WHERE id IN (SELECT ingredient_id FROM recipe_ingredients) AND density_g_per_ml IS NOT NULL`,
   )).map((r) => [r.id, r.density_g_per_ml]));
 
-  for (const [ingredientId, agg] of aggregated) {
-    const amount = mergeAmounts(agg.lines, densityById.get(ingredientId), (n, unit) => formatQuantity(n, unit));
-    await query(
-      `INSERT INTO shopping_list_items
-         (id, shopping_list_id, ingredient_id, total_quantity, quantity_text, unit_id, is_checked, source_details)
-       VALUES ($1,$2,$3,$4,$5,$6,0,$7)`,
-      [
-        newId(),
-        listId,
-        ingredientId,
-        amount.totalQuantity,
-        amount.quantityText,
-        amount.unitId,
-        JSON.stringify(agg.sources),
-      ],
+  for (const ingredientId of new Set([...needed.keys(), ...rowsBy.keys()])) {
+    const { taken, open, removed } = updateRows(
+      rowsBy.get(ingredientId) ?? [], needed.get(ingredientId) ?? [], densityById.get(ingredientId), (n, unit) => formatQuantity(n, unit),
     );
+    for (const id of removed) await query('DELETE FROM shopping_list_items WHERE id=$1', [id]);
+    for (const row of taken) {
+      await query('UPDATE shopping_list_items SET source_details=$1 WHERE id=$2', [JSON.stringify(row.sources), row.id]);
+    }
+    if (!open) continue;
+    const amount = [open.totalQuantity, open.quantityText, open.unitId, JSON.stringify(open.sources)];
+    if (open.id) {
+      await query('UPDATE shopping_list_items SET total_quantity=$1, quantity_text=$2, unit_id=$3, source_details=$4 WHERE id=$5', [...amount, open.id]);
+    } else {
+      await query(
+        `INSERT INTO shopping_list_items
+           (id, shopping_list_id, ingredient_id, total_quantity, quantity_text, unit_id, is_checked, source_details)
+         VALUES ($1,$2,$3,$4,$5,$6,0,$7)`,
+        [newId(), listId, ingredientId, ...amount],
+      );
+    }
   }
+}
 
+export async function generateShoppingList(
+  recipes: Recipes,
+  listName: string,
+  menuId: string | null = null,
+  lang?: string,
+): Promise<ShoppingListDetail> {
+  if (!recipes.length) throw new Error('No recipes selected');
+
+  const needed = await neededFor(recipes);
+  const listId = newId();
+  await query('INSERT INTO shopping_lists (id, menu_id, name) VALUES ($1, $2, $3)', [listId, menuId, listName]);
+  await writeRows(listId, needed);
   await syncShoppingList(listId);
 
   // Read back rather than assembling in memory: guarantees the response is
@@ -295,6 +321,17 @@ export async function generateShoppingList(
   const saved = await loadShoppingList(listId, lang);
   if (!saved) throw new Error('Shopping list could not be saved');
   return saved;
+}
+
+/** Brings a list in line with its menu as it is now, keeping what was taken. */
+export async function updateShoppingList(listId: string, recipes: Recipes, lang?: string): Promise<ShoppingListDetail | null> {
+  const needed = await neededFor(recipes);
+  await withShoppingListLock(async () => {
+    await writeRows(listId, needed);
+    await query('UPDATE shopping_lists SET updated_at=CURRENT_TIMESTAMP WHERE id=$1', [listId]);
+    await syncShoppingList(listId);
+  });
+  return loadShoppingList(listId, lang);
 }
 
 /** Ticks an item (by `who`, shown to everyone else) or puts it back. */
