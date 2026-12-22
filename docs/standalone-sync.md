@@ -142,6 +142,10 @@ Since v1.15 each device can sync with one of two engines, chosen in **Account �
 
 The new engine carries more than the classic one: since v1.20 it also syncs the **planner, shopping lists, pantry, collections and cook log**.
 
+**Shopping together.** An open shopping list syncs about every 15 seconds and shortly after each tick, so two people in the same shop see what the other has taken, and who took it. This small cycle carries only the change log, not photos. Without a connection the ticks wait and go out when it returns. Every device needs v1.20.26 or later: an older one still ticks items, but drops the names.
+
+**Syncing by hand.** On a touch screen, pull any page down from its top and let go. *Account → Sync now* does the same.
+
 Conflicts follow the same rules in both: the newest edit to a field wins, and with the **Ask me** policy a field changed on two devices that had not seen each other's edit waits in *Needs your attention*.
 
 **Switching.** Make a backup first (Data & storage → Backup & Restore). Pick *New engine* on one device: it syncs once with the classic engine, publishes the whole library in the new format, then syncs with it. Do the other devices one at a time. Switching back is possible (except on WebDAV or Dropbox, which only the new engine speaks).

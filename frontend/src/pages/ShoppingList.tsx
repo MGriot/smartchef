@@ -1,12 +1,14 @@
 import { formatQuantityWithUnit } from '../lib/ingredientAmount';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '../components/AppLayout';
 import RenderFaIcon from '../components/RenderFaIcon';
 import Autocomplete from '../components/Autocomplete';
+import CoverImage from '../components/CoverImage';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
 import { useOnSynced } from '../hooks/useOnSynced';
+import { useLiveShoppingList } from '../hooks/useLiveShoppingList';
 import { canPrint } from '../lib/print';
 import { useFileExport } from '../hooks/useFileExport';
 import { slugForFilename } from '../lib/fileExport';
@@ -38,6 +40,38 @@ interface ShoppingListSummary {
 
 const OPEN_LIST_KEY = 'smartchef.shopping.openList';
 
+/** One line of the open list: tick, name, a note under it, amount. A ticked
+ *  one says who took it instead of what it is for. */
+function ItemRow({ item, name, quantity, note, onToggle }: {
+  item: ShoppingListItem; name: string; quantity: string; note?: string; onToggle: (checked: boolean) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
+    <label className="flex items-center gap-4 py-3.5 px-2 cursor-pointer">
+      <input
+        type="checkbox" checked={item.isChecked}
+        onChange={e => onToggle(e.target.checked)}
+        className={`w-5 h-5 rounded border-zinc-300 dark:border-zinc-600 text-primary focus:ring-primary/30 shrink-0 ${item.isChecked ? 'opacity-40' : ''}`}
+      />
+      <div className="flex-1 min-w-0">
+        <p className={`text-sm font-bold text-zinc-800 dark:text-zinc-200 ${item.isChecked ? 'line-through opacity-40' : ''}`}>{name}</p>
+        {item.isChecked && item.checkedBy ? (
+          <p className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 font-semibold">
+            <CoverImage src={item.checkedByAvatarUrl} alt="" className="w-4 h-4 rounded-full object-cover shrink-0" fallbackSrc="/chef.svg" />
+            <span className="truncate">
+              {t('shopping.takenBy', { name: item.checkedBy })}
+              {item.checkedAt && ` · ${new Date(item.checkedAt).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' })}`}
+            </span>
+          </p>
+        ) : note && (
+          <p className={`text-[11px] text-zinc-400 dark:text-zinc-500 font-medium truncate ${item.isChecked ? 'opacity-40' : ''}`}>{note}</p>
+        )}
+      </div>
+      <span className={`text-sm text-zinc-500 dark:text-zinc-400 font-semibold tabular-nums shrink-0 ${item.isChecked ? 'opacity-40' : ''}`}>{quantity}</span>
+    </label>
+  );
+}
+
 export default function ShoppingList() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -49,6 +83,7 @@ export default function ShoppingList() {
   const addToCart = useStore((s) => s.addToShoppingCart);
   const clearCart = useStore((s) => s.clearShoppingCart);
   const contentLang = useStore((s) => s.contentLang);
+  const account = useStore((s) => s.account);
   const langQuery = contentLang ? `?lang=${contentLang}` : '';
 
   const [menus, setMenus] = useState<MenuSummary[]>([]);
@@ -110,21 +145,33 @@ export default function ShoppingList() {
     })();
   }, [contentLang]);
 
-  /** Re-reads the open list in place: whichever way it is being read stays. */
-  const refreshOpenList = () => {
+  /** How many ticks were made here, and how many are saved by now. */
+  const ticks = useRef({ made: 0, saved: 0 });
+
+  /** Re-reads the open list in place: whichever way it is being read stays.
+   *  An answer that may be older than a tick made here is not shown. */
+  const refreshOpenList = async () => {
     if (!activeList) return;
-    apiFetch(`/api/shopping/${activeList.id}${langQuery}`)
-      .then((res) => res.json())
-      .then((json) => setActiveList((open) => (open?.id === activeList.id ? json.data ?? null : open)))
-      .catch((err) => console.error('Failed to refresh the shopping list:', err));
+    const { made, saved } = ticks.current;
+    try {
+      const res = await apiFetch(`/api/shopping/${activeList.id}${langQuery}`);
+      if (!res.ok && res.status !== 404) return;
+      const json = await res.json();
+      if (made !== saved || ticks.current.made !== made) return;
+      setActiveList((open) => (open?.id === activeList.id ? json.data ?? null : open));
+    } catch (err) {
+      console.error('Failed to refresh the shopping list:', err);
+    }
   };
 
-  useEffect(refreshOpenList, [contentLang]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void refreshOpenList(); }, [contentLang]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sendTickSoon = useLiveShoppingList(activeList?.id, refreshOpenList);
 
   useOnSynced(() => {
     void fetchMenus();
     void fetchPastLists();
-    refreshOpenList();
+    void refreshOpenList();
   });
 
   const openList = async (id: string) => {
@@ -204,15 +251,25 @@ export default function ShoppingList() {
 
   const handleToggleCheck = async (itemId: string, checked: boolean) => {
     if (!activeList) return;
-    setActiveList({ ...activeList, items: activeList.items.map(it => it.id === itemId ? { ...it, isChecked: checked } : it) });
+    const who = checked
+      ? { checkedBy: account?.name, checkedByAvatarUrl: account?.avatarUrl ?? undefined, checkedAt: new Date().toISOString() }
+      : { checkedBy: undefined, checkedByAvatarUrl: undefined, checkedAt: undefined };
+    setActiveList((open) => open && { ...open, items: open.items.map(it => it.id === itemId ? { ...it, isChecked: checked, ...who } : it) });
+    ticks.current.made += 1;
     try {
-      await apiFetch(`/api/shopping/${activeList.id}/items/${itemId}/check`, {
+      const res = await apiFetch(`/api/shopping/${activeList.id}/items/${itemId}/check`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ checked }),
       });
+      if (!res.ok) throw new Error(`Tick not saved (${res.status})`);
+      sendTickSoon();
     } catch (err) {
       console.error('Failed to update item:', err);
+    } finally {
+      ticks.current.saved += 1;
+      // A refresh skipped while this was being saved is made up for here.
+      if (ticks.current.saved === ticks.current.made) void refreshOpenList();
     }
   };
 
@@ -486,22 +543,13 @@ export default function ShoppingList() {
                       </div>
                       <div className="px-6 py-1 divide-y divide-zinc-50 dark:divide-zinc-800">
                         {group.items.map(item => (
-                          <label key={item.id} className={`flex items-center gap-4 py-3.5 px-2 cursor-pointer transition-opacity ${item.isChecked ? 'opacity-40' : ''}`}>
-                            <input
-                              type="checkbox" checked={item.isChecked}
-                              onChange={e => handleToggleCheck(item.id, e.target.checked)}
-                              className="w-5 h-5 rounded border-zinc-300 dark:border-zinc-600 text-primary focus:ring-primary/30 shrink-0"
-                            />
-                            <div className="flex-1 min-w-0">
-                              <p className={`text-sm font-bold text-zinc-800 dark:text-zinc-200 ${item.isChecked ? 'line-through' : ''}`}>{displayName(item)}</p>
-                              {item.sourceDetails.length > 0 && (
-                                <p className="text-[11px] text-zinc-400 dark:text-zinc-500 font-medium truncate">
-                                  {t('shopping.usedIn')} {[...new Set(item.sourceDetails.map(s => s.recipeTitle))].join(', ')}
-                                </p>
-                              )}
-                            </div>
-                            <span className="text-sm text-zinc-500 dark:text-zinc-400 font-semibold tabular-nums shrink-0">{formatQty(item)}</span>
-                          </label>
+                          <ItemRow
+                            key={item.id} item={item} name={displayName(item)} quantity={formatQty(item)}
+                            note={item.sourceDetails.length > 0
+                              ? `${t('shopping.usedIn')} ${[...new Set(item.sourceDetails.map(s => s.recipeTitle))].join(', ')}`
+                              : undefined}
+                            onToggle={(checked) => handleToggleCheck(item.id, checked)}
+                          />
                         ))}
                       </div>
                     </div>
@@ -515,15 +563,10 @@ export default function ShoppingList() {
                     <h3 className="font-headline font-bold text-lg mb-3">{group.recipeTitle}</h3>
                     <div className="divide-y divide-zinc-50 dark:divide-zinc-800">
                       {group.items.map(item => (
-                        <label key={item.id} className={`flex items-center gap-4 py-3 cursor-pointer transition-opacity ${item.isChecked ? 'opacity-40' : ''}`}>
-                          <input
-                            type="checkbox" checked={item.isChecked}
-                            onChange={e => handleToggleCheck(item.id, e.target.checked)}
-                            className="w-5 h-5 rounded border-zinc-300 dark:border-zinc-600 text-primary focus:ring-primary/30 shrink-0"
-                          />
-                          <span className={`flex-1 text-sm font-bold text-zinc-800 dark:text-zinc-200 ${item.isChecked ? 'line-through' : ''}`}>{displayName(item)}</span>
-                          <span className="text-sm text-zinc-500 dark:text-zinc-400 font-semibold tabular-nums">{item.forQuantity}</span>
-                        </label>
+                        <ItemRow
+                          key={item.id} item={item} name={displayName(item)} quantity={item.forQuantity}
+                          onToggle={(checked) => handleToggleCheck(item.id, checked)}
+                        />
                       ))}
                     </div>
                   </div>

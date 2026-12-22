@@ -215,6 +215,10 @@ export interface ShoppingListItem {
   unitId?: UUID;
   unit?: Unit;
   isChecked: boolean;
+  /** Who took it, their picture and when — only on a ticked item. */
+  checkedBy?: string;
+  checkedByAvatarUrl?: string;
+  checkedAt?: ISODate;
   sourceDetails: ShoppingListItemSource[];
   notes?: string;
   // Denormalised from the item's ingredient so a shopping list can be

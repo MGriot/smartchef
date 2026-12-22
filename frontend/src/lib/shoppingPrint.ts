@@ -27,6 +27,9 @@ export interface ShoppingListItem {
   quantityText?: string;
   unit?: { symbol: string; name: string };
   isChecked: boolean;
+  checkedBy?: string;
+  checkedByAvatarUrl?: string;
+  checkedAt?: string;
   sourceDetails: ShoppingListSource[];
   categoryId?: string;
   categoryName?: string;

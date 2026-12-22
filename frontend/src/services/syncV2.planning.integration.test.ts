@@ -166,6 +166,68 @@ describe('planning data on sync v2', () => {
     expect(Boolean(checkedA.isChecked ?? checkedA.is_checked)).toBe(true);
   });
 
+  it('shows who took an item, and settles two people taking the same one without asking', async () => {
+    let m = await on(A);
+    const recipeId = await seedRecipe(m);
+    const list = await m.shopping.generateShoppingList([{ recipeId, servings: 4 }], 'Spesa');
+    const itemId = list.items[0].id;
+    const taken = async () => {
+      const { isChecked, checkedBy, checkedAt } = (await m.shopping.loadShoppingList(list.id))!.items[0];
+      return { isChecked, checkedBy, at: typeof checkedAt };
+    };
+    await m.sync();
+    m = await on(B);
+    await m.sync();
+    await m.shopping.setItemChecked(list.id, itemId, true, 'Luca');
+    m = await on(A);
+    // Neither has heard of the other's tick yet.
+    await new Promise((r) => setTimeout(r, 5));
+    await m.shopping.setItemChecked(list.id, itemId, true, 'Matteo');
+    await m.sync();
+    m = await on(B);
+    expect((await m.sync()).conflicts).toBe(0);
+    expect(await taken()).toEqual({ isChecked: true, checkedBy: 'Matteo', at: 'string' });
+    m = await on(A);
+    expect((await m.sync()).conflicts).toBe(0);
+    expect(await taken()).toEqual({ isChecked: true, checkedBy: 'Matteo', at: 'string' });
+
+    // Put back: nobody has it any more, on either device.
+    await m.shopping.setItemChecked(list.id, itemId, false, 'Matteo');
+    await m.sync();
+    m = await on(B);
+    await m.sync();
+    expect(await taken()).toEqual({ isChecked: false, checkedBy: undefined, at: 'undefined' });
+  });
+
+  it('keeps a tick made while the other person\'s are being written', async () => {
+    let m = await on(A);
+    const recipeId = await seedRecipe(m);
+    const list = await m.shopping.generateShoppingList([{ recipeId, servings: 4 }], 'Spesa');
+    const mine = list.items[0].id;
+    await m.db.query(`INSERT INTO shopping_list_items (id, shopping_list_id, ingredient_id) VALUES ('second', $1, 'ing-salt')`, [list.id]);
+    await m.shopping.syncShoppingList(list.id);
+    await m.sync();
+    m = await on(B);
+    await m.sync();
+    await m.shopping.setItemChecked(list.id, 'second', true, 'Luca');
+    await m.sync();
+
+    for (let ticksLater = 0; ticksLater < 60; ticksLater += 6) {
+      m = await on(A);
+      const syncing = m.sync();
+      for (let i = 0; i < ticksLater; i++) await Promise.resolve();
+      expect(await m.shopping.setItemChecked(list.id, mine, true, 'Matteo')).toBe(true);
+      await syncing;
+      const items = (await m.shopping.loadShoppingList(list.id))!.items;
+      expect(items.map((i) => i.checkedBy).sort()).toEqual(['Luca', 'Matteo']);
+      await m.shopping.setItemChecked(list.id, mine, false);
+      m = await on(B);
+      await m.shopping.setItemChecked(list.id, 'second', false);
+      await m.shopping.setItemChecked(list.id, 'second', true, 'Luca');
+      await m.sync();
+    }
+  });
+
   it('a deletion reaches the other device', async () => {
     let m = await on(A);
     const recipeId = await seedRecipe(m);

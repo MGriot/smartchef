@@ -129,20 +129,21 @@ export async function generateShoppingList(
   // otherwise arrive with no aisle data and render ungrouped until the user
   // navigated away and back. Reading back also guarantees this response is
   // identical to a later GET /shopping/:id of the same list.
-  const saved = await loadShoppingList(listId, ownerId, lang);
+  const saved = await loadShoppingList(listId, lang);
   if (!saved) throw new Error("Shopping list could not be saved");
   return saved;
 }
 
 /**
  * Ricarica una lista della spesa già generata (con i suoi item) dal DB.
+ * La lista è di tutta la famiglia: la vede e la spunta chiunque abbia un account.
  * Con `lang`, i nomi di ingredienti, corsie e ricette arrivano tradotti.
  */
-export async function loadShoppingList(listId: UUID, ownerId: UUID, lang: string | null = null): Promise<ShoppingList | null> {
+export async function loadShoppingList(listId: UUID, lang: string | null = null): Promise<ShoppingList | null> {
   const listRow = await queryOne<{
     id: UUID; menu_id: UUID | null; name: string;
     sync_status: string; created_at: string; updated_at: string;
-  }>("SELECT * FROM shopping_lists WHERE id=$1 AND owner_id=$2", [listId, ownerId]);
+  }>("SELECT * FROM shopping_lists WHERE id=$1", [listId]);
   if (!listRow) return null;
 
   // Postgres NUMERIC columns come back from the pg driver as strings (to
@@ -154,6 +155,7 @@ export async function loadShoppingList(listId: UUID, ownerId: UUID, lang: string
   const itemRows = await query<{
     id: UUID; ingredient_id: UUID | null; total_quantity: string | null;
     quantity_text: string | null; unit_id: UUID | null; is_checked: boolean;
+    checked_at: Date | null; checked_by_name: string | null; checked_by_avatar_url: string | null;
     source_details: ShoppingListItemSource[]; ingredient_name: string | null;
     ingredient_plural_name: string | null;
     unit_symbol: string | null; unit_name: string | null;
@@ -164,11 +166,13 @@ export async function loadShoppingList(listId: UUID, ownerId: UUID, lang: string
     `SELECT sli.*, COALESCE(it.translated_name, i.name) AS ingredient_name,
             CASE WHEN it.translated_name IS NULL THEN i.plural_name ELSE it.plural_translation END AS ingredient_plural_name,
             u.symbol AS unit_symbol, u.name AS unit_name,
+            acc.name AS checked_by_name, acc.avatar_url AS checked_by_avatar_url,
             ic.id AS category_id, COALESCE(ict.name, ic.name) AS category_name, ic.color AS category_color,
             ic.icon AS category_icon, ic.sort_order AS category_sort_order
      FROM shopping_list_items sli
      LEFT JOIN ingredients i ON i.id = sli.ingredient_id
      LEFT JOIN units u ON u.id = sli.unit_id
+     LEFT JOIN account acc ON acc.id = sli.checked_by
      LEFT JOIN ingredient_categories ic ON ic.id = i.category_id
      LEFT JOIN ingredient_translations it
             ON it.ingredient_id = i.id AND LOWER(it.language_code) = LOWER($2::text)
@@ -199,6 +203,9 @@ export async function loadShoppingList(listId: UUID, ownerId: UUID, lang: string
     unitId: r.unit_id ?? undefined,
     unit: r.unit_id ? { id: r.unit_id, name: r.unit_name ?? "", symbol: r.unit_symbol ?? "", unitType: "weight" } : undefined,
     isChecked: r.is_checked,
+    ...(r.is_checked && r.checked_by_name
+      ? { checkedBy: r.checked_by_name, checkedByAvatarUrl: r.checked_by_avatar_url ?? undefined, checkedAt: r.checked_at?.toISOString() }
+      : {}),
     sourceDetails: (r.source_details ?? []).map(s => ({ ...s, recipeTitle: titles.get(s.recipeId) ?? s.recipeTitle })),
     categoryId: r.category_id ?? undefined,
     categoryName: r.category_name ?? undefined,

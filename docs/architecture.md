@@ -126,7 +126,7 @@ All routes below live under `/api` and (aside from `/api/auth/*`) require an aut
 | `/api/tags` | Managed tag catalog |
 | `/api/collections` | Freeform recipe collections |
 | `/api/menus` | Weekly meal planner |
-| `/api/shopping` | Shopping list generation, item check-off, Markdown export |
+| `/api/shopping` | Shopping list generation, item check-off (recording who), Markdown export. Lists are shared by every account |
 | `/api/pantry` | What's in the cupboard: list, upsert by ingredient, remove |
 | `/api/share` | Export/import a recipe, bulk recipes, or a collection as a portable `.smartchef.json` file; `/links/:recipeId` creates, reads and revokes a public share link |
 | `/api/public` | **The only unauthenticated read path.** `/recipes/:token` returns an allowlisted projection of one shared recipe; `/r/:token` is a server-rendered HTML page, so a link pasted into a chat gets a real preview |

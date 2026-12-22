@@ -24,6 +24,7 @@ import { formatQuantity } from '../lib/ingredientAmount';
 import { mergeAmounts, type MergeInput as ResolvedLine } from '../lib/shoppingMerge';
 import i18n from '../i18n';
 import { calculatePortions, type UUID } from './matrioska.local';
+import { withShoppingListLock } from './syncExtras.local';
 
 export interface ShoppingListItemSource {
   recipeId: string;
@@ -44,6 +45,10 @@ export interface ShoppingListItem {
   unitId?: string;
   unit?: { id: string; name: string; symbol: string };
   isChecked: boolean;
+  /** Who took it, their picture and when — only on a ticked item. */
+  checkedBy?: string;
+  checkedByAvatarUrl?: string;
+  checkedAt?: string;
   sourceDetails: ShoppingListItemSource[];
   // Denormalised from the ingredient so the list can be grouped into aisles
   // without a second lookup — see groupByAisle().
@@ -114,6 +119,7 @@ export async function loadShoppingList(listId: string, lang?: string): Promise<S
   const itemRows = await query<{
     id: string; ingredient_id: string | null; total_quantity: number | null;
     quantity_text: string | null; unit_id: string | null; is_checked: number;
+    checked_by: string | null; checked_at: string | null;
     source_details: string; ingredient_name: string | null; ingredient_plural_name: string | null;
     unit_symbol: string | null; unit_name: string | null;
     category_id: string | null; category_name: string | null;
@@ -139,6 +145,7 @@ export async function loadShoppingList(listId: string, lang?: string): Promise<S
 
   const sourcesByItem = new Map(itemRows.map((r) => [r.id, safeParseSources(r.source_details)]));
   const titles = await translatedTitles([...sourcesByItem.values()].flat().map((s) => s.recipeId), lang);
+  const avatars = await avatarsByName(itemRows.flatMap((r) => (r.is_checked && r.checked_by ? [r.checked_by] : [])));
 
   const items: ShoppingListItem[] = itemRows.map((r) => ({
     id: r.id,
@@ -155,6 +162,9 @@ export async function loadShoppingList(listId: string, lang?: string): Promise<S
     // SQLite has no boolean type — 0/1 comes back as a number, and the page
     // renders the checkbox off `isChecked` directly.
     isChecked: !!r.is_checked,
+    ...(r.is_checked && r.checked_by
+      ? { checkedBy: r.checked_by, checkedByAvatarUrl: avatars.get(r.checked_by), checkedAt: r.checked_at ?? undefined }
+      : {}),
     sourceDetails: sourcesByItem.get(r.id)!.map((s) => ({ ...s, recipeTitle: titles.get(s.recipeId) ?? s.recipeTitle })),
     categoryId: r.category_id ?? undefined,
     categoryName: r.category_name ?? undefined,
@@ -173,6 +183,20 @@ export async function loadShoppingList(listId: string, lang?: string): Promise<S
     createdAt: listRow.created_at,
     updatedAt: listRow.updated_at,
   };
+}
+
+/** Profile pictures by profile name, each read once however many items the
+ *  person took: a picture can be a whole inline image. */
+async function avatarsByName(names: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(names)];
+  if (unique.length === 0) return new Map();
+  const rows = await query<{ name: string; avatar_url: string }>(
+    `SELECT name, avatar_url FROM profiles
+      WHERE deleted_at IS NULL AND avatar_url IS NOT NULL AND name IN (${unique.map((_, i) => `$${i + 1}`).join(',')})
+      ORDER BY created_at DESC`,
+    unique,
+  );
+  return new Map(rows.map((r) => [r.name, r.avatar_url]));
 }
 
 async function translatedTitles(recipeIds: string[], lang?: string): Promise<Map<string, string>> {
@@ -273,16 +297,22 @@ export async function generateShoppingList(
   return saved;
 }
 
-export async function setItemChecked(listId: string, itemId: string, checked: boolean): Promise<boolean> {
-  const existing = await queryOne<{ id: string }>(
-    'SELECT id FROM shopping_list_items WHERE id=$1 AND shopping_list_id=$2',
-    [itemId, listId],
-  );
-  if (!existing) return false;
-  await query('UPDATE shopping_list_items SET is_checked=$1 WHERE id=$2', [checked ? 1 : 0, itemId]);
-  await query('UPDATE shopping_lists SET updated_at=CURRENT_TIMESTAMP WHERE id=$1', [listId]);
-  await syncShoppingList(listId);
-  return true;
+/** Ticks an item (by `who`, shown to everyone else) or puts it back. */
+export function setItemChecked(listId: string, itemId: string, checked: boolean, who: string | null = null): Promise<boolean> {
+  return withShoppingListLock(async () => {
+    const existing = await queryOne<{ id: string }>(
+      'SELECT id FROM shopping_list_items WHERE id=$1 AND shopping_list_id=$2',
+      [itemId, listId],
+    );
+    if (!existing) return false;
+    await query(
+      'UPDATE shopping_list_items SET is_checked=$1, checked_by=$2, checked_at=$3 WHERE id=$4',
+      [checked ? 1 : 0, checked ? who : null, checked ? new Date().toISOString() : null, itemId],
+    );
+    await query('UPDATE shopping_lists SET updated_at=CURRENT_TIMESTAMP WHERE id=$1', [listId]);
+    await syncShoppingList(listId);
+    return true;
+  });
 }
 
 export async function deleteShoppingList(listId: string): Promise<boolean> {

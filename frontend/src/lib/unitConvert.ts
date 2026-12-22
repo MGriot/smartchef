@@ -60,6 +60,14 @@ const UNITS: Record<string, UnitDef> = {
   tbsp: { dimension: 'volume', toBase: 15, system: 'metric', symbol: 'tbsp', neutral: true },
   cucchiaino: { dimension: 'volume', toBase: 5, system: 'metric', symbol: 'tsp', neutral: true },
   cucchiaio: { dimension: 'volume', toBase: 15, system: 'metric', symbol: 'tbsp', neutral: true },
+  // ── volume, the glasses, ladle and hand of an Italian kitchen, sized so
+  // that density gives the grams of La Cucina Italiana's table ──
+  bicchierino: { dimension: 'volume', toBase: 60, system: 'metric', symbol: 'bicchierino', neutral: true },
+  tazzina: { dimension: 'volume', toBase: 80, system: 'metric', symbol: 'tazzina', neutral: true },
+  mestolo: { dimension: 'volume', toBase: 120, system: 'metric', symbol: 'mestolo', neutral: true },
+  bicchiere: { dimension: 'volume', toBase: 200, system: 'metric', symbol: 'bicchiere', neutral: true },
+  pizzico: { dimension: 'volume', toBase: 3.5, system: 'metric', symbol: 'pizzico', neutral: true },
+  pugnetto: { dimension: 'volume', toBase: 35, system: 'metric', symbol: 'pugnetto', neutral: true },
   // ── volume, imperial ──
   cup: { dimension: 'volume', toBase: 236.588, system: 'imperial', symbol: 'cup' },
   cups: { dimension: 'volume', toBase: 236.588, system: 'imperial', symbol: 'cup' },

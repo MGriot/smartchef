@@ -40,8 +40,8 @@ you how much of an ingredient it takes, not just the total.
 
 ![Kitchen mode, starting with the fresh pasta](docs/images/kitchen-mode.webp)
 
-**The rest of the week.** A meal planner, shopping lists grouped by aisle, a pantry
-that answers "what can I cook?", and a map of where your recipes come from.
+**The rest of the week.** A meal planner, shopping lists grouped by aisle that
+the household ticks off together, seeing who took what, a pantry that answers "what can I cook?", and a map of where your recipes come from.
 
 | Planner | Pantry |
 |---|---|

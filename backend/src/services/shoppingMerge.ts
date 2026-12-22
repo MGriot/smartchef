@@ -25,9 +25,11 @@ export interface MergedAmount {
 }
 
 const WEIGHT: Record<string, number> = { g: 1, kg: 1000, oz: 28.3495, lb: 453.592 };
-const VOLUME: Record<string, number> = { ml: 1, cl: 10, dl: 100, l: 1000, tsp: 5, tbsp: 15, cup: 236.588, 'fl oz': 29.5735 };
+const VOLUME: Record<string, number> = { ml: 1, cl: 10, dl: 100, l: 1000, tsp: 5, tbsp: 15, cup: 236.588, 'fl oz': 29.5735,
+  bicchiere: 200, mestolo: 120, tazzina: 80, bicchierino: 60, pugnetto: 35, pizzico: 3.5 };
 /** Which of the units in use the sum is given in, first match wins. */
-const PREFERRED = ['g', 'kg', 'oz', 'lb', 'ml', 'cl', 'dl', 'l', 'cup', 'fl oz', 'tbsp', 'tsp'];
+const PREFERRED = ['g', 'kg', 'oz', 'lb', 'ml', 'cl', 'dl', 'l', 'cup', 'fl oz',
+  'bicchiere', 'mestolo', 'tazzina', 'bicchierino', 'pugnetto', 'tbsp', 'tsp', 'pizzico'];
 
 const TO_TASTE = /^q\.?\s*b\.?$/i;
 /** Words that repeat the amount or qualify it, rather than naming what is counted. */

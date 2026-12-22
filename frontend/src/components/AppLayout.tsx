@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/app.store';
 import { useLanguages } from '../hooks/useLanguages';
 import OfflineBanner from './OfflineBanner';
+import PullToSync from './PullToSync';
 import CoverImage from './CoverImage';
 import CreateImportMenu from './CreateImportMenu';
 import WindowControls from './WindowControls';
@@ -79,6 +80,7 @@ export default function AppLayout({ children, librarySection, sidebarExtra, head
   const account = useStore((s) => s.account);
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const page = useRef<HTMLDivElement>(null);
 
   // Below `lg` the header's own nav links are hidden entirely, and between
   // `lg` and `xl` only the primary five show (see NAV_LINKS) — so this
@@ -181,6 +183,7 @@ export default function AppLayout({ children, librarySection, sidebarExtra, head
       {/* Under the bar rather than above it: above, it would sit beneath the
           fixed header on a phone and never be seen. */}
       <OfflineBanner />
+      <PullToSync page={page} />
 
       {/* Below `lg` the header is fixed, so the menu has to be too — in the
           flow it would open wherever the page happens to be scrolled to. */}
@@ -220,7 +223,7 @@ export default function AppLayout({ children, librarySection, sidebarExtra, head
         </nav>
       )}
 
-      <div className="flex min-h-[calc(100vh-var(--app-header-h))]">
+      <div ref={page} className="flex min-h-[calc(100vh-var(--app-header-h))]">
         {librarySection && (
           <aside className="hidden lg:flex w-[280px] shrink-0 bg-white dark:bg-zinc-900 border-r border-zinc-100 dark:border-zinc-800 flex-col p-6 sticky top-[var(--app-header-h)] h-[calc(100vh-var(--app-header-h))]">
             <div className="mb-8 p-2">
