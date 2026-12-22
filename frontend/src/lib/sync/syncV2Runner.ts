@@ -29,7 +29,7 @@ import { storeFromTransport, type SyncStore } from '../changeLog/store';
 import { openLibraryStore, type Keyring } from '../changeLog/libraryStore';
 import { defaultImageFs } from '../localImages';
 import {
-  getConflictPolicy, getDropboxConfig, getEncryptNewLibrary, getGitRemoteConfig, getLibraryKey, getSyncMode, getWebDavConfig, isV2OnlyMode, setLibraryKey, setSyncEngine,
+  getConflictPolicy, getDropboxConfig, getEncryptNewLibrary, getGitRemoteConfig, getLibraryKey, getSyncEngine, getSyncMode, getWebDavConfig, isV2OnlyMode, setLibraryKey, setSyncEngine,
 } from './syncSettings';
 
 /** This device's library key, kept in its settings. */
@@ -68,7 +68,49 @@ export async function getV2Store(): Promise<SyncStore | null> {
   return transport ? storeFromTransport(transport) : null;
 }
 
-export async function syncNowV2(): Promise<SyncResult> {
+let lastCycle: Promise<unknown> = Promise.resolve();
+
+/** One cycle after another. syncOnceV2() would share one already running,
+ *  which may be past sending the change this caller was started for. */
+function afterLastCycle<T>(run: () => Promise<T>): Promise<T> {
+  const mine = lastCycle.then(run);
+  lastCycle = mine.catch(() => {});
+  return mine;
+}
+
+/** A small, frequent cycle for a screen kept live (liveSync.ts): the change
+ *  log only, without images, shared cookbooks, or the scan for unrecorded
+ *  rows, all of which the ordinary cycle does. Nothing on the classic
+ *  engine, which does not carry the planning data. */
+export async function syncPlanningNow(): Promise<void> {
+  if ((await getSyncEngine()) !== 'v2') return;
+  return afterLastCycle(async () => {
+    const raw = await getV2Store();
+    if (!raw) return;
+    const [{ getDeviceId, getDeviceName, recordSuccessfulPush }, { syncOnceV2 }] = await Promise.all([import('./gitSync'), import('../../services/syncV2.local')]);
+    let applied = 0;
+    reportSyncStarted();
+    try {
+      const report = await syncOnceV2(openLibraryStore(raw, deviceKeyring), {
+        device: await getDeviceId(), deviceName: await getDeviceName(), policy: await getConflictPolicy(),
+      });
+      applied = report.pulledChanges;
+      await recordSuccessfulPush();
+    } finally {
+      reportSyncFinished(applied);
+    }
+  });
+}
+
+let fullCycle: Promise<SyncResult> | null = null;
+
+/** The ordinary cycle. Callers asking while one is under way share it. */
+export function syncNowV2(): Promise<SyncResult> {
+  fullCycle ??= afterLastCycle(runFullCycle).finally(() => { fullCycle = null; });
+  return fullCycle;
+}
+
+async function runFullCycle(): Promise<SyncResult> {
   const { getDeviceId, getDeviceName, recordSuccessfulPush } = await import('./gitSync');
   const { syncOnceV2 } = await import('../../services/syncV2.local');
   const lastSyncAt = new Date().toISOString();

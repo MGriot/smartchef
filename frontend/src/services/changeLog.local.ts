@@ -40,6 +40,7 @@ import { HlcClock, parseHlc } from '../lib/changeLog/hlc';
 import { assembleFields, diffEntity, pathInfo } from '../lib/changeLog/fieldPaths';
 import { decide, type IncomingChange, type PathState } from '../lib/changeLog/resolve';
 import type { ConflictPolicy } from '../lib/structuredMerge';
+import { withShoppingListLock } from './syncExtras.local';
 import { applyEntityMergeResult, createEntity, entityExists, getMergeableFieldNames, listPendingConflictsForEntity, resolveAlias } from './conflicts.local';
 
 const ENABLED_KEY = 'smartchef.syncV2.changeLog';
@@ -299,7 +300,8 @@ async function applyRows(rows: AuthoredChange[], seen: Record<string, number>, o
       // aliasing the git merge applies (resolveAlias in conflicts.local.ts).
       // A cookbook's ids are the cookbook's own; its writer maps them.
       const entityId = opts.writer ? changes[0].entityId : await resolveAlias(entityType, changes[0].entityId);
-      const outcome = await applyEntityChanges(entityType, entityId, changes, seen, opts, c);
+      const apply = () => applyEntityChanges(entityType, entityId, changes, seen, opts, c);
+      const outcome = await (entityType === 'shopping_list' ? withShoppingListLock(apply) : apply());
       report.applied += outcome.applied;
       report.ignored += outcome.ignored;
       report.conflicts += outcome.conflicts;

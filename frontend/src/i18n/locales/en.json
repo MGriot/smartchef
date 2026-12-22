@@ -1308,8 +1308,15 @@
     "itemCount_other": "{{count}} items",
     "export": "Export",
     "checked": "{{checked}} / {{total}} checked",
+    "takenBy": "Taken by {{name}}",
     "byIngredient": "By Ingredient",
     "byRecipe": "By Recipe"
+  },
+  "pullToSync": {
+    "pull": "Pull down to sync",
+    "release": "Let go to sync",
+    "done": "Up to date",
+    "notSetUp": "Sync is not set up on this device. You can set it up in your account."
   },
   "cookTimer": {
     "start": "Start",

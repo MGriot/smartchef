@@ -7,16 +7,15 @@ export const shoppingRouter = Router();
 
 const langOf = (req: Request) => (typeof req.query.lang === "string" && req.query.lang ? req.query.lang : null);
 
-// GET /shopping — elenco delle liste generate finora
-shoppingRouter.get("/", async (req: Request, res: Response) => {
+// GET /shopping — elenco delle liste generate finora, di tutta la famiglia:
+// owner_id dice solo chi ha creato la lista
+shoppingRouter.get("/", async (_req: Request, res: Response) => {
   const rows = await query(
     `SELECT sl.*, COUNT(sli.id) AS item_count
      FROM shopping_lists sl
      LEFT JOIN shopping_list_items sli ON sli.shopping_list_id = sl.id
-     WHERE sl.owner_id = $1
      GROUP BY sl.id
-     ORDER BY sl.created_at DESC`,
-    [req.userId]
+     ORDER BY sl.created_at DESC`
   );
   res.json({ data: rows });
 });
@@ -61,14 +60,14 @@ shoppingRouter.post("/generate", async (req: Request, res: Response) => {
 
 // GET /shopping/:id — dettaglio lista con item
 shoppingRouter.get("/:id", async (req: Request, res: Response) => {
-  const list = await loadShoppingList(req.params.id, req.userId!, langOf(req));
+  const list = await loadShoppingList(req.params.id, langOf(req));
   if (!list) return res.status(404).json({ error: "Lista non trovata" });
   res.json({ data: list });
 });
 
 // GET /shopping/:id/export — Export Markdown
 shoppingRouter.get("/:id/export", async (req: Request, res: Response) => {
-  const list = await loadShoppingList(req.params.id, req.userId!, langOf(req));
+  const list = await loadShoppingList(req.params.id, langOf(req));
   if (!list) return res.status(404).json({ error: "Lista non trovata" });
 
   const md = exportShoppingListMarkdown(list);
@@ -78,14 +77,15 @@ shoppingRouter.get("/:id/export", async (req: Request, res: Response) => {
   res.send(md);
 });
 
-// PATCH /shopping/:listId/items/:itemId/check
+// PATCH /shopping/:listId/items/:itemId/check — chi spunta resta segnato
 shoppingRouter.patch("/:listId/items/:itemId/check", async (req: Request, res: Response) => {
   const { checked } = req.body;
   const updated = await queryOne(
     `UPDATE shopping_list_items
-     SET is_checked=$1
+     SET is_checked=$1,
+         checked_by=CASE WHEN $1::boolean THEN $4::uuid END,
+         checked_at=CASE WHEN $1::boolean THEN now() END
      WHERE id=$2 AND shopping_list_id=$3
-       AND shopping_list_id IN (SELECT id FROM shopping_lists WHERE owner_id=$4)
      RETURNING id`,
     [!!checked, req.params.itemId, req.params.listId, req.userId]
   );
@@ -95,7 +95,7 @@ shoppingRouter.patch("/:listId/items/:itemId/check", async (req: Request, res: R
 
 // DELETE /shopping/:id
 shoppingRouter.delete("/:id", async (req: Request, res: Response) => {
-  const deleted = await queryOne("DELETE FROM shopping_lists WHERE id=$1 AND owner_id=$2 RETURNING id", [req.params.id, req.userId]);
+  const deleted = await queryOne("DELETE FROM shopping_lists WHERE id=$1 RETURNING id", [req.params.id]);
   if (!deleted) return res.status(404).json({ error: "Lista non trovata" });
   res.status(204).send();
 });

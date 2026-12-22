@@ -845,7 +845,7 @@ async function dispatchShopping(segments: string[], method: string, sp: URLSearc
   // /shopping/:listId/items/:itemId/check
   if (second === 'items' && itemId && action === 'check' && method === 'PATCH') {
     const body = parseBody(init) ?? {};
-    const ok = await shopping.setItemChecked(first, itemId, !!body.checked);
+    const ok = await shopping.setItemChecked(first, itemId, !!body.checked, (await getStandaloneProfile())?.name ?? null);
     return ok ? { status: 200, data: { ok: true } } : { status: 404, error: i18n.t('errors.itemNotFound') };
   }
 

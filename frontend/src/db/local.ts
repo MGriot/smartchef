@@ -778,6 +778,8 @@ CREATE TABLE IF NOT EXISTS shopping_list_items (
   quantity_text    TEXT,
   unit_id          TEXT,
   is_checked       INTEGER NOT NULL DEFAULT 0,
+  checked_by       TEXT,
+  checked_at       TEXT,
   source_details   TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS idx_shopping_list_items_list ON shopping_list_items(shopping_list_id);
@@ -957,6 +959,12 @@ INSERT INTO units (id, name, symbol, unit_type, base_unit_symbol, to_base_factor
   (lower(hex(randomblob(16))), 'cucchiaio', 'tbsp', 'volume', 'ml', 15),
   (lower(hex(randomblob(16))), 'cucchiaino', 'tsp', 'volume', 'ml', 5),
   (lower(hex(randomblob(16))), 'tazza', 'cup', 'volume', 'ml', 240),
+  (lower(hex(randomblob(16))), 'bicchierino', 'bicchierino', 'volume', 'ml', 60),
+  (lower(hex(randomblob(16))), 'tazzina', 'tazzina', 'volume', 'ml', 80),
+  (lower(hex(randomblob(16))), 'mestolo', 'mestolo', 'volume', 'ml', 120),
+  (lower(hex(randomblob(16))), 'bicchiere', 'bicchiere', 'volume', 'ml', 200),
+  (lower(hex(randomblob(16))), 'pizzico', 'pizzico', 'volume', 'ml', 3.5),
+  (lower(hex(randomblob(16))), 'pugnetto', 'pugnetto', 'volume', 'ml', 35),
   (lower(hex(randomblob(16))), 'pezzo', 'pz', 'count', NULL, NULL),
   (lower(hex(randomblob(16))), 'quanto basta', 'q.b.', 'custom', NULL, NULL);
 
@@ -1234,6 +1242,9 @@ export async function initLocalSchema(): Promise<void> {
     // from cooked_at so existing rows look unedited.
     await addColumnIfMissing(db, 'menus', 'deleted_at', 'TEXT');
     await addColumnIfMissing(db, 'shopping_lists', 'deleted_at', 'TEXT');
+    // Who took an item off a shared list, by name like cook_log's cooked_by_name.
+    await addColumnIfMissing(db, 'shopping_list_items', 'checked_by', 'TEXT');
+    await addColumnIfMissing(db, 'shopping_list_items', 'checked_at', 'TEXT');
     await addColumnIfMissing(db, 'pantry_items', 'deleted_at', 'TEXT');
     await addColumnIfMissing(db, 'cook_log', 'created_at', 'TEXT');
     await addColumnIfMissing(db, 'cook_log', 'updated_at', 'TEXT');

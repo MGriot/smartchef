@@ -19,12 +19,17 @@
 // two adds or an add and a remove are not a disagreement anyone needs to
 // settle (the old set merge never asked either). Nor does a counter that
 // only grows (LARGEST_WINS_FIELDS): there the larger value wins, not the
-// newer one, which every device also agrees on in any order. Pure.
+// newer one, which every device also agrees on in any order. And two people
+// ticking the same item of a shared shopping list is not one either: the
+// newest tick stands (NEWEST_WINS_TYPES). Pure.
 // ════════════════════════════════════════════════════════════════════════
 
 import { compareHlc } from './hlc';
 import { pathInfo, pathValuesEqual } from './fieldPaths';
 import { LARGEST_WINS_FIELDS, isLarger } from '../mergeNormalize';
+
+/** Entities whose concurrent edits are never put to the user. */
+const NEWEST_WINS_TYPES = new Set(['shopping_list']);
 
 /** What this device last recorded for one path, and who wrote it. */
 export interface PathState {
@@ -64,6 +69,7 @@ export function decide(local: PathState | undefined, incoming: IncomingChange, s
   }
   const info = pathInfo(incoming.path);
   const concurrent = info.kind !== 'member'
+    && !NEWEST_WINS_TYPES.has(incoming.entityType)
     && local.device !== incoming.device
     && (seen[local.device] ?? 0) < local.seq
     && !pathValuesEqual(incoming.path, local.value, incoming.value);

@@ -193,7 +193,7 @@ function asRows(value: unknown): Record<string, unknown>[] {
 }
 
 const MENU_ITEM_COLUMNS = ['recipe_id', 'day_of_week', 'meal_type', 'servings', 'notes', 'course_id', 'sort_order'] as const;
-const LIST_ITEM_COLUMNS = ['ingredient_id', 'total_quantity', 'quantity_text', 'unit_id', 'is_checked', 'source_details'] as const;
+const LIST_ITEM_COLUMNS = ['ingredient_id', 'total_quantity', 'quantity_text', 'unit_id', 'is_checked', 'checked_by', 'checked_at', 'source_details'] as const;
 
 export async function readMenuItems(menuId: string): Promise<Record<string, unknown>[]> {
   return query<Record<string, unknown>>(
@@ -217,6 +217,17 @@ export async function writeMenuItems(menuId: string, value: unknown): Promise<vo
   }
 }
 
+let listQueue: Promise<unknown> = Promise.resolve();
+
+/** One change to a shopping list at a time. Two people tick the same list
+ *  while they shop, and a sync writes the whole list back: a tick landing
+ *  between its read and its write would be undone. */
+export function withShoppingListLock<T>(fn: () => Promise<T>): Promise<T> {
+  const result = listQueue.then(fn);
+  listQueue = result.catch(() => {});
+  return result;
+}
+
 export async function readShoppingListItems(listId: string): Promise<Record<string, unknown>[]> {
   return query<Record<string, unknown>>(
     `SELECT id, ${LIST_ITEM_COLUMNS.join(', ')} FROM shopping_list_items WHERE shopping_list_id = $1 ORDER BY id`, [listId],
@@ -228,13 +239,14 @@ export async function writeShoppingListItems(listId: string, value: unknown): Pr
   for (const row of asRows(value)) {
     if (typeof row.id !== 'string') continue;
     await query(
-      `INSERT INTO shopping_list_items (id, shopping_list_id, ingredient_id, total_quantity, quantity_text, unit_id, is_checked, source_details)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO shopping_list_items (id, shopping_list_id, ingredient_id, total_quantity, quantity_text, unit_id, is_checked, checked_by, checked_at, source_details)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT(id) DO UPDATE SET shopping_list_id = excluded.shopping_list_id, ingredient_id = excluded.ingredient_id,
          total_quantity = excluded.total_quantity, quantity_text = excluded.quantity_text, unit_id = excluded.unit_id,
-         is_checked = excluded.is_checked, source_details = excluded.source_details`,
+         is_checked = excluded.is_checked, checked_by = excluded.checked_by, checked_at = excluded.checked_at,
+         source_details = excluded.source_details`,
       [row.id, listId, row.ingredient_id ?? null, row.total_quantity ?? null, row.quantity_text ?? null,
-        row.unit_id ?? null, row.is_checked ? 1 : 0,
+        row.unit_id ?? null, row.is_checked ? 1 : 0, row.checked_by ?? null, row.checked_at ?? null,
         typeof row.source_details === 'string' ? row.source_details : JSON.stringify(row.source_details ?? [])],
     );
   }

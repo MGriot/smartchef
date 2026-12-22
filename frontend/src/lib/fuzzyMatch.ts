@@ -59,6 +59,12 @@ const UNIT_ALIASES: Record<string, string[]> = {
   tbsp: ['cucchiaio', 'cucchiai', 'tbsp', 'cucchiaio da tavola', 'tablespoon', 'tablespoons', 'tbs', 'el'],
   tsp: ['cucchiaino', 'cucchiaini', 'tsp', 'teaspoon', 'teaspoons', 'tl'],
   cup: ['tazza', 'tazze', 'cup', 'cups'],
+  bicchierino: ['bicchierino', 'bicchierini', 'bicchiere da liquore', 'shot', 'shots'],
+  tazzina: ['tazzina', 'tazzine', 'tazza da caffè', 'espresso cup', 'espresso cups'],
+  mestolo: ['mestolo', 'mestoli', 'ladle', 'ladles', 'ladleful'],
+  bicchiere: ['bicchiere', 'bicchieri', 'glass', 'glasses'],
+  pizzico: ['pizzico', 'pizzichi', 'pinch', 'pinches'],
+  pugnetto: ['pugnetto', 'pugnetti', 'pugno', 'pugni', 'manciata', 'manciate', 'handful', 'handfuls'],
   pz: ['pezzo', 'pezzi', 'pz', 'n.', 'numero', 'unità', 'piece', 'pieces', 'pcs'],
   'q.b.': ['quanto basta', 'qb', 'q.b.', 'a piacere', 'a gusto', 'to taste'],
 };

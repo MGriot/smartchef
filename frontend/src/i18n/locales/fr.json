@@ -1308,8 +1308,15 @@
     "itemCount_other": "{{count}} articles",
     "export": "Exporter",
     "checked": "{{checked}} / {{total}} cochés",
+    "takenBy": "Pris par {{name}}",
     "byIngredient": "Par ingrédient",
     "byRecipe": "Par recette"
+  },
+  "pullToSync": {
+    "pull": "Tirez pour synchroniser",
+    "release": "Relâchez pour synchroniser",
+    "done": "À jour",
+    "notSetUp": "La synchronisation n’est pas configurée sur cet appareil. Vous pouvez la configurer dans votre compte."
   },
   "cookTimer": {
     "start": "Démarrer",
