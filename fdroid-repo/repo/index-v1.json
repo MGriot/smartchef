@@ -1,6 +1,6 @@
 {
   "repo": {
-    "timestamp": 1797960593000,
+    "timestamp": 1797963418000,
     "version": 20002,
     "name": "SmartChef",
     "icon": "icon.png",
@@ -22,14 +22,14 @@
         "Shopping List"
       ],
       "changelog": "https://github.com/MGriot/smartchef/releases",
-      "suggestedVersionName": "1.20.28",
-      "suggestedVersionCode": "108",
+      "suggestedVersionName": "1.20.29",
+      "suggestedVersionCode": "109",
       "issueTracker": "https://github.com/MGriot/smartchef/issues",
       "license": "MIT",
       "sourceCode": "https://github.com/MGriot/smartchef",
-      "added": 1797960585000,
+      "added": 1797963412000,
       "packageName": "com.smartchef.app",
-      "lastUpdated": 1797960587000,
+      "lastUpdated": 1797963413000,
       "localized": {
         "en-US": {
           "description": "SmartChef is a self-hosted recipe manager that works with no server at all. Everything \u2014 your recipes, your ingredient library, your shopping lists \u2014 lives in a database on the device, and nothing is sent anywhere unless you set that up yourself.\n\n<b>Recipes inside recipes</b>\nA recipe can be used as an ingredient of another one. Change the portions of a dish and the sauce it is built on scales with it, down through as many levels as you like. This is what makes the rest work: the shopping list, the nutrition figures and the pantry matcher all resolve the whole tree rather than the top layer.\n\n<b>Written the way you cook</b>\nStep text can point at the recipe's own ingredients, tools and techniques. A reference prints the amount that step uses \u2014 500 g of the 620 g of flour, not the total \u2014 and can be re-labelled, so a step reads \"sift the flour\" while still pointing at \"Type 00 wheat flour\". An ingredient can be marked an alternative to another one, and is then left off the shopping list rather than bought twice.\n\n<b>In the kitchen</b>\nFull-screen cooking mode, including a variant that interleaves a sub-recipe's steps with the main recipe's. Each step lists its ingredients as a checklist showing what it takes and what is left. Timers survive leaving the screen, and the screen stays awake.\n\n<b>Getting recipes in</b>\nPaste a URL and the schema.org data on the page is read directly. Import from Paprika, Mealie, Crouton, Mela, Nextcloud Cookbook or CopyMeThat. Read a PDF's text layer, or a photo with on-device OCR. An optional language model can parse anything else, and it can be a local Ollama, so that stays offline too.\n\n<b>Planning</b>\nWeekly planner, shopping lists grouped by aisle, a pantry that answers \"what can I cook right now?\", a map of where your recipes come from, and a cooking log.\n\n<b>Your data</b>\nSync between your own devices over a folder your file-sync tool already mirrors, a git remote you control, WebDAV or Dropbox, encrypted by default in the new sync engine. Field-level merging, with genuine conflicts surfaced rather than silently resolved. Full backup export and restore. Interface in English and Italian.\n",
@@ -46,7 +46,7 @@
             "8.png"
           ],
           "summary": "Offline recipe manager with nested recipes, scaling and device-to-device sync",
-          "whatsNew": "A recipe's yield shows its unit again (for example \"2 pcs\") while you are just reading it."
+          "whatsNew": "When a menu changes you can update the shopping list made from it: what was taken stays ticked and, if more is needed, only the difference is added."
         },
         "it-IT": {
           "description": "SmartChef \u00e8 un ricettario self-hosted che funziona anche senza alcun server. Tutto \u2014 le ricette, la libreria degli ingredienti, le liste della spesa \u2014 vive in un database sul dispositivo, e nulla viene inviato altrove se non sei tu a configurarlo.\n\n<b>Ricette dentro le ricette</b>\nUna ricetta pu\u00f2 essere usata come ingrediente di un'altra. Cambi le porzioni di un piatto e la salsa su cui \u00e8 costruito si scala insieme, per quanti livelli vuoi. \u00c8 questo che fa funzionare il resto: lista della spesa, valori nutrizionali e dispensa risolvono l'intero albero, non solo il primo strato.\n\n<b>Scritte come si cucina</b>\nIl testo dei passaggi pu\u00f2 puntare agli ingredienti, agli strumenti e alle tecniche della ricetta stessa. Un riferimento mostra la quantit\u00e0 che quel passaggio usa \u2014 500 g dei 620 g di farina, non il totale \u2014 e pu\u00f2 essere rinominato, cos\u00ec un passaggio legge \"setaccia la farina\" pur puntando a \"Farina di grano tipo 00\". Un ingrediente pu\u00f2 essere indicato come alternativa a un altro, e allora resta fuori dalla lista della spesa invece di essere comprato due volte.\n\n<b>In cucina</b>\nModalit\u00e0 cucina a tutto schermo, anche nella variante che intreccia i passaggi di una sotto-ricetta con quelli della ricetta principale. Ogni passaggio elenca i suoi ingredienti come checklist, con quanto usa e quanto resta. I timer sopravvivono all'uscita dalla schermata e lo schermo resta acceso.\n\n<b>Far entrare le ricette</b>\nIncolla un URL e i dati schema.org della pagina vengono letti direttamente. Importa da Paprika, Mealie, Crouton, Mela, Nextcloud Cookbook o CopyMeThat. Leggi il livello di testo di un PDF, o una foto con OCR sul dispositivo. Un modello linguistico opzionale pu\u00f2 interpretare il resto, e pu\u00f2 essere un Ollama locale, cos\u00ec anche quello resta offline.\n\n<b>Organizzazione</b>\nPianificatore settimanale, liste della spesa raggruppate per reparto, una dispensa che risponde a \"cosa posso cucinare adesso?\", una mappa della provenienza delle ricette e un diario delle cotture.\n\n<b>I tuoi dati</b>\nSincronizza tra i tuoi dispositivi tramite una cartella gi\u00e0 replicata dal tuo strumento di sync, un remote git che controlli tu, WebDAV o Dropbox, con cifratura predefinita nel nuovo motore di sync. Merge campo per campo, con i conflitti veri mostrati invece che risolti in silenzio. Backup completo con esportazione e ripristino. Interfaccia in italiano e inglese.\n",
@@ -63,7 +63,7 @@
             "8.png"
           ],
           "summary": "Ricettario offline: ricette annidate, porzioni dinamiche, sync tra dispositivi",
-          "whatsNew": "La resa di una ricetta mostra di nuovo la sua unit\u00e0 (per esempio \"2 pz\") anche quando la stai solo leggendo."
+          "whatsNew": "Se cambi il men\u00f9 puoi aggiornare la lista della spesa gi\u00e0 creata: ci\u00f2 che \u00e8 stato preso resta segnato e, se ne serve di pi\u00f9, viene chiesta solo la differenza."
         }
       }
     }
@@ -71,7 +71,49 @@
   "packages": {
     "com.smartchef.app": [
       {
-        "added": 1797960587000,
+        "added": 1797963413000,
+        "apkName": "SmartChef-1.20.29-android.apk",
+        "hash": "dede2e47f7810dce39e62a92acf7f2427e2bdc2d713e108c0c356ca0dba085c8",
+        "hashType": "sha256",
+        "minSdkVersion": 24,
+        "nativecode": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "packageName": "com.smartchef.app",
+        "sig": "5a441bd50f8eb214870dc5188e6dfd89",
+        "signer": "da08d61580d673c7ceb1390e40f80bb71b156541870b5173c63fbb7441b68313",
+        "size": 17052118,
+        "targetSdkVersion": 36,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NETWORK_STATE",
+            null
+          ],
+          [
+            "android.permission.USE_BIOMETRIC",
+            null
+          ],
+          [
+            "android.permission.USE_FINGERPRINT",
+            null
+          ],
+          [
+            "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 109,
+        "versionName": "1.20.29"
+      },
+      {
+        "added": 1797963413000,
         "apkName": "SmartChef-1.20.28-android.apk",
         "hash": "627ed65cc4e695c0961ceb48e2b6a0e03fe4b78acfaa213b03fa0792b8fe0a0f",
         "hashType": "sha256",
@@ -113,7 +155,7 @@
         "versionName": "1.20.28"
       },
       {
-        "added": 1797960586000,
+        "added": 1797963413000,
         "apkName": "SmartChef-1.20.27-android.apk",
         "hash": "b45b0b543729d4927049c83c78d2e321fba4ed4827bb7bea8755e61aaa106640",
         "hashType": "sha256",
@@ -155,7 +197,7 @@
         "versionName": "1.20.27"
       },
       {
-        "added": 1797960586000,
+        "added": 1797963413000,
         "apkName": "SmartChef-1.20.26-android.apk",
         "hash": "bb9e0db95842430b0d2fe39c540fa9183a179c79bc88ecf17fecef3817085a60",
         "hashType": "sha256",
@@ -197,7 +239,7 @@
         "versionName": "1.20.26"
       },
       {
-        "added": 1797960586000,
+        "added": 1797963412000,
         "apkName": "SmartChef-1.20.25-android.apk",
         "hash": "0584fc896645fd319daf09962be08ba615db7491e2428b39a9fcc4e7ebc01294",
         "hashType": "sha256",
@@ -237,48 +279,6 @@
         ],
         "versionCode": 105,
         "versionName": "1.20.25"
-      },
-      {
-        "added": 1797960585000,
-        "apkName": "SmartChef-1.20.24-android.apk",
-        "hash": "1a368ff56f01d6574354778fd0d6d28a0111d0925dd7c9db4532fc4d5da1f8af",
-        "hashType": "sha256",
-        "minSdkVersion": 24,
-        "nativecode": [
-          "arm64-v8a",
-          "armeabi-v7a",
-          "x86",
-          "x86_64"
-        ],
-        "packageName": "com.smartchef.app",
-        "sig": "5a441bd50f8eb214870dc5188e6dfd89",
-        "signer": "da08d61580d673c7ceb1390e40f80bb71b156541870b5173c63fbb7441b68313",
-        "size": 17043830,
-        "targetSdkVersion": 36,
-        "uses-permission": [
-          [
-            "android.permission.INTERNET",
-            null
-          ],
-          [
-            "android.permission.ACCESS_NETWORK_STATE",
-            null
-          ],
-          [
-            "android.permission.USE_BIOMETRIC",
-            null
-          ],
-          [
-            "android.permission.USE_FINGERPRINT",
-            null
-          ],
-          [
-            "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
-            null
-          ]
-        ],
-        "versionCode": 104,
-        "versionName": "1.20.24"
       }
     ]
   }
