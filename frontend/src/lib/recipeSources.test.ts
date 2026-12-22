@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasSource, mergedSources, normalizeSourceUrl, parseSources, sourceLinks, unionSources } from './recipeSources';
+import { editedSourceUrl, hasSource, mergedSources, normalizeSourceUrl, parseSources, sourceLinks, unionSources } from './recipeSources';
 
 describe('parseSources', () => {
   it('reads JSON text and arrays, dropping empty entries', () => {
@@ -62,5 +62,27 @@ describe('sourceLinks', () => {
       source_url: 'https://a.it/zuppa',
       sources: [{ type: 'url', url: 'https://a.it/zuppa/' }, { type: 'book', label: 'Artusi' }, { type: 'video', url: 'https://v.it/1' }, { type: 'url', url: 'ftp://x' }],
     })).toEqual(['https://a.it/zuppa', 'https://v.it/1']);
+  });
+});
+
+describe('editedSourceUrl', () => {
+  const page = 'https://a.it/zuppa';
+  const before = [{ type: 'url', label: 'Ricetta originale', url: page }, { type: 'book', label: 'Artusi' }];
+
+  it('follows the imported link when its entry is changed', () => {
+    expect(editedSourceUrl(page, before, [{ type: 'url', label: 'Originale', url: 'https://a.it/zuppa-nuova' }, before[1]])).toBe('https://a.it/zuppa-nuova');
+  });
+
+  it('is cleared when that entry is removed or loses its link', () => {
+    expect(editedSourceUrl(page, before, [before[1]])).toBeNull();
+    expect(editedSourceUrl(page, before, [{ type: 'url', label: 'Originale', url: '' }, before[1]])).toBeNull();
+  });
+
+  it('stays when only other references or the label change', () => {
+    expect(editedSourceUrl(page, before, [{ ...before[0], label: 'Blog' }, { type: 'book', label: 'Artusi, p. 3' }])).toBe(page);
+  });
+
+  it('leaves alone a link the list never showed', () => {
+    expect(editedSourceUrl(page, [before[1]], [{ type: 'url', url: 'https://c.it' }])).toBe(page);
   });
 });

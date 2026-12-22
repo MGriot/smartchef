@@ -10,6 +10,7 @@ import RenderFaIcon from '../components/RenderFaIcon';
 import Autocomplete from '../components/Autocomplete';
 import type { StepIngredientAmount } from '../components/StepEditor';
 import StepFormCard from '../components/StepFormCard';
+import { parseSources } from '../lib/recipeSources';
 import RecipeSourcesEditor, { RecipeSourceEntry } from '../components/RecipeSourcesEditor';
 import ImageUrlInput from '../components/ImageUrlInput';
 import AutoTextarea from '../components/AutoTextarea';
@@ -653,7 +654,7 @@ const RecipeCreate: React.FC = () => {
         yieldUnitId: d.yield_unit_id || undefined,
         coverImageUrl: d.cover_image_url || null,
         sourceUrl: d.source_url || null,
-        sources: d.sources || [],
+        sources: parseSources(d.sources),
         isComponent: d.is_component || false,
         languageCode: d.language_code || contentLang || undefined,
         translations: d.translations || [],

@@ -75,6 +75,19 @@ export function sourceUrlAsEntry(url: unknown): RecipeSource[] {
   return typeof url === 'string' && url.trim() ? [{ type: 'url', url: url.trim() }] : [];
 }
 
+/** The import link to save once the references were edited: an import lists
+ *  its page there too, so changing or removing that entry must not leave the
+ *  old address behind (it is printed, and merges bring it back). A link that
+ *  was never in the list is not the editor's to touch. */
+export function editedSourceUrl(sourceUrl: string | null | undefined, before: unknown, after: unknown): string | null {
+  const [origin] = sourceUrlAsEntry(sourceUrl);
+  if (!origin) return null;
+  const was = parseSources(before);
+  const now = parseSources(after);
+  if (!hasSource(was, origin) || hasSource(now, origin)) return origin.url!;
+  return now.find((s) => s.type === 'url' && s.url && !hasSource(was, s))?.url ?? null;
+}
+
 /** What a merge leaves on the kept recipe: its own references first, then
  *  everything the duplicate had, including the page each was imported from. */
 export function mergedSources(
