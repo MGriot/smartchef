@@ -1,0 +1,1 @@
+Se cambi il menù puoi aggiornare la lista della spesa già creata: ciò che è stato preso resta segnato e, se ne serve di più, viene chiesta solo la differenza.

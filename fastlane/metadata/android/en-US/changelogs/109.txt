@@ -1,0 +1,1 @@
+When a menu changes you can update the shopping list made from it: what was taken stays ticked and, if more is needed, only the difference is added.
