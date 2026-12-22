@@ -14,7 +14,7 @@
       }
     },
     "address": "https://mgriot.github.io/smartchef/fdroid-repo/repo",
-    "timestamp": 1797887548000,
+    "timestamp": 1797933120000,
     "categories": {
       "Recipe Manager": {
         "name": {
@@ -31,14 +31,14 @@
   "packages": {
     "com.smartchef.app": {
       "metadata": {
-        "added": 1797887542000,
+        "added": 1797933114000,
         "categories": [
           "Recipe Manager",
           "Shopping List"
         ],
         "changelog": "https://github.com/MGriot/smartchef/releases",
         "issueTracker": "https://github.com/MGriot/smartchef/issues",
-        "lastUpdated": 1797887544000,
+        "lastUpdated": 1797933115000,
         "license": "MIT",
         "sourceCode": "https://github.com/MGriot/smartchef",
         "screenshots": {
@@ -157,8 +157,57 @@
         "preferredSigner": "da08d61580d673c7ceb1390e40f80bb71b156541870b5173c63fbb7441b68313"
       },
       "versions": {
+        "bb9e0db95842430b0d2fe39c540fa9183a179c79bc88ecf17fecef3817085a60": {
+          "added": 1797933115000,
+          "file": {
+            "name": "/SmartChef-1.20.26-android.apk",
+            "sha256": "bb9e0db95842430b0d2fe39c540fa9183a179c79bc88ecf17fecef3817085a60",
+            "size": 17048022
+          },
+          "manifest": {
+            "nativecode": [
+              "arm64-v8a",
+              "armeabi-v7a",
+              "x86",
+              "x86_64"
+            ],
+            "versionName": "1.20.26",
+            "versionCode": 106,
+            "usesSdk": {
+              "minSdkVersion": 24,
+              "targetSdkVersion": 36
+            },
+            "signer": {
+              "sha256": [
+                "da08d61580d673c7ceb1390e40f80bb71b156541870b5173c63fbb7441b68313"
+              ]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.INTERNET"
+              },
+              {
+                "name": "android.permission.ACCESS_NETWORK_STATE"
+              },
+              {
+                "name": "android.permission.USE_BIOMETRIC"
+              },
+              {
+                "name": "android.permission.USE_FINGERPRINT"
+              },
+              {
+                "name": "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+              }
+            ]
+          },
+          "antiFeatures": {
+            "NonFreeNet": {
+              "en-US": "Recipe maps load tiles from Esri. Optional AI features can use Anthropic, Google Gemini or OpenAI, and optional sync can use Dropbox."
+            }
+          }
+        },
         "0584fc896645fd319daf09962be08ba615db7491e2428b39a9fcc4e7ebc01294": {
-          "added": 1797887544000,
+          "added": 1797933115000,
           "file": {
             "name": "/SmartChef-1.20.25-android.apk",
             "sha256": "0584fc896645fd319daf09962be08ba615db7491e2428b39a9fcc4e7ebc01294",
@@ -207,7 +256,7 @@
           }
         },
         "1a368ff56f01d6574354778fd0d6d28a0111d0925dd7c9db4532fc4d5da1f8af": {
-          "added": 1797887543000,
+          "added": 1797933115000,
           "file": {
             "name": "/SmartChef-1.20.24-android.apk",
             "sha256": "1a368ff56f01d6574354778fd0d6d28a0111d0925dd7c9db4532fc4d5da1f8af",
@@ -256,7 +305,7 @@
           }
         },
         "8d0948cedfe9ce0e5a3260f80cbe0e8577121314a2cf180e37eb34a52daec780": {
-          "added": 1797887543000,
+          "added": 1797933114000,
           "file": {
             "name": "/SmartChef-1.20.23-android.apk",
             "sha256": "8d0948cedfe9ce0e5a3260f80cbe0e8577121314a2cf180e37eb34a52daec780",
@@ -305,7 +354,7 @@
           }
         },
         "1b205a308b9771e0297a8150b59de8ba54b73ac604deb2953e506ecfd1a90418": {
-          "added": 1797887543000,
+          "added": 1797933114000,
           "file": {
             "name": "/SmartChef-1.20.22-android.apk",
             "sha256": "1b205a308b9771e0297a8150b59de8ba54b73ac604deb2953e506ecfd1a90418",
@@ -320,55 +369,6 @@
             ],
             "versionName": "1.20.22",
             "versionCode": 102,
-            "usesSdk": {
-              "minSdkVersion": 24,
-              "targetSdkVersion": 36
-            },
-            "signer": {
-              "sha256": [
-                "da08d61580d673c7ceb1390e40f80bb71b156541870b5173c63fbb7441b68313"
-              ]
-            },
-            "usesPermission": [
-              {
-                "name": "android.permission.INTERNET"
-              },
-              {
-                "name": "android.permission.ACCESS_NETWORK_STATE"
-              },
-              {
-                "name": "android.permission.USE_BIOMETRIC"
-              },
-              {
-                "name": "android.permission.USE_FINGERPRINT"
-              },
-              {
-                "name": "com.smartchef.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
-              }
-            ]
-          },
-          "antiFeatures": {
-            "NonFreeNet": {
-              "en-US": "Recipe maps load tiles from Esri. Optional AI features can use Anthropic, Google Gemini or OpenAI, and optional sync can use Dropbox."
-            }
-          }
-        },
-        "b390e8dfbd3d75a7d39619079652ea835b7be370c529a48ab4b308ddf5bdf8ed": {
-          "added": 1797887542000,
-          "file": {
-            "name": "/SmartChef-1.20.21-android.apk",
-            "sha256": "b390e8dfbd3d75a7d39619079652ea835b7be370c529a48ab4b308ddf5bdf8ed",
-            "size": 16996852
-          },
-          "manifest": {
-            "nativecode": [
-              "arm64-v8a",
-              "armeabi-v7a",
-              "x86",
-              "x86_64"
-            ],
-            "versionName": "1.20.21",
-            "versionCode": 101,
             "usesSdk": {
               "minSdkVersion": 24,
               "targetSdkVersion": 36
