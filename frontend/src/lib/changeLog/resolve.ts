@@ -21,7 +21,9 @@
 // only grows (LARGEST_WINS_FIELDS): there the larger value wins, not the
 // newer one, which every device also agrees on in any order. And two people
 // ticking the same item of a shared shopping list is not one either: the
-// newest tick stands (NEWEST_WINS_TYPES). Pure.
+// newest tick stands (NEWEST_WINS_TYPES) — but a tick made without knowing
+// that someone was updating the list beats that update, whichever is newer,
+// or what is already in the basket would be asked for again. Pure.
 // ════════════════════════════════════════════════════════════════════════
 
 import { compareHlc } from './hlc';
@@ -30,6 +32,8 @@ import { LARGEST_WINS_FIELDS, isLarger } from '../mergeNormalize';
 
 /** Entities whose concurrent edits are never put to the user. */
 const NEWEST_WINS_TYPES = new Set(['shopping_list']);
+
+const isTicked = (value: unknown) => !!(value as { is_checked?: unknown } | null)?.is_checked;
 
 /** What this device last recorded for one path, and who wrote it. */
 export interface PathState {
@@ -68,11 +72,14 @@ export function decide(local: PathState | undefined, incoming: IncomingChange, s
     return isLarger(incoming.value, local.value) ? { action: 'apply', concurrent: false } : { action: 'ignore' };
   }
   const info = pathInfo(incoming.path);
-  const concurrent = info.kind !== 'member'
-    && !NEWEST_WINS_TYPES.has(incoming.entityType)
+  const unseen = info.kind !== 'member'
     && local.device !== incoming.device
     && (seen[local.device] ?? 0) < local.seq
     && !pathValuesEqual(incoming.path, local.value, incoming.value);
+  if (unseen && incoming.entityType === 'shopping_list' && info.kind === 'keyed' && isTicked(local.value) !== isTicked(incoming.value)) {
+    return isTicked(incoming.value) ? { action: 'apply', concurrent: false } : { action: 'ignore' };
+  }
+  const concurrent = unseen && !NEWEST_WINS_TYPES.has(incoming.entityType);
   if (order > 0) return { action: 'apply', concurrent };
   return concurrent ? { action: 'keep', concurrent: true } : { action: 'ignore' };
 }

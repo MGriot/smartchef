@@ -144,6 +144,8 @@ The new engine carries more than the classic one: since v1.20 it also syncs the 
 
 **Shopping together.** An open shopping list syncs about every 15 seconds and shortly after each tick, so two people in the same shop see what the other has taken, and who took it. This small cycle carries only the change log, not photos. Without a connection the ticks wait and go out when it returns. Every device needs v1.20.26 or later: an older one still ticks items, but drops the names.
 
+**Updating a list from its menu.** "Update from the menu" recalculates the rows still to buy. Ticked rows keep their amount and who took them; if the menu now needs more of one, a new row asks for the difference. When one person ticks a row while another, not yet synced, updates the list, the tick wins whichever change is newer (`lib/changeLog/resolve.ts`). That rule needs v1.20.29 on every device.
+
 **Syncing by hand.** On a touch screen, pull any page down from its top and let go. *Account → Sync now* does the same.
 
 Conflicts follow the same rules in both: the newest edit to a field wins, and with the **Ask me** policy a field changed on two devices that had not seen each other's edit waits in *Needs your attention*.

@@ -42,6 +42,16 @@ describe('decide', () => {
     expect(decide(local(5, 10, 'A', 5), at(null, 20), {})).toEqual({ action: 'ignore' });
   });
 
+  it('a tick made without seeing an update of the list survives it, whichever is newer', () => {
+    const item = (is_checked: number, total_quantity: number) => ({ id: 'i', is_checked, total_quantity });
+    const at = (value: unknown, ms: number) => ({ ...incoming('items{}i', value, ms), entityType: 'shopping_list' });
+    expect(decide(local(item(0, 300), 20, 'A', 5), at(item(1, 200), 10), {})).toEqual({ action: 'apply', concurrent: false });
+    expect(decide(local(item(1, 200), 10, 'A', 5), at(item(0, 300), 20), {})).toEqual({ action: 'ignore' });
+    expect(decide(local(item(1, 200), 10, 'A', 5), at(null, 20), {})).toEqual({ action: 'ignore' });
+    // Put back on purpose, having seen the tick.
+    expect(decide(local(item(1, 200), 10, 'A', 5), at(item(0, 200), 20), { A: 5 })).toEqual({ action: 'apply', concurrent: false });
+  });
+
   it('does not flag a successive edit by the same device', () => {
     const l: PathState = { value: 'Pane', hlc: stamp(5, 'B'), device: 'B', seq: 1 };
     expect(decide(l, incoming('title', 'Pagnotta', 10, 2), {})).toEqual({ action: 'apply', concurrent: false });

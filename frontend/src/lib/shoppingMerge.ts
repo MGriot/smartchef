@@ -113,3 +113,101 @@ export function mergeAmounts(
   }
   return { totalQuantity: null, quantityText: [...written, ...loose].join(' + '), unitId: null };
 }
+
+// ── Bringing a list up to date ──────────────────────────────────────────
+
+export interface NeededLine<S> { line: MergeInput; source: S }
+
+export interface ListRow<S> extends MergedAmount { id: string; isChecked: boolean; sources: S[] }
+
+export interface RowChanges<S> {
+  /** Ticked rows with the recipes each now serves. Their amount stays: it is
+   *  what was taken. */
+  taken: Array<{ id: string; sources: S[] }>;
+  /** What is left to buy; `id` is null when it needs a new row. */
+  open: (MergedAmount & { id: string | null; sources: S[] }) | null;
+  removed: string[];
+}
+
+/** Fits one ingredient's rows to what the recipes ask for now. What was
+ *  already taken counts towards it, so only the difference is left to buy. */
+export function updateRows<S extends { recipeId: string; quantity: number; unitSymbol: string }>(
+  rows: ListRow<S>[],
+  needed: NeededLine<S>[],
+  densityGPerMl: number | null | undefined,
+  format: (quantity: number, unitSymbol: string) => string,
+): RowChanges<S> {
+  const ticked = rows.filter((r) => r.isChecked);
+  const [reused, ...spare] = rows.filter((r) => !r.isChecked);
+  const taken = ticked.map((r) => ({ id: r.id, sources: [] as S[] }));
+  const whole = mergeAmounts(needed.map((n) => n.line), densityGPerMl, format);
+  const unit = whole.unitId || null;
+
+  // Recipe by recipe: what the ticked rows were taken for, and what is new.
+  const key = (s: S) => `${s.recipeId} ${s.unitSymbol}`;
+  const cover = ticked.map((r) => {
+    const byKey = new Map<string, number>();
+    for (const s of r.sources) byKey.set(key(s), (byKey.get(key(s)) ?? 0) + s.quantity);
+    return byKey;
+  });
+  const part = (n: NeededLine<S>, quantity: number): NeededLine<S> =>
+    ({ line: { ...n.line, quantity }, source: { ...n.source, quantity } });
+  const isNothing = (quantity: number, of: number) => quantity <= of * 0.001;
+
+  let missing: NeededLine<S>[] = [];
+  for (const n of needed) {
+    const { quantity } = n.line;
+    const k = key(n.source);
+    if (!(quantity > 0) || TO_TASTE.test(n.line.unitSymbol.trim())) {
+      // Without a number there is nothing to subtract: taken is taken,
+      // unless it is spelled out ("8 slices") for a recipe added since.
+      const row = cover.findIndex((c) => c.has(k));
+      const text = (n.line.quantityText ?? '').trim();
+      if (ticked.length && (row >= 0 || !text || TO_TASTE.test(text))) taken[Math.max(row, 0)].sources.push(n.source);
+      else missing.push(n);
+      continue;
+    }
+    let left = quantity;
+    cover.forEach((c, i) => {
+      const used = Math.min(left, c.get(k) ?? 0);
+      if (!(used > 0)) return;
+      c.set(k, c.get(k)! - used);
+      left -= used;
+      taken[i].sources.push(part(n, used).source);
+    });
+    if (!isNothing(left, quantity)) missing.push(part(n, left));
+  }
+
+  // Taken for a recipe that has since left the menu still counts, as long as
+  // both amounts are plain numbers in one unit.
+  let toBuy: number | null = null;
+  const plain = (a: MergedAmount) => a.totalQuantity != null && !a.quantityText && (a.unitId || null) === unit;
+  if (ticked.length && missing.length) {
+    if (plain(whole) && ticked.every(plain)) {
+      toBuy = whole.totalQuantity! - ticked.reduce((acc, r) => acc + r.totalQuantity!, 0);
+      const covered = isNothing(toBuy, whole.totalQuantity!);
+      const alike = missing.every((m) => (m.line.unitId || null) === unit);
+      let surplus = covered ? Infinity : alike ? missing.reduce((acc, m) => acc + m.line.quantity, 0) - toBuy : 0;
+      missing = missing.flatMap((m) => {
+        const used = Math.max(0, Math.min(m.line.quantity, surplus));
+        surplus -= used;
+        if (used > 0) taken[0].sources.push(part(m, used).source);
+        const left = m.line.quantity - used;
+        return isNothing(left, m.line.quantity) ? [] : [part(m, left)];
+      });
+    } else if (whole.quantityText && ticked.some((r) => r.quantityText === whole.quantityText)) {
+      taken[0].sources.push(...missing.map((m) => m.source));
+      missing = [];
+    }
+  }
+
+  if (!missing.length) return { taken, open: null, removed: [reused, ...spare].filter(Boolean).map((r) => r.id) };
+  const amount = toBuy != null
+    ? { totalQuantity: toBuy, quantityText: null, unitId: whole.unitId }
+    : mergeAmounts(missing.map((m) => m.line), densityGPerMl, format);
+  return {
+    taken,
+    open: { ...amount, id: reused?.id ?? null, sources: missing.map((m) => m.source) },
+    removed: spare.map((r) => r.id),
+  };
+}

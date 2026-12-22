@@ -205,6 +205,53 @@ describe('sync v2 change log between two devices', () => {
     expect(await m.log.recordEntityChange('recipe', 'r2', onB, 'B')).toBe(0);
   });
 
+  it.each(['ticked first', 'updated first'])('keeps what one person takes while another updates the list (%s)', async (order) => {
+    const record = async (m: DeviceCtx) => {
+      const { readShoppingListItems } = await import('./syncExtras.local');
+      const row = (await m.db.queryOne<Record<string, unknown>>(`SELECT * FROM shopping_lists WHERE id = 'l1'`))!;
+      await m.log.recordEntityChange('shopping_list', 'l1', { ...row, items: await readShoppingListItems('l1') }, current.name);
+    };
+    const items = (m: DeviceCtx) => m.db.query(`SELECT id, total_quantity, is_checked, checked_by FROM shopping_list_items ORDER BY id`);
+
+    let m = await on(A);
+    await m.db.query(`INSERT INTO shopping_lists (id, name) VALUES ('l1', 'Spesa')`);
+    for (const id of ['flour', 'milk', 'rum']) await m.db.query(`INSERT INTO shopping_list_items (id, shopping_list_id, total_quantity) VALUES ($1, 'l1', 200)`, [id]);
+    await record(m);
+    const first = await m.log.buildSegment('A');
+    m = await on(B);
+    await m.log.applySegment(first, { device: 'B', policy: 'ask' });
+
+    // A, offline in the shop, takes flour and rum. B's menu now wants more
+    // flour and milk, and no rum.
+    const tick = async () => {
+      m = await on(A);
+      await m.db.query(`UPDATE shopping_list_items SET is_checked = 1, checked_by = 'Luca' WHERE id IN ('flour', 'rum')`);
+      await record(m);
+      return m.log.buildSegment('A', lastSeq(first));
+    };
+    const update = async () => {
+      m = await on(B);
+      await m.db.query(`UPDATE shopping_list_items SET total_quantity = 300 WHERE id IN ('flour', 'milk')`);
+      await m.db.query(`DELETE FROM shopping_list_items WHERE id = 'rum'`);
+      await record(m);
+      return m.log.buildSegment('B');
+    };
+    let ticked; let updated;
+    if (order === 'ticked first') { ticked = await tick(); updated = await update(); } else { updated = await update(); ticked = await tick(); }
+
+    const expected = [
+      { id: 'flour', total_quantity: 200, is_checked: 1, checked_by: 'Luca' },
+      { id: 'milk', total_quantity: 300, is_checked: 0, checked_by: null },
+      { id: 'rum', total_quantity: 200, is_checked: 1, checked_by: 'Luca' },
+    ];
+    m = await on(A);
+    expect(await m.log.applySegment(updated, { device: 'A', policy: 'ask' })).toMatchObject({ conflicts: 0, failed: [] });
+    expect((await items(m)).map((r) => ({ ...r }))).toEqual(expected);
+    m = await on(B);
+    expect(await m.log.applySegment(ticked, { device: 'B', policy: 'ask' })).toMatchObject({ conflicts: 0, failed: [] });
+    expect((await items(m)).map((r) => ({ ...r }))).toEqual(expected);
+  });
+
   it('a delete travels as a field like any other', async () => {
     const first = await shareRecipe('ask');
     let m = await on(A);

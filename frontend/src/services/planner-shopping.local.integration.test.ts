@@ -351,6 +351,34 @@ describe('standalone menus', () => {
     expect(list.items.find((i) => i.ingredientName === 'Tomato')?.totalQuantity).toBe(300);
   });
 
+  it('follows the menu when it changes, keeping what was taken', async () => {
+    await (await import('../db/local')).initLocalSchema();
+    const { mainId, otherId } = await seed();
+    const { dispatchLocal } = await import('./localRouter');
+    type List = { id: string; items: Array<{ id: string; ingredientName?: string; totalQuantity?: number; isChecked: boolean; checkedBy?: string }> };
+    const post = async (path: string, body?: unknown) => (await dispatchLocal(path, { method: 'POST', body: JSON.stringify(body ?? {}) }))!;
+    const rows = (l: List) => l.items.map((i) => [i.ingredientName, i.totalQuantity, i.isChecked]);
+
+    const menu = (await post('/api/menus', { name: 'Week 1', weekStart: '2026-09-07' })).data as { id: string };
+    await post(`/api/menus/${menu.id}/items`, { recipeId: otherId, dayOfWeek: 1, servings: 4 });
+    const list = (await post('/api/shopping/generate', { menuId: menu.id, listName: 'L' })).data as List;
+    expect(rows(list)).toEqual([['Tomato', 100, false]]);
+    await dispatchLocal(`/api/shopping/${list.id}/items/${list.items[0].id}/check`, { method: 'PATCH', body: JSON.stringify({ checked: true }) });
+
+    await post(`/api/menus/${menu.id}/items`, { recipeId: mainId, dayOfWeek: 2, servings: 4 });
+    const updated = (await post(`/api/shopping/${list.id}/update`)).data as List;
+    expect(rows(updated)).toHaveLength(3);
+    expect(rows(updated)).toEqual(expect.arrayContaining([['Basil', 10, false], ['Tomato', 100, true], ['Tomato', 200, false]]));
+    expect(updated.items.find((i) => i.isChecked)).toMatchObject({ id: list.items[0].id, checkedBy: 'Matteo' });
+
+    const again = (await post(`/api/shopping/${list.id}/update`)).data as List;
+    expect(again.items).toEqual(updated.items);
+
+    await dispatchLocal(`/api/menus/${menu.id}`, { method: 'DELETE' });
+    expect((await post(`/api/shopping/${list.id}/update`)).status).toBe(400);
+    expect(((await dispatchLocal(`/api/shopping/${list.id}`))!.data as List).items).toEqual(updated.items);
+  });
+
   it('refuses to generate from a menu with nothing planned in it', async () => {
     await (await import('../db/local')).initLocalSchema();
     const { dispatchLocal } = await import('./localRouter');

@@ -42,8 +42,8 @@ const OPEN_LIST_KEY = 'smartchef.shopping.openList';
 
 /** One line of the open list: tick, name, a note under it, amount. A ticked
  *  one says who took it instead of what it is for. */
-function ItemRow({ item, name, quantity, note, onToggle }: {
-  item: ShoppingListItem; name: string; quantity: string; note?: string; onToggle: (checked: boolean) => void;
+function ItemRow({ item, name, quantity, note, notNeeded, onToggle }: {
+  item: ShoppingListItem; name: string; quantity: string; note?: string; notNeeded?: boolean; onToggle: (checked: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   return (
@@ -65,6 +65,9 @@ function ItemRow({ item, name, quantity, note, onToggle }: {
           </p>
         ) : note && (
           <p className={`text-[11px] text-zinc-400 dark:text-zinc-500 font-medium truncate ${item.isChecked ? 'opacity-40' : ''}`}>{note}</p>
+        )}
+        {item.isChecked && notNeeded && (
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">{t('shopping.notNeeded')}</p>
         )}
       </div>
       <span className={`text-sm text-zinc-500 dark:text-zinc-400 font-semibold tabular-nums shrink-0 ${item.isChecked ? 'opacity-40' : ''}`}>{quantity}</span>
@@ -100,6 +103,9 @@ export default function ShoppingList() {
   // missing offline route read as "the button does nothing" instead of as
   // an error. Anything that stops a list being generated says so here.
   const [error, setError] = useState<string | null>(null);
+  const [updating, setUpdating] = useState(false);
+  /** What the last update from the menu did, until the list is left. */
+  const [updateNote, setUpdateNote] = useState<string | null>(null);
   const { exportFile, sheet: exportSheet } = useFileExport();
 
   const fetchMenus = async () => {
@@ -133,6 +139,8 @@ export default function ShoppingList() {
       if (activeList) sessionStorage.setItem(OPEN_LIST_KEY, activeList.id);
       else sessionStorage.removeItem(OPEN_LIST_KEY);
     } catch { /* ignore */ }
+    setUpdateNote(null);
+    setError(null);
   }, [activeList?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -273,6 +281,38 @@ export default function ShoppingList() {
     }
   };
 
+  const handleUpdateFromMenu = async () => {
+    if (!activeList) return;
+    setUpdating(true);
+    setError(null);
+    setUpdateNote(null);
+    // Counted as a tick: a refresh already on its way holds the old list.
+    ticks.current.made += 1;
+    try {
+      const res = await apiFetch(`/api/shopping/${activeList.id}/update${langQuery}`, { method: 'POST' });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(typeof json.error === 'string' ? json.error : t('shopping.updateFailed'));
+        return;
+      }
+      const after: ShoppingListDetail = json.data;
+      const before = new Map(activeList.items.map(i => [i.id, formatQty(i)]));
+      const added = after.items.filter(i => !before.has(i.id)).length;
+      const changed = after.items.filter(i => before.has(i.id) && before.get(i.id) !== formatQty(i)).length;
+      const removed = before.size - (after.items.length - added);
+      setActiveList((open) => (open?.id === after.id ? after : open));
+      setUpdateNote(added || changed || removed ? t('shopping.updated', { added, changed, removed }) : t('shopping.upToDate'));
+      void fetchPastLists();
+      sendTickSoon();
+    } catch (err) {
+      console.error('Shopping list update failed:', err);
+      setError(t('shopping.updateFailed'));
+    } finally {
+      ticks.current.saved += 1;
+      setUpdating(false);
+    }
+  };
+
   const handleDeleteList = async () => {
     if (!activeList) return;
     if (!window.confirm(t('shopping.confirmDelete', { name: activeList.name }))) return;
@@ -314,6 +354,11 @@ export default function ShoppingList() {
     if (!activeList) return { checked: 0, total: 0 };
     return { checked: activeList.items.filter(i => i.isChecked).length, total: activeList.items.length };
   }, [activeList]);
+
+  /** Taken, but no recipe of the menu asks for it any more. */
+  const neededIds = useMemo(
+    () => new Set(activeList?.items.filter(i => i.sourceDetails.length > 0).map(i => i.ingredientId)), [activeList],
+  );
 
   const byRecipe = useMemo(() => {
     if (!activeList) return [];
@@ -457,12 +502,22 @@ export default function ShoppingList() {
           </>
         ) : (
           <div>
-            <div className="flex items-center justify-between mb-2 no-print">
+            <div className="flex flex-wrap items-center justify-between gap-y-2 mb-2 no-print">
               <button onClick={() => setActiveList(null)} className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400 hover:text-primary transition-colors text-sm font-bold">
                 <span className="material-symbols-outlined text-lg">arrow_back</span>
                 {t('common.back')}
               </button>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                {menus.some(m => m.id === activeList.menuId) && (
+                  <button
+                    onClick={handleUpdateFromMenu}
+                    disabled={updating}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-primary/10 text-primary rounded-full text-xs font-bold hover:bg-primary/20 transition-colors disabled:opacity-40"
+                  >
+                    <span className="material-symbols-outlined text-sm">sync</span>
+                    {updating ? t('shopping.updating') : t('shopping.updateFromMenu')}
+                  </button>
+                )}
                 <button
                   onClick={handleExportList}
                   className="flex items-center gap-1.5 px-4 py-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 rounded-full text-xs font-bold hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
@@ -490,6 +545,9 @@ export default function ShoppingList() {
               <p className="no-print mb-4 px-5 py-3 bg-red-50 dark:bg-red-950/30 border border-red-100 dark:border-red-900/50 rounded-2xl text-sm font-medium text-red-600 dark:text-red-400">
                 {error}
               </p>
+            )}
+            {updateNote && (
+              <p role="status" className="no-print mb-4 px-5 py-3 bg-primary/10 rounded-2xl text-sm font-medium text-primary">{updateNote}</p>
             )}
             <h1 className="text-4xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight mb-4">{activeList.name}</h1>
 
@@ -548,6 +606,7 @@ export default function ShoppingList() {
                             note={item.sourceDetails.length > 0
                               ? `${t('shopping.usedIn')} ${[...new Set(item.sourceDetails.map(s => s.recipeTitle))].join(', ')}`
                               : undefined}
+                            notNeeded={!!activeList.menuId && !neededIds.has(item.ingredientId)}
                             onToggle={(checked) => handleToggleCheck(item.id, checked)}
                           />
                         ))}
