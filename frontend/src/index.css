@@ -649,10 +649,12 @@
    the dish as the loudest line, its description and the paired drink in
    italics under it. System serifs only, so nothing extra ships. */
 .menu-card {
-  max-width: 150mm;
+  /* Smaller text keeps the column's width instead of narrowing with it. */
+  max-width: calc(150mm / var(--print-scale, 1));
   margin: 0 auto !important;
-  padding-top: 4mm;
+  padding-top: calc(4mm * var(--print-gap, 1));
   text-align: center;
+  line-height: calc(1.25 + 0.25 * var(--print-gap, 1));
   color: #1c1917;
   font-family: Georgia, 'Times New Roman', 'Noto Serif', serif;
 }
@@ -685,7 +687,7 @@
 
 .menu-card-intro {
   margin: 4mm auto 0;
-  max-width: 120mm;
+  max-width: calc(120mm / var(--print-scale, 1));
   font-size: 10.5pt;
   font-style: italic;
   color: #57534e;
@@ -694,18 +696,18 @@
 
 .menu-card-rule {
   width: 24mm;
-  margin: 7mm auto;
+  margin: calc(7mm * var(--print-gap, 1)) auto;
   border-top: 0.5pt solid #a8a29e;
 }
 
 .menu-card-course {
-  margin-bottom: 8mm;
+  margin-bottom: calc(8mm * var(--print-gap, 1));
   break-inside: avoid;
   page-break-inside: avoid;
 }
 
 .menu-card-meal {
-  margin-bottom: 5mm;
+  margin-bottom: calc(5mm * var(--print-gap, 1));
   font-size: 12pt;
   break-after: avoid;
   page-break-after: avoid;
@@ -713,7 +715,7 @@
 
 .menu-card-course-name {
   font-family: inherit;
-  margin-bottom: 2.5mm;
+  margin-bottom: calc(2.5mm * var(--print-gap, 1));
   font-size: 9pt;
   font-weight: 400;
   letter-spacing: 0.24em;
@@ -724,7 +726,7 @@
 }
 
 .menu-card-dish + .menu-card-dish {
-  margin-top: 3mm;
+  margin-top: calc(3mm * var(--print-gap, 1));
 }
 
 .menu-card-dish-name {
@@ -741,7 +743,7 @@
 }
 
 .menu-card-drink {
-  margin-top: 3mm;
+  margin-top: calc(3mm * var(--print-gap, 1));
   font-size: 10.5pt;
   line-height: 1.4;
   color: #7f1d1d;
@@ -775,6 +777,13 @@
     margin: 0 !important;
     padding: 0 !important;
     border-radius: 0 !important;
+  }
+}
+
+/* "All on one page": the preview shows the whole page being filled. */
+@media screen and (min-width: 640px) {
+  .print-sheet-one-page {
+    min-height: var(--sheet-height);
   }
 }
 

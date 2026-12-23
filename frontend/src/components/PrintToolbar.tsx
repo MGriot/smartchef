@@ -12,12 +12,14 @@ const isAndroidApp = () => Capacitor.isNativePlatform() && Capacitor.getPlatform
  *  report, the menu card and the weekly plan so all three behave the same.
  *  Wrapped in `no-print`, so none of it reaches the paper. */
 export default function PrintToolbar({
-  title, onBack, paper, onPaperChange, maxWidth, children, preparing = false, disabled = false,
+  title, onBack, paper, papers = PAPER_SIZES, onPaperChange, maxWidth, children, preparing = false, disabled = false,
   onPrint, onSavePdf, error, savedTo,
 }: {
   title: string;
   onBack: () => void;
   paper: PaperSize;
+  /** The sizes offered; the menus add A5. */
+  papers?: PaperSize[];
   onPaperChange: (paper: PaperSize) => void;
   /** CSS width the bar's content is centred in — the sheet's own width. */
   maxWidth: string;
@@ -53,7 +55,7 @@ export default function PrintToolbar({
         <div className="flex items-center gap-2" role="group" aria-label={t('print.paper.label')}>
           <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400 dark:text-zinc-500">{t('print.paper.label')}</span>
           <div className="flex bg-zinc-100 dark:bg-zinc-800 rounded-lg p-0.5">
-            {PAPER_SIZES.map((size) => (
+            {papers.map((size) => (
               <button
                 key={size}
                 type="button"
@@ -65,7 +67,7 @@ export default function PrintToolbar({
                     : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300'
                 }`}
               >
-                {size === 'A4' ? t('print.paper.a4') : t('print.paper.letter')}
+                {size === 'Letter' ? t('print.paper.letter') : size}
               </button>
             ))}
           </div>

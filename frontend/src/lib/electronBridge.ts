@@ -23,7 +23,7 @@ export interface ElectronSaveOptions {
 }
 
 export interface ElectronPrintToPdfOptions {
-  pageSize?: 'A4' | 'Letter';
+  pageSize?: 'A4' | 'A5' | 'Letter';
   /** Rotates the page — the weekly plan prints as a landscape grid. */
   landscape?: boolean;
   /** printToPDF's footer HTML — `<span class="pageNumber">` and

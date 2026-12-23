@@ -1528,7 +1528,6 @@
     },
     "paper": {
       "label": "Carta",
-      "a4": "A4",
       "letter": "Letter"
     },
     "menu": {
@@ -1536,7 +1535,13 @@
       "loadFailed": "Impossibile caricare questo menù.",
       "showNotes": "Note dei piatti",
       "showDrinks": "Bevande",
-      "pairedWith": "In abbinamento"
+      "pairedWith": "In abbinamento",
+      "textSize": "Testo",
+      "textSmaller": "Testo più piccolo",
+      "textLarger": "Testo più grande",
+      "onePage": "Tutto in una pagina",
+      "tinyText": "Il testo è molto piccolo: prova un foglio più grande o nascondi le note.",
+      "doesNotFit": "Il menù è troppo lungo per una sola pagina: prova un foglio più grande o nascondi le note."
     },
     "week": {
       "pageTitle": "Stampa piano settimanale",

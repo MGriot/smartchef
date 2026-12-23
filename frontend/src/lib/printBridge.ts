@@ -8,11 +8,13 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { PaperSize } from './paperSize';
 
 export interface SmartChefPrintPlugin {
   /** Opens the system print dialog for the page currently on screen.
-   *  Resolves once the dialog is showing, not when the job completes. */
-  print(opts: { jobName: string }): Promise<void>;
+   *  Resolves once the dialog is showing, not when the job completes.
+   *  The dialog opens on `pageSize`; without it, on the printer's default. */
+  print(opts: { jobName: string; pageSize?: PaperSize; landscape?: boolean }): Promise<void>;
 }
 
 export const SmartChefPrint = registerPlugin<SmartChefPrintPlugin>('SmartChefPrint');

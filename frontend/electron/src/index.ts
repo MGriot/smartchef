@@ -220,7 +220,7 @@ ipcMain.handle('smartchef-save-file', async (event, suggestedName: string, conte
 // Margins are in inches (printToPDF's unit since Electron 21), the extra
 // bottom room is where that footer goes.
 interface PrintToPdfOptions {
-  pageSize?: 'A4' | 'Letter';
+  pageSize?: 'A4' | 'A5' | 'Letter';
   landscape?: boolean;
   footerTemplate?: string;
   dialogTitle?: string;
