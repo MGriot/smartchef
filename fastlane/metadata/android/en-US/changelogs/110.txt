@@ -1,0 +1,1 @@
+Printing menus: choose the text size, A5 paper and "All on one page", which fits the menu on a single sheet.

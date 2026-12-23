@@ -1,0 +1,1 @@
+Stampa dei menù: scegli la dimensione del testo, il formato A5 e "Tutto in una pagina", che adatta il menù a un solo foglio.
