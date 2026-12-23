@@ -14,10 +14,13 @@
 
 import { useEffect } from 'react';
 
-export type PaperSize = 'A4' | 'Letter';
+export type PaperSize = 'A4' | 'A5' | 'Letter';
 export type Orientation = 'portrait' | 'landscape';
 
 export const PAPER_SIZES: PaperSize[] = ['A4', 'Letter'];
+
+/** The menus also come in A5, a card for the table. */
+export const MENU_PAPER_SIZES: PaperSize[] = ['A4', 'A5', 'Letter'];
 
 /** The @page margin, in mm. Matches index.css's print @page and Electron's
  *  0.55in PDF margin closely enough that the preview and the PDF agree. */
@@ -27,6 +30,7 @@ const PAPER_KEY = 'smartchef.print.paper';
 
 const DIMENSIONS_MM: Record<PaperSize, { width: number; height: number }> = {
   A4: { width: 210, height: 297 },
+  A5: { width: 148, height: 210 },
   Letter: { width: 215.9, height: 279.4 },
 };
 
@@ -37,7 +41,7 @@ export function defaultPaperSize(locale: string): PaperSize {
 }
 
 export function isPaperSize(value: unknown): value is PaperSize {
-  return value === 'A4' || value === 'Letter';
+  return value === 'A4' || value === 'A5' || value === 'Letter';
 }
 
 /** The remembered choice, or the locale's default. */

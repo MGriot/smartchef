@@ -18,14 +18,19 @@
 // them on paper); photos would need .print-image (there are none here).
 // ════════════════════════════════════════════════════════════════════════
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import i18n from '../i18n';
 import { apiFetch } from '../lib/api';
 import { useStore } from '../store/app.store';
 import { printPage, savePageAsPdf } from '../lib/print';
-import { loadPaperSize, savePaperSize, sheetSize, usePageRule } from '../lib/paperSize';
+import { MENU_PAPER_SIZES, sheetSize, usePageRule } from '../lib/paperSize';
+import {
+  MAX_SCALE, MIN_FIT_SCALE, MIN_SCALE, SMALL_TEXT_SCALE,
+  gapForScale, loadMenuPrintOptions, onePageArea, saveMenuPrintOptions, stepScale, type MenuPrintOptions,
+} from '../lib/menuPrintOptions';
+import { useFitScale } from '../hooks/useFitScale';
 import { buildMenuCard } from '../lib/menuPrint';
 import { buildWeekSheet } from '../lib/weekPrint';
 import type { EventMealType } from '../lib/eventMenu';
@@ -45,7 +50,6 @@ export default function MenuPrint() {
   const [menu, setMenu] = useState<MenuDetail | null>(null);
   const [recipes, setRecipes] = useState<RecipeOption[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [paper, setPaper] = useState(loadPaperSize);
   const [showNotes, setShowNotes] = useState<boolean>(() => {
     try { return localStorage.getItem(SHOW_NOTES_KEY) !== '0'; } catch { return true; }
   });
@@ -58,8 +62,18 @@ export default function MenuPrint() {
 
   const isWeek = !!menu && menuKind(menu) === 'week';
   const orientation = isWeek ? 'landscape' : 'portrait';
+  const kind = isWeek ? 'week' : 'card';
+  const [allOptions, setAllOptions] = useState(() => ({
+    card: loadMenuPrintOptions('card'),
+    week: loadMenuPrintOptions('week'),
+  }));
+  const { paper, scale, onePage } = allOptions[kind];
+  const setOptions = (change: Partial<MenuPrintOptions>) => {
+    const next = { ...allOptions[kind], ...change };
+    saveMenuPrintOptions(kind, next);
+    setAllOptions({ ...allOptions, [kind]: next });
+  };
   usePageRule(paper, orientation);
-  useEffect(() => { savePaperSize(paper); }, [paper]);
 
   useEffect(() => {
     if (!id) return;
@@ -117,6 +131,16 @@ export default function MenuPrint() {
     ? buildWeekSheet({ ...menu, items: menu.items }, { locale: i18n.language, showNotes, mealName, titleFor })
     : null), [menu, isWeek, showNotes, recipes, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const contentRef = useRef<HTMLDivElement>(null);
+  const fitted = useFitScale(contentRef, {
+    active: onePage,
+    max: scale,
+    ...onePageArea(paper, orientation),
+    content: card ?? week,
+  });
+  const textScale = fitted ?? MIN_FIT_SCALE;
+  const limitedByPage = onePage && textScale < scale;
+
   const toggleNotes = (value: boolean) => {
     setShowNotes(value);
     try { localStorage.setItem(SHOW_NOTES_KEY, value ? '1' : '0'); } catch { /* ignore */ }
@@ -132,7 +156,7 @@ export default function MenuPrint() {
     setBusy('print');
     setActionError(null);
     try {
-      await printPage(menu.name);
+      await printPage(menu.name, { pageSize: paper, landscape: isWeek });
     } catch (err) {
       console.error('Menu print: print failed:', err);
       setActionError(t('print.report.printFailed'));
@@ -170,7 +194,17 @@ export default function MenuPrint() {
     return () => { document.title = previous; };
   }, [menu?.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sheetWidth = `${sheetSize(paper, orientation).width}mm`;
+  const sheet = sheetSize(paper, orientation);
+  const sheetWidth = `${sheet.width}mm`;
+  // The bar needs more room than an A5 sheet is wide.
+  const toolbarWidth = `${Math.max(sheet.width, 210)}mm`;
+  const sheetStyle = { maxWidth: sheetWidth, '--sheet-height': `${sheet.height}mm` } as CSSProperties;
+  const scaleStyle = {
+    zoom: textScale,
+    '--print-scale': textScale,
+    '--print-gap': onePage ? gapForScale(textScale) : 1,
+  } as CSSProperties;
+  const onePageClass = onePage ? ' print-sheet-one-page' : '';
 
   return (
     <div className="recipe-report-page min-h-screen bg-zinc-200 dark:bg-zinc-950">
@@ -178,14 +212,55 @@ export default function MenuPrint() {
         title={t(isWeek ? 'print.week.pageTitle' : 'print.menu.pageTitle')}
         onBack={() => (window.history.length > 1 ? navigate(-1) : navigate('/planner'))}
         paper={paper}
-        onPaperChange={setPaper}
-        maxWidth={sheetWidth}
+        papers={MENU_PAPER_SIZES}
+        onPaperChange={(size) => setOptions({ paper: size })}
+        maxWidth={toolbarWidth}
         disabled={!menu || busy !== null}
         onPrint={handlePrint}
         onSavePdf={handleSavePdf}
         error={actionError}
         savedTo={savedPdf}
       >
+        <div className="flex items-center gap-1" role="group" aria-label={t('print.menu.textSize')}>
+          <span className="mr-1 text-[10px] font-black uppercase tracking-widest text-zinc-400 dark:text-zinc-500">{t('print.menu.textSize')}</span>
+          <button
+            type="button"
+            onClick={() => setOptions({ scale: stepScale(textScale, -1) })}
+            disabled={textScale <= MIN_SCALE}
+            aria-label={t('print.menu.textSmaller')}
+            className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-xs font-black text-zinc-700 dark:text-zinc-200 disabled:opacity-40"
+          >
+            A−
+          </button>
+          <span className="w-11 text-center text-xs font-bold tabular-nums text-zinc-700 dark:text-zinc-200" aria-live="polite">
+            {Math.round(textScale * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() => setOptions({ scale: stepScale(textScale, 1) })}
+            disabled={limitedByPage || textScale >= MAX_SCALE}
+            aria-label={t('print.menu.textLarger')}
+            className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-sm font-black text-zinc-700 dark:text-zinc-200 disabled:opacity-40"
+          >
+            A+
+          </button>
+        </div>
+        <label
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition-colors ${
+            onePage
+              ? 'border-primary/40 bg-primary/10 text-primary'
+              : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
+          }`}
+        >
+          <input
+            type="checkbox"
+            className="accent-primary w-3.5 h-3.5"
+            checked={onePage}
+            // Turning it on starts from full size: what fits decides.
+            onChange={(e) => setOptions(e.target.checked ? { onePage: true, scale: Math.max(1, scale) } : { onePage: false, scale: 1 })}
+          />
+          {t('print.menu.onePage')}
+        </label>
         <label
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition-colors ${
             showNotes
@@ -218,6 +293,11 @@ export default function MenuPrint() {
             {t('print.menu.showDrinks')}
           </label>
         )}
+        {onePage && (fitted === null || textScale < SMALL_TEXT_SCALE) && (
+          <p className="w-full text-xs text-amber-700 dark:text-amber-400" role="status">
+            {t(fitted === null ? 'print.menu.doesNotFit' : 'print.menu.tinyText')}
+          </p>
+        )}
       </PrintToolbar>
 
       <div className="recipe-report-sheet-wrap px-0 sm:px-4 py-0 sm:py-8">
@@ -227,16 +307,17 @@ export default function MenuPrint() {
           <p className="mx-auto p-8 text-sm text-zinc-500 animate-pulse" style={{ maxWidth: sheetWidth }}>{t('common.loading')}</p>
         ) : card ? (
           <div
-            className="print-sheet mx-auto bg-white text-zinc-900 shadow-xl sm:rounded-sm px-5 py-6 sm:px-[14mm] sm:py-[14mm]"
-            style={{ maxWidth: sheetWidth }}
+            className={`print-sheet${onePageClass} mx-auto bg-white text-zinc-900 shadow-xl sm:rounded-sm px-5 py-6 sm:px-[14mm] sm:py-[14mm]`}
+            style={sheetStyle}
           >
+            <div ref={contentRef} style={scaleStyle}>
             <div className="menu-card">
               <h1 className="menu-card-title">{card.title}</h1>
               {card.kicker && <p className="menu-card-kicker">{card.kicker}</p>}
               {card.intro && <p className="menu-card-intro">{card.intro}</p>}
               <div className="menu-card-rule" aria-hidden="true" />
               {card.sections.map((section, i) => (
-                <section key={i} className={`menu-card-course${section.startsNewPage ? ' print-break-before' : ''}`}>
+                <section key={i} className={`menu-card-course${section.startsNewPage && !onePage ? ' print-break-before' : ''}`}>
                   {section.mealHeading && <h2 className="menu-card-kicker menu-card-meal">{section.mealHeading}</h2>}
                   <h2 className="menu-card-course-name">{section.courseName}</h2>
                   {section.dishes.map((dish) => (
@@ -259,12 +340,14 @@ export default function MenuPrint() {
               <div className="menu-card-rule" aria-hidden="true" />
               <SmartChefMenuMark className="menu-card-logo" />
             </div>
+            </div>
           </div>
         ) : week ? (
           <div
-            className="print-sheet week-sheet mx-auto bg-white text-zinc-900 shadow-xl sm:rounded-sm px-5 py-6 sm:px-[14mm] sm:py-[14mm]"
-            style={{ maxWidth: sheetWidth }}
+            className={`print-sheet${onePageClass} mx-auto bg-white text-zinc-900 shadow-xl sm:rounded-sm px-5 py-6 sm:px-[14mm] sm:py-[14mm]`}
+            style={sheetStyle}
           >
+            <div ref={contentRef} className="week-sheet" style={scaleStyle}>
             <div className="week-sheet-heading">
               <h1 className="week-sheet-title">{week.title}</h1>
               {week.weekStart && <p className="week-sheet-sub">{t('print.week.weekOf', { date: week.weekStart })}</p>}
@@ -307,6 +390,7 @@ export default function MenuPrint() {
             )}
             <div className="mt-4 flex justify-center">
               <SmartChefWatermark />
+            </div>
             </div>
           </div>
         ) : null}

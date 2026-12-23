@@ -1528,7 +1528,6 @@
     },
     "paper": {
       "label": "Papier",
-      "a4": "A4",
       "letter": "Letter"
     },
     "menu": {
@@ -1536,7 +1535,13 @@
       "loadFailed": "Impossible de charger ce menu.",
       "showNotes": "Notes des plats",
       "showDrinks": "Boissons",
-      "pairedWith": "Accord"
+      "pairedWith": "Accord",
+      "textSize": "Texte",
+      "textSmaller": "Texte plus petit",
+      "textLarger": "Texte plus grand",
+      "onePage": "Tout sur une page",
+      "tinyText": "Le texte est très petit : essayez une feuille plus grande ou masquez les notes.",
+      "doesNotFit": "Le menu est trop long pour une page : essayez une feuille plus grande ou masquez les notes."
     },
     "week": {
       "pageTitle": "Imprimer le planning de la semaine",

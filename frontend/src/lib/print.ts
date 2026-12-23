@@ -41,12 +41,18 @@ export function canPrint(): boolean {
  *  PDF" destination proposes as the filename — browsers read it from
  *  document.title, Android from the print job's name — so without it every
  *  printed recipe would be saved as "SmartChef". On the web it is restored
- *  afterwards so the tab title does not stay changed. */
-export async function printPage(documentTitle?: string): Promise<void> {
+ *  afterwards so the tab title does not stay changed.
+ *
+ *  `sheet` is for Android, whose dialog picks the paper itself and does not
+ *  read it from @page; everywhere else @page already says it. */
+export async function printPage(
+  documentTitle?: string,
+  sheet: { pageSize?: PaperSize; landscape?: boolean } = {},
+): Promise<void> {
   if (!canPrint()) return;
 
   if (isAndroidApp()) {
-    await SmartChefPrint.print({ jobName: sanitizeFilename(documentTitle || document.title) });
+    await SmartChefPrint.print({ jobName: sanitizeFilename(documentTitle || document.title), ...sheet });
     return;
   }
 

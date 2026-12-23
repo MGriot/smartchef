@@ -1528,7 +1528,6 @@
     },
     "paper": {
       "label": "Paper",
-      "a4": "A4",
       "letter": "Letter"
     },
     "menu": {
@@ -1536,7 +1535,13 @@
       "loadFailed": "Couldn't load this menu.",
       "showNotes": "Dish notes",
       "showDrinks": "Drinks",
-      "pairedWith": "Paired with"
+      "pairedWith": "Paired with",
+      "textSize": "Text",
+      "textSmaller": "Smaller text",
+      "textLarger": "Larger text",
+      "onePage": "All on one page",
+      "tinyText": "The text is very small: try a larger sheet or hide the notes.",
+      "doesNotFit": "This menu is too long for one page: try a larger sheet or hide the notes."
     },
     "week": {
       "pageTitle": "Print weekly plan",

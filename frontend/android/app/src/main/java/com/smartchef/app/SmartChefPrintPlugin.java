@@ -39,6 +39,8 @@ public class SmartChefPrintPlugin extends Plugin {
         String requested = call.getString("jobName", "SmartChef");
         final String jobName = requested == null || requested.trim().isEmpty() ? "SmartChef" : requested.trim();
 
+        final PrintAttributes.MediaSize mediaSize = mediaSize(call);
+
         // createPrintDocumentAdapter() and PrintManager.print() both have to
         // run on the UI thread; plugin methods arrive on the bridge's own.
         getActivity().runOnUiThread(() -> {
@@ -50,10 +52,10 @@ public class SmartChefPrintPlugin extends Plugin {
                     return;
                 }
                 PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter(jobName);
-                PrintAttributes attributes = new PrintAttributes.Builder()
-                    .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
-                    .build();
-                printManager.print(jobName, adapter, attributes);
+                PrintAttributes.Builder attributes = new PrintAttributes.Builder()
+                    .setColorMode(PrintAttributes.COLOR_MODE_COLOR);
+                if (mediaSize != null) attributes.setMediaSize(mediaSize);
+                printManager.print(jobName, adapter, attributes.build());
                 // Resolves once the dialog is up, not when the job finishes:
                 // the dialog owns the rest, and nothing on the JS side waits
                 // on whether the user printed, saved or backed out.
@@ -62,5 +64,17 @@ public class SmartChefPrintPlugin extends Plugin {
                 call.reject("Could not start printing: " + e.getMessage(), e);
             }
         });
+    }
+
+    /** The sheet the dialog opens on, or null to leave it the printer's own. */
+    private static PrintAttributes.MediaSize mediaSize(PluginCall call) {
+        PrintAttributes.MediaSize size;
+        switch (call.getString("pageSize", "")) {
+            case "A4": size = PrintAttributes.MediaSize.ISO_A4; break;
+            case "A5": size = PrintAttributes.MediaSize.ISO_A5; break;
+            case "Letter": size = PrintAttributes.MediaSize.NA_LETTER; break;
+            default: return null;
+        }
+        return Boolean.TRUE.equals(call.getBoolean("landscape", false)) ? size.asLandscape() : size;
     }
 }
