@@ -1,0 +1,1 @@
+Se una ricetta ne contiene un'altra, nel menù e in Modalità cucina l'app chiede se la cucini o se è già pronta. Quello che è pronto non entra nei passaggi, nella scaletta e nella lista della spesa del menù.
