@@ -768,6 +768,8 @@ async function dispatchMenus(segments: string[], method: string, init?: RequestI
   //   POST assistant/apply   {sessionId}                       saves the menu
   //   POST assistant/undo    {sessionId}                       puts back what was there
   //   POST assistant/close   {sessionId}
+  //   POST assistant/voice                                  how a recording can be sent
+  //   POST assistant/transcribe {data, lang}                a recording as text
   if (menuId === 'assistant') {
     if (method !== 'POST') return NOT_HANDLED;
     const body = parseBody(init) ?? {};
@@ -778,6 +780,13 @@ async function dispatchMenus(segments: string[], method: string, init?: RequestI
       if (sub === 'chat') return { status: 200, data: await local.askMenuAssistant(sessionId, typeof body.message === 'string' ? body.message : '', body.audio) };
       if (sub === 'apply') return { status: 200, data: await local.applyMenuAssistant(sessionId) };
       if (sub === 'undo') return { status: 200, data: await local.undoMenuAssistant(sessionId) };
+      if (sub === 'voice' || sub === 'transcribe') {
+        const { recordingMode, transcribe } = await import('./transcribe.local');
+        const settings = await (await import('../lib/llmSettings')).getLlmSettings();
+        if (sub === 'voice') return { status: 200, data: { mode: await recordingMode(settings) } };
+        const text = await transcribe(settings, String(body.data ?? ''), String(body.lang ?? ''), i18n.t('voice.unsupported'));
+        return { status: 200, data: { text } };
+      }
       if (sub === 'close') { local.closeMenuAssistant(sessionId); return { status: 200, data: { success: true } }; }
       return NOT_HANDLED;
     } catch (err) {

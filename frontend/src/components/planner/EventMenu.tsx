@@ -63,11 +63,16 @@ export default function EventMenu({
   recipes,
   onChanged,
   onEditDetails,
+  onOpenSchedule,
+  onAskAi,
 }: {
   menu: MenuDetail;
   recipes: RecipeOption[];
   onChanged: () => Promise<void> | void;
   onEditDetails: () => void;
+  onOpenSchedule: () => void;
+  /** Absent where the assistant cannot run (server mode). */
+  onAskAi?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -286,7 +291,25 @@ export default function EventMenu({
               <h2 className="mt-1 font-headline text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 break-words">{menu.name}</h2>
               {menu.notes && <MarkdownText text={menu.notes} className="mt-2 text-sm text-zinc-500 dark:text-zinc-400" />}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {items.length > 0 && (
+                <button
+                  onClick={onOpenSchedule}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-sm">timer</span>
+                  {t('planner.prep.open')}
+                </button>
+              )}
+              {onAskAi && (
+                <button
+                  onClick={onAskAi}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-sm">auto_awesome</span>
+                  {t('planner.assistant.edit')}
+                </button>
+              )}
               <button
                 onClick={onEditDetails}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"

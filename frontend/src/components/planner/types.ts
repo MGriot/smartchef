@@ -58,6 +58,7 @@ export interface RecipeOption {
   id: string;
   title: string;
   translated_title?: string | null;
+  servings?: number | null;
 }
 
 export function menuKind(menu: Pick<MenuSummary, 'kind'> | null | undefined): MenuKind {

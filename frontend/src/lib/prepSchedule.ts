@@ -92,6 +92,22 @@ export function courseDelays(courses: EventCourse[], withDishes: Set<string>, ga
   return delays;
 }
 
+/** When each dish of a menu is on the table, in minutes from midnight of its
+ *  own day. `day` is the weekday of a weekly plan, where a meal is one course. */
+export function dishServeTimes(
+  menu: { courses: EventCourse[]; mealType: EventMealType | null; items: Array<{ id: string; courseId?: string | null; mealType: EventMealType }> },
+  settings: PrepSettings, day?: number,
+): Map<string, { meal: EventMealType; at: number }> {
+  const byId = new Map(menu.courses.map((c) => [c.id, c]));
+  const used = new Set(menu.items.flatMap((i) => (i.courseId && byId.has(i.courseId) ? [i.courseId] : [])));
+  const delays = day === undefined ? courseDelays(menu.courses, used, settings.courseGapMin) : new Map<string, number>();
+  return new Map(menu.items.map((item) => {
+    const course = item.courseId ? byId.get(item.courseId) : undefined;
+    const meal = day !== undefined ? item.mealType : course ? course.mealType ?? menu.mealType ?? 'dinner' : menu.mealType ?? item.mealType;
+    return [item.id, { meal, at: minutesOf(serveTime(settings, meal, day)) + (delays.get(course?.id ?? '') ?? 0) }];
+  }));
+}
+
 // ── Steps ───────────────────────────────────────────────────────────────
 
 export interface PrepStep {

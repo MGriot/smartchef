@@ -3,6 +3,8 @@ accessible
 ad
 add
 add_circle
+allergies
+allergy
 anchor
 android
 animation
@@ -188,6 +190,7 @@ key
 keyboard
 keyboard_arrow_down
 keyboard_arrow_up
+keyboard_voice
 kitchen
 label
 lan
@@ -220,6 +223,7 @@ menu
 menu_book
 merge
 message
+mic
 mobile
 mode
 model_training
@@ -389,6 +393,7 @@ token
 toolbar
 tooltip
 topic
+transcribe
 transform
 translate
 travel

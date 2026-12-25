@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  buildPrepSchedule, clockOf, courseDelays, dayOffset, minutesLate, minutesOf, parsePrepSettings, serveTime, timeSection,
+  buildPrepSchedule, clockOf, courseDelays, dayOffset, dishServeTimes, minutesLate, minutesOf, parsePrepSettings, serveTime, timeSection,
   type PrepDish, type PrepSection,
 } from './prepSchedule';
 
@@ -124,5 +124,22 @@ describe('serving times', () => {
       { id: 'lunch-first', name: '', mealType: 'lunch' }, { id: 'lunch-main', name: '', mealType: 'lunch' }, { id: 'dinner-main', name: '', mealType: 'dinner' },
     ], new Set(['lunch-first', 'lunch-main', 'dinner-main']), 15);
     expect(Object.fromEntries(d)).toEqual({ 'lunch-first': 0, 'lunch-main': 15, 'dinner-main': 0 });
+  });
+});
+
+describe('dishServeTimes', () => {
+  const settings = { serve: { dinner: '20:30', lunch: '12:30', '5:lunch': '13:30' }, courseGapMin: 20 };
+  it('spaces the courses of a meal, and gives each meal of a day its time', () => {
+    const times = dishServeTimes({
+      mealType: null,
+      courses: [{ id: 'a', name: 'A', mealType: 'lunch' }, { id: 'b', name: 'B', mealType: 'dinner' }, { id: 'c', name: 'C', mealType: 'dinner' }],
+      items: [{ id: '1', courseId: 'a', mealType: 'lunch' }, { id: '2', courseId: 'b', mealType: 'dinner' }, { id: '3', courseId: 'c', mealType: 'dinner' }],
+    }, settings);
+    expect(['1', '2', '3'].map((id) => clockOf(times.get(id)!.at))).toEqual(['12:30', '20:30', '20:50']);
+  });
+  it("uses one weekday's own time over the plan's", () => {
+    const menu = { mealType: null, courses: [], items: [{ id: '1', mealType: 'lunch' as const }] };
+    expect(clockOf(dishServeTimes(menu, settings, 5).get('1')!.at)).toBe('13:30');
+    expect(clockOf(dishServeTimes(menu, settings, 4).get('1')!.at)).toBe('12:30');
   });
 });

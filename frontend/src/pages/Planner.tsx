@@ -18,6 +18,9 @@ import {
   MEAL_TYPES, menuKind,
   type MealType, type MenuDetail, type MenuItem, type MenuKind, type MenuSummary, type RecipeOption,
 } from '../components/planner/types';
+import PrepSchedule from '../components/planner/PrepSchedule';
+import MenuAssistant from '../components/planner/MenuAssistant';
+import { isStandaloneMode } from '../lib/standalone';
 import { canPrint } from '../lib/print';
 import { weekDays } from '../lib/weekPrint';
 import { currentMeals, defaultCourses, mealsOf, menuRecipePath, planMealChange } from '../lib/eventMenu';
@@ -242,6 +245,14 @@ export default function Planner() {
   // which is the "weekly plan or a menu for one meal?" question.
   const [detailsModal, setDetailsModal] = useState<{ mode: 'create' | 'edit'; form: DetailsForm | null } | null>(null);
   const [savingDetails, setSavingDetails] = useState(false);
+
+  /** The preparation schedule on screen: a whole event menu, or one weekday. */
+  const [schedule, setSchedule] = useState<{ day?: number } | null>(null);
+  /** The AI conversation: about the open menu, or for a new one (null). */
+  const [assistant, setAssistant] = useState<{ menuId: string | null } | null>(null);
+  // The assistant runs inside the app itself; a server has no such route.
+  const [canAskAi, setCanAskAi] = useState(false);
+  useEffect(() => { void isStandaloneMode().then(setCanAskAi).catch(() => {}); }, []);
 
   const [addingForDay, setAddingForDay] = useState<number | null>(null);
   const [addRecipeId, setAddRecipeId] = useState('');
@@ -560,6 +571,16 @@ export default function Planner() {
                     <span className="material-symbols-outlined text-lg">print</span>
                   </button>
                 )}
+                {menuKind(menu) === 'week' && canAskAi && (
+                  <button
+                    onClick={() => setAssistant({ menuId: menu.id })}
+                    className="w-11 h-11 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-400 dark:text-zinc-500 hover:text-primary flex items-center justify-center transition-colors"
+                    aria-label={t('planner.assistant.edit')}
+                    title={t('planner.assistant.edit')}
+                  >
+                    <span className="material-symbols-outlined text-lg">auto_awesome</span>
+                  </button>
+                )}
                 {menuKind(menu) === 'week' && (
                   <button
                     onClick={openEditDetails}
@@ -577,6 +598,15 @@ export default function Planner() {
                   <span className="material-symbols-outlined text-lg">delete</span>
                 </button>
               </>
+            )}
+            {canAskAi && (
+              <button
+                onClick={() => setAssistant({ menuId: null })}
+                className="flex items-center gap-2 px-5 py-3 rounded-full font-bold text-primary bg-primary/10 hover:bg-primary/20 transition-colors"
+              >
+                <span className="material-symbols-outlined">auto_awesome</span>
+                {t('planner.assistant.create')}
+              </button>
             )}
             <button
               onClick={openCreate}
@@ -624,6 +654,8 @@ export default function Planner() {
             recipes={allRecipes}
             onChanged={async () => { await Promise.all([fetchMenuDetail(menu.id), fetchMenus()]); }}
             onEditDetails={openEditDetails}
+            onOpenSchedule={() => setSchedule({})}
+            onAskAi={canAskAi ? () => setAssistant({ menuId: menu.id }) : undefined}
           />
         ) : (
           <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
@@ -632,13 +664,25 @@ export default function Planner() {
                 <div key={day.idx} className="bg-white dark:bg-zinc-900 rounded-3xl p-5 shadow-[0_1px_8px_rgba(0,0,0,0.04)] border border-zinc-100 dark:border-zinc-800 flex flex-col">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="font-headline font-bold text-zinc-800 dark:text-zinc-200">{day.label}</h3>
-                    <button
-                      onClick={() => openAddModal(day.idx)}
-                      className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center hover:bg-primary/20 transition-colors"
-                      aria-label={t('planner.addRecipeFor', { day: day.label })}
-                    >
-                      <span className="material-symbols-outlined text-lg">add</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {itemsForDay(day.idx).length > 0 && (
+                        <button
+                          onClick={() => setSchedule({ day: day.idx })}
+                          className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center hover:bg-primary/20 transition-colors"
+                          aria-label={t('planner.prep.openDay', { day: day.label })}
+                          title={t('planner.prep.openDay', { day: day.label })}
+                        >
+                          <span className="material-symbols-outlined text-lg">timer</span>
+                        </button>
+                      )}
+                      <button
+                        onClick={() => openAddModal(day.idx)}
+                        className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center hover:bg-primary/20 transition-colors"
+                        aria-label={t('planner.addRecipeFor', { day: day.label })}
+                      >
+                        <span className="material-symbols-outlined text-lg">add</span>
+                      </button>
+                    </div>
                   </div>
                   <DayColumn dayIdx={day.idx}>
                     {itemsForDay(day.idx).length === 0 && (
@@ -705,6 +749,32 @@ export default function Planner() {
           </div>
         )}
       </div>
+
+      {menu && schedule && (
+        <PrepSchedule
+          key={`${menu.id}:${schedule.day ?? ''}`}
+          menu={menu}
+          day={schedule.day}
+          recipes={allRecipes}
+          canEstimate={canAskAi}
+          onClose={() => setSchedule(null)}
+          onChanged={() => fetchMenuDetail(menu.id)}
+        />
+      )}
+
+      {assistant && (
+        <MenuAssistant
+          menuId={assistant.menuId}
+          lang={contentLang || i18n.language}
+          onClose={() => setAssistant(null)}
+          onSaved={async (id) => {
+            if (id) setSelectedMenuId(id);
+            else if (!assistant.menuId) setSelectedMenuId(null);
+            await fetchMenus();
+            if (id) await fetchMenuDetail(id);
+          }}
+        />
+      )}
 
       {/* ─── Create / edit a menu ─────────────────────────────────── */}
       <Modal
