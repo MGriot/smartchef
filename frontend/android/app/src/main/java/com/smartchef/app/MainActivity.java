@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GitHttpPlugin.class);
         registerPlugin(SmartChefPrintPlugin.class);
         registerPlugin(SmartChefFilesPlugin.class);
+        registerPlugin(SmartChefSpeechPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

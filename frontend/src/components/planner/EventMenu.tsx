@@ -5,10 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { apiFetch } from '../../lib/api';
 import { canPrint } from '../../lib/print';
 import {
-  currentMeals, groupDishesByCourse, mealsOf, MEAL_ORDER, moveCourseWithinMeal, moveDish, newCourseId, parseMenuDate, planMealChange,
+  currentMeals, groupDishesByCourse, mealsOf, MEAL_ORDER, menuRecipePath, moveCourseWithinMeal, moveDish, newCourseId, parseMenuDate, planMealChange,
   type EventMealType, type MealPlan,
 } from '../../lib/eventMenu';
 import Autocomplete from '../Autocomplete';
+import SubRecipeField from '../SubRecipeChoice';
 import Modal, { ModalCancelButton, ModalSubmitButton } from '../Modal';
 import { Field } from '../Form';
 import type { MenuCourse, MenuDetail, MenuItem, RecipeOption } from './types';
@@ -51,6 +52,8 @@ type DishForm = {
   courseId: string;
   servings: number;
   notes: string;
+  /** Recipes inside it that are ready already; null = not answered. */
+  ready: string[] | null;
 };
 
 /** The event menu: one meal laid out by course, the way a restaurant prints
@@ -63,11 +66,16 @@ export default function EventMenu({
   recipes,
   onChanged,
   onEditDetails,
+  onOpenSchedule,
+  onAskAi,
 }: {
   menu: MenuDetail;
   recipes: RecipeOption[];
   onChanged: () => Promise<void> | void;
   onEditDetails: () => void;
+  onOpenSchedule: () => void;
+  /** Absent where the assistant cannot run (server mode). */
+  onAskAi?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -205,12 +213,12 @@ export default function EventMenu({
 
   /* ── Dishes ──────────────────────────────────────────────────── */
   const openAddDish = (courseId: string) =>
-    setDish({ mode: 'add', recipeId: '', courseId, servings: guests, notes: '' });
+    setDish({ mode: 'add', recipeId: '', courseId, servings: guests, notes: '', ready: null });
 
   const openEditDish = (item: MenuItem) =>
     setDish({
       mode: 'edit', itemId: item.id, recipeId: item.recipeId,
-      courseId: item.courseId ?? courses[0]?.id ?? '', servings: item.servings, notes: item.notes ?? '',
+      courseId: item.courseId ?? courses[0]?.id ?? '', servings: item.servings, notes: item.notes ?? '', ready: item.readyRecipeIds ?? null,
     });
 
   const saveDish = (e: React.FormEvent) => {
@@ -223,7 +231,7 @@ export default function EventMenu({
       if (form.mode === 'add') {
         await send(`/api/menus/${menu.id}/items`, 'POST', {
           recipeId: form.recipeId, courseId: form.courseId, servings: form.servings,
-          mealType: mealOfCourse(form.courseId), ...(notes ? { notes } : {}),
+          mealType: mealOfCourse(form.courseId), readyRecipeIds: form.ready, ...(notes ? { notes } : {}),
         });
       } else if (form.itemId) {
         const current = items.find((i) => i.id === form.itemId);
@@ -233,7 +241,7 @@ export default function EventMenu({
           ? items.filter((i) => i.courseId === form.courseId).reduce((max, i) => Math.max(max, (i.sortOrder ?? 0) + 1), 0)
           : undefined;
         await send(`/api/menus/${menu.id}/items/${form.itemId}`, 'PATCH', {
-          courseId: form.courseId, servings: form.servings, notes, mealType: mealOfCourse(form.courseId),
+          courseId: form.courseId, servings: form.servings, notes, mealType: mealOfCourse(form.courseId), readyRecipeIds: form.ready,
           ...(sortOrder !== undefined ? { sortOrder } : {}),
         });
       }
@@ -286,7 +294,25 @@ export default function EventMenu({
               <h2 className="mt-1 font-headline text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 break-words">{menu.name}</h2>
               {menu.notes && <MarkdownText text={menu.notes} className="mt-2 text-sm text-zinc-500 dark:text-zinc-400" />}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {items.length > 0 && (
+                <button
+                  onClick={onOpenSchedule}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-sm">timer</span>
+                  {t('planner.prep.open')}
+                </button>
+              )}
+              {onAskAi && (
+                <button
+                  onClick={onAskAi}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-sm">auto_awesome</span>
+                  {t('planner.assistant.edit')}
+                </button>
+              )}
               <button
                 onClick={onEditDetails}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
@@ -423,7 +449,7 @@ export default function EventMenu({
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
-                      <Link to={`/recipe/${item.recipeId}`} className="text-sm font-bold text-zinc-800 dark:text-zinc-200 hover:text-primary break-words">
+                      <Link to={menuRecipePath(item.recipeId, item.servings, item.readyRecipeIds)} className="text-sm font-bold text-zinc-800 dark:text-zinc-200 hover:text-primary break-words">
                         {titleFor(item)}
                       </Link>
                       {item.notes && <p className="text-xs italic text-zinc-500 dark:text-zinc-400 break-words">{item.notes}</p>}
@@ -591,8 +617,8 @@ export default function EventMenu({
                 <Autocomplete
                   value={dish.recipeId}
                   options={recipes.map((r) => ({ id: r.id, label: r.translated_title || r.title }))}
-                  onSelect={(id) => setDish({ ...dish, recipeId: id })}
-                  onClear={() => setDish({ ...dish, recipeId: '' })}
+                  onSelect={(id) => setDish({ ...dish, recipeId: id, ready: null })}
+                  onClear={() => setDish({ ...dish, recipeId: '', ready: null })}
                   placeholder={t('planner.searchRecipes')}
                   className="sc-field"
                 />
@@ -622,6 +648,7 @@ export default function EventMenu({
                 />
               </Field>
             </div>
+            <SubRecipeField recipeId={dish.recipeId} ready={dish.ready} onChange={(ready) => setDish((d) => d && { ...d, ready })} />
             <Field label={t('planner.event.dishNote')}>
               <input
                 type="text" value={dish.notes}

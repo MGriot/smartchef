@@ -44,11 +44,15 @@ export interface MenuItem {
   notes: string | null;
   courseId?: string | null;
   sortOrder?: number;
+  /** Recipes inside this one that are ready already; null = not asked. */
+  readyRecipeIds?: string[] | null;
 }
 
 export interface MenuDetail extends MenuSummary {
   notes?: string | null;
   courses?: MenuCourse[] | null;
+  /** Serving times — read through lib/prepSchedule.ts's parsePrepSettings(). */
+  prep_settings?: unknown;
   items: MenuItem[] | null;
 }
 
@@ -56,6 +60,7 @@ export interface RecipeOption {
   id: string;
   title: string;
   translated_title?: string | null;
+  servings?: number | null;
 }
 
 export function menuKind(menu: Pick<MenuSummary, 'kind'> | null | undefined): MenuKind {

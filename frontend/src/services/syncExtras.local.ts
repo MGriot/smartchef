@@ -18,6 +18,7 @@
 // ids (see portableCategoryId/portableUnitId).
 // ════════════════════════════════════════════════════════════════════════
 
+import { storedReadyIds } from '../lib/subRecipes';
 import { query, queryOne } from '../db/local';
 
 function newId(): string {
@@ -196,9 +197,12 @@ const MENU_ITEM_COLUMNS = ['recipe_id', 'day_of_week', 'meal_type', 'servings', 
 const LIST_ITEM_COLUMNS = ['ingredient_id', 'total_quantity', 'quantity_text', 'unit_id', 'is_checked', 'checked_by', 'checked_at', 'source_details'] as const;
 
 export async function readMenuItems(menuId: string): Promise<Record<string, unknown>[]> {
-  return query<Record<string, unknown>>(
-    `SELECT id, ${MENU_ITEM_COLUMNS.join(', ')} FROM menu_items WHERE menu_id = $1 ORDER BY id`, [menuId],
+  const rows = await query<Record<string, unknown>>(
+    `SELECT id, ${MENU_ITEM_COLUMNS.join(', ')}, ready_recipe_ids FROM menu_items WHERE menu_id = $1 ORDER BY id`, [menuId],
   );
+  // Left out while unanswered, so a dish planned before the question
+  // existed still reads the same as the copy already published.
+  return rows.map(({ ready_recipe_ids: ready, ...row }) => (ready == null ? row : { ...row, ready_recipe_ids: ready }));
 }
 
 export async function writeMenuItems(menuId: string, value: unknown): Promise<void> {
@@ -206,13 +210,14 @@ export async function writeMenuItems(menuId: string, value: unknown): Promise<vo
   for (const row of asRows(value)) {
     if (typeof row.id !== 'string' || typeof row.recipe_id !== 'string') continue;
     await query(
-      `INSERT INTO menu_items (id, menu_id, recipe_id, day_of_week, meal_type, servings, notes, course_id, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO menu_items (id, menu_id, recipe_id, day_of_week, meal_type, servings, notes, course_id, sort_order, ready_recipe_ids)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT(id) DO UPDATE SET menu_id = excluded.menu_id, recipe_id = excluded.recipe_id,
          day_of_week = excluded.day_of_week, meal_type = excluded.meal_type, servings = excluded.servings,
-         notes = excluded.notes, course_id = excluded.course_id, sort_order = excluded.sort_order`,
+         notes = excluded.notes, course_id = excluded.course_id, sort_order = excluded.sort_order,
+         ready_recipe_ids = excluded.ready_recipe_ids`,
       [row.id, menuId, row.recipe_id, row.day_of_week ?? 0, row.meal_type ?? 'dinner', row.servings ?? 4,
-        row.notes ?? null, row.course_id ?? null, row.sort_order ?? 0],
+        row.notes ?? null, row.course_id ?? null, row.sort_order ?? 0, storedReadyIds(row.ready_recipe_ids)],
     );
   }
 }

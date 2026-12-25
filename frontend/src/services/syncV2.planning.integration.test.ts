@@ -112,6 +112,32 @@ beforeEach(() => {
 });
 
 describe('planning data on sync v2', () => {
+  it('carries what is ready already, and changing it back, without a conflict', async () => {
+    let m = await on(A);
+    const recipeId = await seedRecipe(m);
+    const menu = await m.menus.createMenu({ name: 'Cena', weekStart: '2026-12-14' });
+    const item = (await m.menus.addMenuItem(menu.id, { recipeId, servings: 2 }))!;
+    const ready = async () => (await m.menus.getMenu(menu.id))!.items[0].readyRecipeIds;
+    await m.sync();
+
+    m = await on(B);
+    await m.sync();
+    expect(await ready()).toBeNull();
+    await m.menus.updateMenuItem(menu.id, item.id, { readyRecipeIds: ['sugo'] });
+    await m.sync();
+
+    m = await on(A);
+    await m.sync();
+    expect(await ready()).toEqual(['sugo']);
+    await m.menus.updateMenuItem(menu.id, item.id, { readyRecipeIds: [] });
+    await m.sync();
+
+    m = await on(B);
+    await m.sync();
+    expect(await ready()).toEqual([]);
+    expect(await m.db.query('SELECT * FROM sync_conflicts')).toEqual([]);
+  });
+
   it('carries a menu, a shopping list, the pantry, a collection and the cook log to the other device', async () => {
     let m = await on(A);
     const recipeId = await seedRecipe(m);
@@ -136,6 +162,21 @@ describe('planning data on sync v2', () => {
     const got = await m.collections.getCollection(collection.id);
     expect((got!.recipes as Array<{ id: string }>).map((r) => r.id)).toEqual([recipeId]);
     expect((await m.collections.listCookLog()).map((e) => e.recipeId)).toEqual([recipeId]);
+  });
+
+  it('carries the serving times of a menu to the other device', async () => {
+    let m = await on(A);
+    const menu = await m.menus.createMenu({ name: 'Cena', weekStart: '2026-12-31', kind: 'event' });
+    await m.menus.updateMenu(menu.id, { prepSettings: { serve: { dinner: '20:30' }, courseGapMin: 20 } });
+    await m.sync();
+    m = await on(B);
+    await m.sync();
+    expect((await m.menus.getMenu(menu.id))!.prep_settings).toEqual({ serve: { dinner: '20:30' }, courseGapMin: 20 });
+    await m.menus.updateMenu(menu.id, { prepSettings: { serve: { dinner: '21:00' }, courseGapMin: 0 } });
+    await m.sync();
+    m = await on(A);
+    await m.sync();
+    expect((await m.menus.getMenu(menu.id))!.prep_settings).toEqual({ serve: { dinner: '21:00' }, courseGapMin: 0 });
   });
 
   it('keeps dishes added to the same menu on both devices, and a tick made on the phone', async () => {

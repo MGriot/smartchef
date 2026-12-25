@@ -3,6 +3,8 @@ accessible
 ad
 add
 add_circle
+allergies
+allergy
 anchor
 android
 animation
@@ -220,6 +222,7 @@ menu
 menu_book
 merge
 message
+mic
 mobile
 mode
 model_training
@@ -389,6 +392,7 @@ token
 toolbar
 tooltip
 topic
+transcribe
 transform
 translate
 travel

@@ -1,0 +1,1 @@
+When a recipe contains another, menus and kitchen mode ask whether you cook it too or have it ready. Whatever is ready is left out of the steps, the schedule and the menu’s shopping list.

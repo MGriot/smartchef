@@ -351,6 +351,38 @@ describe('standalone menus', () => {
     expect(list.items.find((i) => i.ingredientName === 'Tomato')?.totalQuantity).toBe(300);
   });
 
+  it('leaves out of the shopping list a sub-recipe that is ready already', async () => {
+    await (await import('../db/local')).initLocalSchema();
+    const { mainId } = await seed();
+    const { dispatchLocal } = await import('./localRouter');
+    const call = async (path: string, method: string, body: unknown) => (await dispatchLocal(path, { method, body: JSON.stringify(body) }))!.data as any;
+    const items = async () => ((await dispatchLocal(`/api/menus/${menu.id}`))!.data as any).items;
+    const toBuy = async () => (await call('/api/shopping/generate', 'POST', { menuId: menu.id })).items.map((i: any) => i.ingredientName).sort();
+
+    const menu = await call('/api/menus', 'POST', { name: 'Week 1', weekStart: '2026-09-07' });
+    const { id } = await call(`/api/menus/${menu.id}/items`, 'POST', { recipeId: mainId, dayOfWeek: 1, servings: 4 });
+    expect((await items())[0].readyRecipeIds).toBeNull();
+    expect(await toBuy()).toEqual(['Basil', 'Tomato']);
+
+    await call(`/api/menus/${menu.id}/items/${id}`, 'PATCH', { readyRecipeIds: ['recipe-sauce'] });
+    expect(await toBuy()).toEqual(['Basil']);
+    // An edit that does not mention it leaves the answer alone.
+    await call(`/api/menus/${menu.id}/items/${id}`, 'PATCH', { servings: 6 });
+    expect((await items())[0]).toMatchObject({ servings: 6, readyRecipeIds: ['recipe-sauce'] });
+
+    await call(`/api/menus/${menu.id}/items/${id}`, 'PATCH', { readyRecipeIds: [] });
+    expect((await items())[0].readyRecipeIds).toEqual([]);
+    expect(await toBuy()).toEqual(['Basil', 'Tomato']);
+  });
+
+  it('says which recipes each part of a cook sequence belongs to', async () => {
+    await (await import('../db/local')).initLocalSchema();
+    const { mainId } = await seed();
+    const { dispatchLocal } = await import('./localRouter');
+    const { sections } = (await dispatchLocal(`/api/recipes/${mainId}/cook-sequence`))!.data as { sections: Array<{ recipeId: string; via: string[] }> };
+    expect(sections.map((s) => [s.recipeId, s.via])).toEqual([['recipe-sauce', [mainId]], [mainId, []]]);
+  });
+
   it('follows the menu when it changes, keeping what was taken', async () => {
     await (await import('../db/local')).initLocalSchema();
     const { mainId, otherId } = await seed();

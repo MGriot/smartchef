@@ -244,7 +244,7 @@ const ENTITY_CONFIG: Record<string, EntityConfig> = {
   menu: {
     table: 'menus',
     nameColumn: 'name',
-    scalarFields: new Set(['name', 'week_start', 'notes', 'kind', 'meal_type', 'guests', 'courses', 'deleted_at']),
+    scalarFields: new Set(['name', 'week_start', 'notes', 'kind', 'meal_type', 'guests', 'courses', 'prep_settings', 'deleted_at']),
   },
   shopping_list: {
     table: 'shopping_lists',

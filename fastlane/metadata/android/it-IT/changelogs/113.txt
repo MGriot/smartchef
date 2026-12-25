@@ -1,0 +1,1 @@
+L'app Android può usare un Ollama sulla rete di casa, anche con un indirizzo http://. Le connessioni non cifrate sono ammesse solo verso la rete locale e mai con password o chiavi.

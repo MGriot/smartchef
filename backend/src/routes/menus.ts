@@ -19,6 +19,18 @@ const coursesSchema = z.array(z.object({
   drinkNote: z.string().max(200).optional(),
 })).max(60);
 
+// When each meal is served — see db/migrations/047_menu_prep_settings.sql.
+/** Recipes inside a dish that are ready already; null = not asked. */
+const readyIdsSchema = z.array(z.string().uuid()).max(50).nullable().optional();
+
+const prepSettingsSchema = z.object({
+  serve: z.record(
+    z.string().regex(/^([0-6]:)?(breakfast|lunch|dinner|snack)$/),
+    z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  ),
+  courseGapMin: z.number().int().min(0).max(240),
+});
+
 // GET /menus
 menuRouter.get("/", async (req: Request, res: Response) => {
   const rows = await query(
@@ -46,7 +58,8 @@ menuRouter.get("/:id", async (req: Request, res: Response) => {
          'servings', mi.servings,
          'notes', mi.notes,
          'courseId', mi.course_id,
-         'sortOrder', mi.sort_order
+         'sortOrder', mi.sort_order,
+         'readyRecipeIds', mi.ready_recipe_ids
        ) ORDER BY mi.day_of_week, mi.sort_order, mi.created_at) FILTER (WHERE mi.id IS NOT NULL), '[]'::json) AS items
      FROM menus m
      LEFT JOIN menu_items mi ON mi.menu_id = m.id
@@ -104,6 +117,7 @@ menuRouter.patch("/:id", async (req: Request, res: Response) => {
     mealType: z.enum(MEAL_TYPES).nullable().optional(),
     guests: z.number().int().positive().max(500).nullable().optional(),
     courses: coursesSchema.optional(),
+    prepSettings: prepSettingsSchema.optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -119,6 +133,7 @@ menuRouter.patch("/:id", async (req: Request, res: Response) => {
   if (d.mealType !== undefined) set("meal_type", d.mealType);
   if (d.guests !== undefined) set("guests", d.guests);
   if (d.courses !== undefined) set("courses", JSON.stringify(d.courses));
+  if (d.prepSettings !== undefined) set("prep_settings", JSON.stringify(d.prepSettings));
   if (sets.length === 0) return res.json({ success: true });
 
   params.push(req.params.id, req.userId);
@@ -143,6 +158,7 @@ menuRouter.post("/:id/items", async (req: Request, res: Response) => {
     notes: z.string().optional(),
     courseId: z.string().max(64).optional(),
     sortOrder: z.number().int().min(0).optional(),
+    readyRecipeIds: readyIdsSchema,
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -159,10 +175,10 @@ menuRouter.post("/:id/items", async (req: Request, res: Response) => {
     [req.params.id, d.courseId ?? null]
   ))?.next ?? 0);
   await query(
-    `INSERT INTO menu_items (id,menu_id,recipe_id,day_of_week,meal_type,servings,notes,course_id,sort_order)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    `INSERT INTO menu_items (id,menu_id,recipe_id,day_of_week,meal_type,servings,notes,course_id,sort_order,ready_recipe_ids)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
     [id, req.params.id, d.recipeId, d.dayOfWeek, d.mealType, d.servings, d.notes ?? null,
-     d.courseId ?? null, sortOrder]
+     d.courseId ?? null, sortOrder, d.readyRecipeIds ? JSON.stringify(d.readyRecipeIds) : null]
   );
   res.status(201).json({ data: { id } });
 });
@@ -181,6 +197,7 @@ menuRouter.patch("/:menuId/items/:itemId", async (req: Request, res: Response) =
     courseId: z.string().max(64).optional(),
     sortOrder: z.number().int().min(0).optional(),
     notes: z.string().nullable().optional(),
+    readyRecipeIds: readyIdsSchema,
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -199,11 +216,13 @@ menuRouter.patch("/:menuId/items/:itemId", async (req: Request, res: Response) =
             servings    = COALESCE($3, servings),
             course_id   = COALESCE($4, course_id),
             sort_order  = COALESCE($5, sort_order),
-            notes       = CASE WHEN $6::boolean THEN $7 ELSE notes END
+            notes       = CASE WHEN $6::boolean THEN $7 ELSE notes END,
+            ready_recipe_ids = CASE WHEN $10::boolean THEN $11::jsonb ELSE ready_recipe_ids END
       WHERE id=$8 AND menu_id=$9
       RETURNING id`,
     [d.dayOfWeek ?? null, d.mealType ?? null, d.servings ?? null, d.courseId ?? null, d.sortOrder ?? null,
-     d.notes !== undefined, d.notes ?? null, req.params.itemId, req.params.menuId]
+     d.notes !== undefined, d.notes ?? null, req.params.itemId, req.params.menuId,
+     d.readyRecipeIds !== undefined, d.readyRecipeIds ? JSON.stringify(d.readyRecipeIds) : null]
   );
   if (!updated) return res.status(404).json({ error: "Item non trovato" });
   res.json({ success: true });

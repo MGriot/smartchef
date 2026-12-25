@@ -220,7 +220,7 @@ function safeParseSources(raw: string | null): ShoppingListItemSource[] {
   }
 }
 
-type Recipes = Array<{ recipeId: string; servings: number }>;
+type Recipes = Array<{ recipeId: string; servings: number; readyRecipeIds?: string[] | null }>;
 
 /**
  * What the given recipes ask for, by ingredient.
@@ -239,7 +239,7 @@ async function neededFor(recipes: Recipes): Promise<Map<string, NeededLine<Shopp
   const needed = new Map<string, NeededLine<ShoppingListItemSource>[]>();
 
   for (const entry of recipes) {
-    const result = await calculatePortions(entry.recipeId, entry.servings);
+    const result = await calculatePortions(entry.recipeId, entry.servings, undefined, entry.readyRecipeIds);
     const recipeTitle = titleById.get(entry.recipeId) ?? result.recipeTitle ?? 'Recipe';
 
     for (const ing of result.resolvedIngredients) {
