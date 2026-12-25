@@ -15,7 +15,7 @@
     "--pretty"
   ],
   "disabled": [],
-  "endTimestamp": 1798196759151,
+  "endTimestamp": 1798200158554,
   "failedBuilds": {},
   "jarsigner": "/usr/bin/jarsigner",
   "keytool": "/usr/bin/keytool",
@@ -27,14 +27,14 @@
     "com.smartchef.app"
   ],
   "stages": {
-    "delete_disabled_builds": 1798196746306,
-    "index.make repo": 1798196755002,
-    "prepare_apps repo": 1798196748461,
-    "process_apks": 1798196746306,
-    "read_added_date_from_all_apks": 1798196748460,
-    "remove_apks": 1798196748460,
-    "scan_repo_files": 1798196748459
+    "delete_disabled_builds": 1798200145877,
+    "index.make repo": 1798200154604,
+    "prepare_apps repo": 1798200148006,
+    "process_apks": 1798200145877,
+    "read_added_date_from_all_apks": 1798200148006,
+    "remove_apks": 1798200148006,
+    "scan_repo_files": 1798200148005
   },
-  "startTimestamp": 1798196746000,
+  "startTimestamp": 1798200145000,
   "subcommand": "update"
 }
