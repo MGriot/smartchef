@@ -1,0 +1,1 @@
+Menù: la scaletta dice quando iniziare ogni passaggio, le ricette si aprono con le porzioni del menù e l’AI crea o modifica un menù da ciò che scrivi o dici.

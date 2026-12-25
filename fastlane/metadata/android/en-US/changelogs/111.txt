@@ -1,0 +1,1 @@
+Menus: a preparation schedule says when to start each step, recipes open with the menu’s servings, and AI can create or change a menu from what you write or say.

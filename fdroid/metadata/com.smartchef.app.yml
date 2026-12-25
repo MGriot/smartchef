@@ -19,9 +19,9 @@ Binaries:
   https://github.com/MGriot/smartchef/releases/download/v%v/SmartChef-%v-android.apk
 
 Builds:
-  - versionName: 1.20.30
-    versionCode: 110
-    commit: v1.20.30
+  - versionName: 1.20.31
+    versionCode: 111
+    commit: v1.20.31
     subdir: frontend/android/app
     sudo:
       - echo "deb https://deb.debian.org/debian forky main" > /etc/apt/sources.list.d/forky.list
@@ -41,5 +41,5 @@ AllowedAPKSigningKeys: da08d61580d673c7ceb1390e40f80bb71b156541870b5173c63fbb744
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-CurrentVersion: 1.20.30
-CurrentVersionCode: 110
+CurrentVersion: 1.20.31
+CurrentVersionCode: 111
