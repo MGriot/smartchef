@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors,
   useDraggable, useDroppable, DragOverlay,
@@ -20,7 +20,7 @@ import {
 } from '../components/planner/types';
 import { canPrint } from '../lib/print';
 import { weekDays } from '../lib/weekPrint';
-import { currentMeals, defaultCourses, mealsOf, planMealChange } from '../lib/eventMenu';
+import { currentMeals, defaultCourses, mealsOf, menuRecipePath, planMealChange } from '../lib/eventMenu';
 
 /** The create/edit form for a menu's own details — both kinds share it,
  *  an event menu just has more of them. */
@@ -86,7 +86,7 @@ function DraggableMeal({
         <span className={`inline-block px-2 py-0.5 rounded text-[9px] font-black uppercase mb-1 ${MEAL_TYPE_STYLE[item.mealType]}`}>
           {t(`planner.mealTypes.${item.mealType}`)}
         </span>
-        <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200 leading-tight pr-6">{item.recipe_title}</p>
+        <Link to={menuRecipePath(item.recipeId, item.servings)} className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 hover:text-primary leading-tight pr-6">{item.recipe_title}</Link>
         <p className="text-[11px] text-zinc-400 dark:text-zinc-500 font-medium mt-0.5">
           {t('planner.servingsCount', { count: item.servings })}
         </p>

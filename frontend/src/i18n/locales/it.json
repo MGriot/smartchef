@@ -981,7 +981,9 @@
       "rowHint": "Nuovo: verrà aggiunto alla libreria quando salvi. Correggi il nome o scegline uno che hai già.",
       "notice_one": "1 ingrediente non è ancora nella tua libreria. Verrà aggiunto quando salvi: controllalo prima.",
       "notice_other": "{{count}} ingredienti non sono ancora nella tua libreria. Verranno aggiunti quando salvi: controllali prima."
-    }
+    },
+    "servingsFromMenu": "Porzioni dal menù: {{count}}",
+    "backToRecipeServings": "Torna a {{count}}"
   },
   "login": {
     "password": "Password",

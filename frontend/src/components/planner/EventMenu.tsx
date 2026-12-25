@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { apiFetch } from '../../lib/api';
 import { canPrint } from '../../lib/print';
 import {
-  currentMeals, groupDishesByCourse, mealsOf, MEAL_ORDER, moveCourseWithinMeal, moveDish, newCourseId, parseMenuDate, planMealChange,
+  currentMeals, groupDishesByCourse, mealsOf, MEAL_ORDER, menuRecipePath, moveCourseWithinMeal, moveDish, newCourseId, parseMenuDate, planMealChange,
   type EventMealType, type MealPlan,
 } from '../../lib/eventMenu';
 import Autocomplete from '../Autocomplete';
@@ -423,7 +423,7 @@ export default function EventMenu({
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
-                      <Link to={`/recipe/${item.recipeId}`} className="text-sm font-bold text-zinc-800 dark:text-zinc-200 hover:text-primary break-words">
+                      <Link to={menuRecipePath(item.recipeId, item.servings)} className="text-sm font-bold text-zinc-800 dark:text-zinc-200 hover:text-primary break-words">
                         {titleFor(item)}
                       </Link>
                       {item.notes && <p className="text-xs italic text-zinc-500 dark:text-zinc-400 break-words">{item.notes}</p>}

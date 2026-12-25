@@ -981,7 +981,9 @@
       "rowHint": "Nuevo: se añadirá a tu biblioteca al guardar. Corrige el nombre o elige uno que ya tengas.",
       "notice_one": "1 ingrediente aún no está en tu biblioteca. Se añadirá al guardar: revísalo antes.",
       "notice_other": "{{count}} ingredientes aún no están en tu biblioteca. Se añadirán al guardar: revísalos antes."
-    }
+    },
+    "servingsFromMenu": "Raciones del menú: {{count}}",
+    "backToRecipeServings": "Volver a {{count}}"
   },
   "recipeCreate": {
     "newRecipe": "Nueva receta",

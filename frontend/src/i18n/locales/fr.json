@@ -981,7 +981,9 @@
       "rowHint": "Nouveau : il sera ajouté à votre bibliothèque à l’enregistrement. Corrigez le nom ou choisissez-en un existant.",
       "notice_one": "1 ingrédient n’est pas encore dans votre bibliothèque. Il sera ajouté à l’enregistrement : vérifiez-le d’abord.",
       "notice_other": "{{count}} ingrédients ne sont pas encore dans votre bibliothèque. Ils seront ajoutés à l’enregistrement : vérifiez-les d’abord."
-    }
+    },
+    "servingsFromMenu": "Portions du menu : {{count}}",
+    "backToRecipeServings": "Revenir à {{count}}"
   },
   "recipeCreate": {
     "newRecipe": "Nouvelle recette",

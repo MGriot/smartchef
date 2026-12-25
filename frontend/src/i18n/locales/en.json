@@ -981,7 +981,9 @@
       "rowHint": "New: it will be added to your library when you save. Correct the name, or pick one you already have.",
       "notice_one": "1 ingredient isn’t in your library yet. It will be added when you save, so check it first.",
       "notice_other": "{{count}} ingredients aren’t in your library yet. They will be added when you save, so check them first."
-    }
+    },
+    "servingsFromMenu": "Servings from the menu: {{count}}",
+    "backToRecipeServings": "Back to {{count}}"
   },
   "recipeCreate": {
     "newRecipe": "New Recipe",

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { currentMeals, defaultCourses, groupDishesByCourse, mealsOf, moveCourse, moveCourseWithinMeal, moveDish, newCourseId, planMealChange, type EventCourse } from './eventMenu';
+import { currentMeals, defaultCourses, groupDishesByCourse, mealsOf, menuRecipePath, moveCourse, moveCourseWithinMeal, moveDish, newCourseId, planMealChange, servingsFromMenu, type EventCourse } from './eventMenu';
 
 const courses: EventCourse[] = [
   { id: 'starter', name: 'Antipasti' },
@@ -7,6 +7,16 @@ const courses: EventCourse[] = [
 ];
 
 const dish = (id: string, courseId: string | null, sortOrder: number) => ({ id, courseId, sortOrder });
+
+describe('servings carried from a menu to the recipe page', () => {
+  it('round-trips through the address', () => {
+    const path = menuRecipePath('r1', 20);
+    expect(servingsFromMenu(new URL(path, 'http://x').searchParams.get('servings'))).toBe(20);
+  });
+  it('ignores anything that is not a sane number of servings', () => {
+    for (const raw of [null, '', '0', '-2', '2.5', 'abc', '501', '9999']) expect(servingsFromMenu(raw)).toBeNull();
+  });
+});
 
 describe('defaultCourses', () => {
   it('lists the classic courses in serving order with stable ids', () => {

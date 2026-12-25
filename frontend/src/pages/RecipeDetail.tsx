@@ -46,6 +46,7 @@ import FloatingActionBar, { FLOATING_ACTION_BAR_CLEARANCE } from '../components/
 import { useWakeLock } from '../hooks/useWakeLock';
 import { startCookTimer, requestTimerNotifications } from '../lib/cookTimers';
 import { type MeasurementSystem } from '../lib/unitConvert';
+import { servingsFromMenu } from '../lib/eventMenu';
 import { createRecipeScaler, textAfterAmount } from '../lib/recipeScaling';
 import { difficultyKey, tidyNote } from '../lib/recipeReport';
 import ConverterPanel from '../components/ConverterPanel';
@@ -397,7 +398,12 @@ const RecipeDetail: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const mode: PageMode = (searchParams.get('mode') as PageMode) || 'view';
-  const setMode = (m: PageMode) => setSearchParams({ mode: m });
+  // Opened from a planner menu: the servings planned there. Kept across
+  // modes, so kitchen mode cooks for as many as the menu says.
+  const menuServings = servingsFromMenu(searchParams.get('servings'));
+  const menuServingsNow = useRef(menuServings);
+  menuServingsNow.current = menuServings;
+  const setMode = (m: PageMode) => setSearchParams(menuServings ? { mode: m, servings: String(menuServings) } : { mode: m });
 
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [loading, setLoading] = useState(true);
@@ -635,7 +641,7 @@ const RecipeDetail: React.FC = () => {
       const { sub_recipe_ingredients, ...rest } = data;
       setSubRecipeIngredients(sub_recipe_ingredients ?? null);
       setRecipe(rest as Recipe);
-      if (!quiet) setServings(rest.servings);
+      if (!quiet) setServings(menuServingsNow.current ?? rest.servings);
       setDraft(rest as Recipe);
     };
     // The copy from last time (or from the gallery's prefetch) paints now;
@@ -772,6 +778,9 @@ const RecipeDetail: React.FC = () => {
       }
     })();
   }, [id, recipe?.id, recipe?.servings, isStandalone]);
+
+  // Twelve, unless the menu or the recipe itself asks for more.
+  const sliderMax = Math.max(12, menuServings ?? 0, recipe?.servings ?? 0);
 
   /* ── Scale quantity ─────────────────────────────────────────────── */
   // The scaling itself lives in lib/recipeScaling.ts, shared with the
@@ -3353,14 +3362,31 @@ const RecipeDetail: React.FC = () => {
                 <span className="text-3xl font-extrabold text-primary font-headline">{servings}</span>
               </div>
               <input
-                type="range" min="1" max="12"
+                type="range" min="1" max={sliderMax}
                 value={servings}
                 onChange={(e) => setServings(parseInt(e.target.value))}
                 className="w-full h-2 bg-zinc-100 dark:bg-zinc-800 rounded-full appearance-none cursor-pointer accent-primary"
               />
               <div className="flex justify-between mt-2 text-[10px] text-zinc-400 dark:text-zinc-500 font-bold uppercase tracking-wider">
-                <span>{t('recipeDetail.onePortion')}</span><span>{t('recipeDetail.twelvePortions')}</span>
+                <span>{t('recipeDetail.onePortion')}</span><span>{sliderMax === 12 ? t('recipeDetail.twelvePortions') : t('planner.servingsCount', { count: sliderMax })}</span>
               </div>
+              {menuServings !== null && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                  <span className="flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">restaurant_menu</span>
+                    {t('recipeDetail.servingsFromMenu', { count: menuServings })}
+                  </span>
+                  {menuServings !== recipe.servings && (
+                    <button
+                      type="button"
+                      onClick={() => { setServings(recipe.servings); setSearchParams({ mode }, { replace: true }); }}
+                      className="font-bold text-primary hover:underline"
+                    >
+                      {t('recipeDetail.backToRecipeServings', { count: recipe.servings })}
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* How much this makes in total, tracking the slider. The
                   recipe stores its yield at its OWN base servings, so it has

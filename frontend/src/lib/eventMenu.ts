@@ -24,6 +24,19 @@ export function parseMenuDate(value: string): Date {
   return bare ? new Date(Number(bare[1]), Number(bare[2]) - 1, Number(bare[3])) : new Date(value);
 }
 
+/** The recipe page opened from a menu: scaled to the servings planned there.
+ *  Opened from anywhere else the page keeps the recipe's own servings. */
+export function menuRecipePath(recipeId: string, servings: number): string {
+  return `/recipe/${recipeId}?servings=${servings}`;
+}
+
+/** The `servings` a menu put in the recipe page's address, or null. */
+export function servingsFromMenu(raw: string | null): number | null {
+  if (!raw || !/^\d{1,3}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= 1 && n <= 500 ? n : null;
+}
+
 export interface EventCourse {
   id: string;
   name: string;
