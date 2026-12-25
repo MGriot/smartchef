@@ -53,6 +53,26 @@
 <td>✅ Complete</td>
 </tr>
 <tr>
+<td>Preparation schedule</td>
+<td><em>Schedule</em> on a menu (and on each day of a weekly plan) lays every step of every dish backwards from the serving times: hands-on steps never overlap, cooking and resting run alongside, sub-recipes come first, courses are spaced by a chosen gap. Steps without a duration are filled from the recipe&#39;s overall times and marked “~”. Warns about two dishes in the oven, large scale-ups and a late start; steps can be ticked off and timed. Serving times are stored in <code>menus.prep_settings</code> and sync. Works offline (<code>lib/prepSchedule.ts</code>); in standalone mode AI can estimate the missing durations, saved in the recipes only once reviewed</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Recipes inside recipes: ready or not</td>
+<td>Planning a dish that contains other recipes, and entering kitchen mode for one, asks for each whether to cook it too or whether it is ready already (<code>menu_items.ready_recipe_ids</code>: null = not asked, <code>[]</code> = cook all). What is ready, and whatever it is made of, is left out of kitchen mode, the schedule and the menu&#39;s shopping list; an answer given in the menu is not asked again</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>Servings from the menu</td>
+<td>A recipe opened from a menu is scaled to the servings planned there, kitchen mode included; opened from anywhere else it keeps its own. The saved recipe is never changed</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
+<td>AI menu assistant</td>
+<td><em>Create with AI</em> / <em>Change with AI</em> in the planner: a conversation, typed or spoken, that writes or edits a menu using only recipes in the library. A preview marks what is new, changed or removed, nothing is saved before <em>Apply</em>, and Apply can be undone. Voice goes to Gemini directly, or through <code>/v1/audio/transcriptions</code> with OpenAI and Ollama models that take audio; on Android the phone&#39;s own dictation works with any provider. Standalone mode only</td>
+<td>✅ Complete</td>
+</tr>
+<tr>
 <td>Recipe AI check</td>
 <td>An <strong>AI</strong> button in the recipe editor audits the whole recipe against its own text: fixes ingredient quantities a step contradicts, links each step&#39;s ingredients, tools and techniques (inline, with amounts only when quoted), fills step durations, servings, prep/cook/rest times, yield, tags and regions. The model must quote the recipe for every change and the quote and numbers are verified in code (<code>lib/recipeCheck.ts</code>); anything unproven is dropped, and names missing from the library are reported rather than created. Changes are shown in a review dialog with checkboxes and only reach the draft when applied. <strong>Ingredients vs steps:</strong> when the steps name ingredients the list lacks (two recipes merged, one from raw ingredients and one from a bought one), the dialog asks <em>Follow the steps</em> or <em>Follow the ingredients</em>; a second call then fixes the other side — adds/removes ingredient rows (amounts the steps do not state are flagged as AI estimates), or rewrites/removes only the contradicting steps as a red/green diff (<code>lib/recipeConsistency.ts</code>, <code>lib/recipeMismatchFix.ts</code>, <code>POST /recipes/ai-check/resolve</code>). A merge that takes steps and ingredients from different recipes turns the step references back into plain words instead of pointing at the wrong ingredient. AI import follows the same no-invention rule, reads the yield, and now asks the model for the exact words each step uses for its ingredients, tools and techniques; code verifies each against the step text and links every mention (output budget raised to 4096 tokens, and a truncated reply is flagged)</td>
 <td>✅ Complete</td>

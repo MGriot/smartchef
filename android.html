@@ -80,6 +80,10 @@ podman restart smartchef_frontend   # otherwise nginx keeps caching the backend&
 <h3 id="offline-mode"><a class="anchor" href="#offline-mode">Offline mode</a></h3>
 <p>Once logged in, the phone keeps a local cache (SQLite) of the whole library (recipes, ingredients, tags, tools, collections) and a queue of changes made without connectivity (creating/editing recipes and ingredients, ratings, deletions, logging a cook), automatically replayed against the backend as soon as the connection returns.</p>
 <hr>
+<h2 id="using-an-ollama-on-your-home-network"><a class="anchor" href="#using-an-ollama-on-your-home-network">Using an Ollama on your home network</a></h2>
+<p>In <strong>Account → AI provider</strong>, choose Ollama and enter the computer&#39;s address, for example <code>http://192.168.1.10:11434</code>. On that computer, Ollama must listen on the network and not only on itself: set <code>OLLAMA_HOST=0.0.0.0</code> (add <code>:&lt;port&gt;</code> for another port) and let the port through its firewall, for private networks only.</p>
+<p><code>http://</code> is unencrypted, so the app accepts it only for local addresses (including Tailscale&#39;s <code>100.64.0.0/10</code>), never sends a password or key over it, and does not follow redirects from it. Everything else needs <code>https://</code>.</p>
+<hr>
 <h2 id="building-the-app"><a class="anchor" href="#building-the-app">Building the app</a></h2>
 <p>You need Node 22, JDK 21 and the Android SDK.</p>
 <pre><code class="language-bash">cd frontend
