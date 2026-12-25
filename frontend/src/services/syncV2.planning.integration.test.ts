@@ -138,6 +138,21 @@ describe('planning data on sync v2', () => {
     expect((await m.collections.listCookLog()).map((e) => e.recipeId)).toEqual([recipeId]);
   });
 
+  it('carries the serving times of a menu to the other device', async () => {
+    let m = await on(A);
+    const menu = await m.menus.createMenu({ name: 'Cena', weekStart: '2026-12-31', kind: 'event' });
+    await m.menus.updateMenu(menu.id, { prepSettings: { serve: { dinner: '20:30' }, courseGapMin: 20 } });
+    await m.sync();
+    m = await on(B);
+    await m.sync();
+    expect((await m.menus.getMenu(menu.id))!.prep_settings).toEqual({ serve: { dinner: '20:30' }, courseGapMin: 20 });
+    await m.menus.updateMenu(menu.id, { prepSettings: { serve: { dinner: '21:00' }, courseGapMin: 0 } });
+    await m.sync();
+    m = await on(A);
+    await m.sync();
+    expect((await m.menus.getMenu(menu.id))!.prep_settings).toEqual({ serve: { dinner: '21:00' }, courseGapMin: 0 });
+  });
+
   it('keeps dishes added to the same menu on both devices, and a tick made on the phone', async () => {
     let m = await on(A);
     const recipeId = await seedRecipe(m);

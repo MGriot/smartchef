@@ -738,6 +738,7 @@ CREATE TABLE IF NOT EXISTS menus (
   meal_type   TEXT,
   guests      INTEGER,
   courses     TEXT NOT NULL DEFAULT '[]',
+  prep_settings TEXT NOT NULL DEFAULT '{}',
   deleted_at  TEXT,
   created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -1233,6 +1234,7 @@ export async function initLocalSchema(): Promise<void> {
     await addColumnIfMissing(db, 'menus', 'meal_type', 'TEXT');
     await addColumnIfMissing(db, 'menus', 'guests', 'INTEGER');
     await addColumnIfMissing(db, 'menus', 'courses', "TEXT NOT NULL DEFAULT '[]'");
+    await addColumnIfMissing(db, 'menus', 'prep_settings', "TEXT NOT NULL DEFAULT '{}'");
     await addColumnIfMissing(db, 'menu_items', 'course_id', 'TEXT');
     await addColumnIfMissing(db, 'menu_items', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
     // Planner, shopping lists, pantry and cook log joined sync (v1.20): a

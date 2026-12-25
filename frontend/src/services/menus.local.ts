@@ -25,7 +25,9 @@
 // with the event's date kept in week_start).
 // ════════════════════════════════════════════════════════════════════════
 
-import { query, queryOne } from '../db/local';
+import { query, queryOne, withTransaction } from '../db/local';
+import { parsePrepSettings, type PrepSettings } from '../lib/prepSchedule';
+import type { MenuDraft } from '../lib/menuAssistant';
 import { calculatePortions } from './matrioska.local';
 
 export interface MenuItem {
@@ -59,6 +61,7 @@ export interface MenuDetail extends Record<string, unknown> {
   meal_type: string | null;
   guests: number | null;
   courses: MenuCourse[];
+  prep_settings: PrepSettings;
   items: MenuItem[];
 }
 
@@ -123,7 +126,7 @@ export async function listMenus(): Promise<Array<Record<string, unknown>>> {
 export async function getMenu(id: string): Promise<MenuDetail | null> {
   const menu = await queryOne<{
     id: string; name: string; week_start: string; notes: string | null;
-    kind: string | null; meal_type: string | null; guests: number | null; courses: string | null;
+    kind: string | null; meal_type: string | null; guests: number | null; courses: string | null; prep_settings: string | null;
     created_at: string; updated_at: string;
   }>('SELECT * FROM menus WHERE id=$1 AND deleted_at IS NULL', [id]);
   if (!menu) return null;
@@ -148,6 +151,7 @@ export async function getMenu(id: string): Promise<MenuDetail | null> {
     meal_type: menu.meal_type ?? null,
     guests: menu.guests ?? null,
     courses: parseCourses(menu.courses),
+    prep_settings: parsePrepSettings(menu.prep_settings),
     items: items.map((i) => ({
       id: i.id,
       recipeId: i.recipe_id,
@@ -192,6 +196,7 @@ export interface UpdateMenuInput {
   mealType?: string | null;
   guests?: number | null;
   courses?: MenuCourse[];
+  prepSettings?: PrepSettings;
 }
 
 /** PATCH /api/menus/:id — only the fields sent are written, like the
@@ -211,6 +216,7 @@ export async function updateMenu(id: string, input: UpdateMenuInput): Promise<bo
   if (input.mealType !== undefined) set('meal_type', input.mealType);
   if (input.guests !== undefined) set('guests', input.guests);
   if (input.courses !== undefined) set('courses', JSON.stringify(parseCourses(input.courses)));
+  if (input.prepSettings !== undefined) set('prep_settings', JSON.stringify(parsePrepSettings(input.prepSettings)));
   if (sets.length === 0) return true;
   params.push(id);
   await query(`UPDATE menus SET ${sets.join(', ')}, updated_at=CURRENT_TIMESTAMP WHERE id=$${params.length}`, params);
@@ -281,6 +287,56 @@ export async function removeMenuItem(menuId: string, itemId: string): Promise<vo
   await query('DELETE FROM menu_items WHERE id=$1 AND menu_id=$2', [itemId, menuId]);
   await query("UPDATE menus SET updated_at=CURRENT_TIMESTAMP WHERE id=$1", [menuId]);
   await syncMenu(menuId);
+}
+
+/** Writes a whole menu at once — the AI assistant's proposal, or its undo.
+ *  A dish that stays keeps its row id, so another device's edit to it still
+ *  merges; one sync write covers everything. Creates the menu when `menuId`
+ *  is null. Null when that menu is gone. */
+export async function applyMenuDraft(menuId: string | null, draft: MenuDraft): Promise<{ id: string } | null> {
+  if (menuId && !(await queryOne('SELECT id FROM menus WHERE id=$1 AND deleted_at IS NULL', [menuId]))) return null;
+  const id = menuId ?? newId();
+  const head = [draft.name, draft.date, draft.notes, draft.mealType, draft.guests,
+    JSON.stringify(parseCourses(draft.courses)), JSON.stringify(parsePrepSettings(draft.prepSettings))];
+  await withTransaction(async (client) => {
+    if (menuId) {
+      await client.query(
+        `UPDATE menus SET name=$1, week_start=$2, notes=$3, meal_type=$4, guests=$5, courses=$6, prep_settings=$7,
+                updated_at=CURRENT_TIMESTAMP WHERE id=$8`,
+        [...head, id],
+      );
+    } else {
+      await client.query(
+        `INSERT INTO menus (name, week_start, notes, meal_type, guests, courses, prep_settings, id, kind) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [...head, id, draft.kind],
+      );
+    }
+    const { rows } = await client.query<{ id: string }>('SELECT id FROM menu_items WHERE menu_id=$1', [id]);
+    const existing = new Set(rows.map((r) => r.id));
+    const kept = new Set<string>();
+    for (const item of draft.items) {
+      const values = [item.recipeId, item.dayOfWeek, item.mealType, item.servings, item.notes, item.courseId, item.sortOrder];
+      if (item.itemId && existing.has(item.itemId) && !kept.has(item.itemId)) {
+        kept.add(item.itemId);
+        await client.query(
+          `UPDATE menu_items SET recipe_id=$1, day_of_week=$2, meal_type=$3, servings=$4, notes=$5, course_id=$6, sort_order=$7 WHERE id=$8`,
+          [...values, item.itemId],
+        );
+      } else {
+        // An undo brings a removed dish back under the id it had.
+        const itemId = item.itemId && !kept.has(item.itemId) ? item.itemId : newId();
+        kept.add(itemId);
+        await client.query(
+          `INSERT INTO menu_items (recipe_id, day_of_week, meal_type, servings, notes, course_id, sort_order, id, menu_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [...values, itemId, id],
+        );
+      }
+    }
+    for (const gone of existing) if (!kept.has(gone)) await client.query('DELETE FROM menu_items WHERE id=$1', [gone]);
+  });
+  await syncMenu(id);
+  return { id };
 }
 
 /** Marks the menu deleted rather than removing it, so the deletion reaches

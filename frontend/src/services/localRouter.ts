@@ -762,6 +762,45 @@ async function dispatchCookLog(method: string, sp: URLSearchParams): Promise<Loc
 async function dispatchMenus(segments: string[], method: string, init?: RequestInit): Promise<LocalDispatchResult | typeof NOT_HANDLED> {
   const [, menuId, sub, itemId] = segments; // segments[0] === 'menus'
 
+  // The AI assistant, a conversation tied together by a session id:
+  //   POST assistant         {menuId | null, lang}             opens it, no AI call
+  //   POST assistant/chat    {sessionId, message, audio?}      one turn
+  //   POST assistant/apply   {sessionId}                       saves the menu
+  //   POST assistant/undo    {sessionId}                       puts back what was there
+  //   POST assistant/close   {sessionId}
+  if (menuId === 'assistant') {
+    if (method !== 'POST') return NOT_HANDLED;
+    const body = parseBody(init) ?? {};
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId : '';
+    const local = await import('./menuAssistant.local');
+    try {
+      if (!sub) return { status: 200, data: await local.openMenuAssistant(typeof body.menuId === 'string' ? body.menuId : null, typeof body.lang === 'string' ? body.lang : undefined) };
+      if (sub === 'chat') return { status: 200, data: await local.askMenuAssistant(sessionId, typeof body.message === 'string' ? body.message : '', body.audio) };
+      if (sub === 'apply') return { status: 200, data: await local.applyMenuAssistant(sessionId) };
+      if (sub === 'undo') return { status: 200, data: await local.undoMenuAssistant(sessionId) };
+      if (sub === 'close') { local.closeMenuAssistant(sessionId); return { status: 200, data: { success: true } }; }
+      return NOT_HANDLED;
+    } catch (err) {
+      const conflict = err instanceof local.MenuChangedError;
+      return { status: conflict ? 409 : 502, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  // Durations for steps that state none: POST step-times asks the AI and
+  // saves nothing, POST step-times/save writes the ones the user accepted.
+  if (menuId === 'step-times') {
+    if (method !== 'POST') return NOT_HANDLED;
+    const body = parseBody(init) ?? {};
+    const times = await import('./stepTimes.local');
+    if (sub === 'save') return { status: 200, data: await times.saveStepTimes(body.times) };
+    if (sub) return NOT_HANDLED;
+    try {
+      return { status: 200, data: await times.estimateStepTimes(body.steps) };
+    } catch (err) {
+      return { status: 502, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
   if (!menuId) {
     if (method === 'GET') return { status: 200, data: await menus.listMenus() };
     if (method === 'POST') {

@@ -99,11 +99,22 @@ export interface CookSequenceTechniqueRef {
 export interface CookSequenceSection {
   recipeId: UUID;
   recipeTitle: string;
+  /** The recipe's overall times, for planning steps that state none. */
+  prepTimeMin: number | null;
+  cookTimeMin: number | null;
+  restTimeMin: number | null;
   isMain: boolean;
   steps: CookSequenceStep[];
   ingredients: CookSequenceIngredientRef[];
   tools: CookSequenceToolRef[];
   techniques: CookSequenceTechniqueRef[];
+}
+
+interface SectionRecipeRow {
+  title: string;
+  prep_time_min: number | null;
+  cook_time_min: number | null;
+  rest_time_min: number | null;
 }
 
 interface SubRecipeRef {
@@ -265,13 +276,14 @@ async function resolveCookSequenceRecursive(
   const [subRefs, recipeRow] = await Promise.all([
     loadSubRecipeRefs(recipeId),
     lang
-      ? query<{ title: string }>(
+      ? query<SectionRecipeRow>(
           `SELECT COALESCE((SELECT rt.title FROM recipe_translations rt
-                            WHERE rt.recipe_id = r.id AND LOWER(rt.language_code) = LOWER($2) LIMIT 1), r.title) AS title
+                            WHERE rt.recipe_id = r.id AND LOWER(rt.language_code) = LOWER($2) LIMIT 1), r.title) AS title,
+                  r.prep_time_min, r.cook_time_min, r.rest_time_min
            FROM recipes r WHERE r.id = $1`,
           [recipeId, lang]
         )
-      : query<{ title: string }>("SELECT title FROM recipes WHERE id = $1", [recipeId]),
+      : query<SectionRecipeRow>("SELECT title, prep_time_min, cook_time_min, rest_time_min FROM recipes WHERE id = $1", [recipeId]),
   ]);
 
   const sections: CookSequenceSection[] = [];
@@ -295,6 +307,9 @@ async function resolveCookSequenceRecursive(
   sections.push({
     recipeId,
     recipeTitle: recipeRow[0]?.title ?? "?",
+    prepTimeMin: recipeRow[0]?.prep_time_min ?? null,
+    cookTimeMin: recipeRow[0]?.cook_time_min ?? null,
+    restTimeMin: recipeRow[0]?.rest_time_min ?? null,
     isMain,
     steps,
     ingredients,

@@ -19,6 +19,15 @@ const coursesSchema = z.array(z.object({
   drinkNote: z.string().max(200).optional(),
 })).max(60);
 
+// When each meal is served — see db/migrations/047_menu_prep_settings.sql.
+const prepSettingsSchema = z.object({
+  serve: z.record(
+    z.string().regex(/^([0-6]:)?(breakfast|lunch|dinner|snack)$/),
+    z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  ),
+  courseGapMin: z.number().int().min(0).max(240),
+});
+
 // GET /menus
 menuRouter.get("/", async (req: Request, res: Response) => {
   const rows = await query(
@@ -104,6 +113,7 @@ menuRouter.patch("/:id", async (req: Request, res: Response) => {
     mealType: z.enum(MEAL_TYPES).nullable().optional(),
     guests: z.number().int().positive().max(500).nullable().optional(),
     courses: coursesSchema.optional(),
+    prepSettings: prepSettingsSchema.optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -119,6 +129,7 @@ menuRouter.patch("/:id", async (req: Request, res: Response) => {
   if (d.mealType !== undefined) set("meal_type", d.mealType);
   if (d.guests !== undefined) set("guests", d.guests);
   if (d.courses !== undefined) set("courses", JSON.stringify(d.courses));
+  if (d.prepSettings !== undefined) set("prep_settings", JSON.stringify(d.prepSettings));
   if (sets.length === 0) return res.json({ success: true });
 
   params.push(req.params.id, req.userId);
