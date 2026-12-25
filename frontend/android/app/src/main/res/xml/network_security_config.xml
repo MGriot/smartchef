@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain http, for an Ollama on the home network: it speaks nothing else.
+     Android cannot limit this to local addresses, so GitHttpPlugin does,
+     through LocalHttp. The WebView still blocks http content by itself. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

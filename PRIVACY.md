@@ -7,7 +7,9 @@ SmartChef has no accounts with us, no analytics and no telemetry. Your library l
 | Feature | Sent to | What |
 |---|---|---|
 | AI import, recipe check, translation (Anthropic, Google Gemini, OpenAI) | The provider you chose and entered a key for | Recipe text, photos or media you submit, and the names of the ingredients, tools and techniques in your library (used for matching). Subject to that provider's own terms. |
-| AI with Ollama | Your own Ollama host | Recipe content only; your library's ingredient names are not sent. |
+| AI with Ollama | Your own Ollama host | Recipe content only; your library's ingredient names are not sent. If the host is another device on your local network and you use an `http://` address, this travels unencrypted across that network. |
+| AI menu assistant and step-time estimates | The provider you chose, or your own Ollama host | The menu, your request, and a short line per recipe in the library (title, tags, main ingredients, times); for estimates, the text of the steps without a time. |
+| Speaking to the menu assistant | Gemini, OpenAI or your own Ollama host; or the phone's dictation service | The recording, only when you make one. With dictation, the phone's own service handles the audio. |
 | Recipe origin maps | Esri (map tiles), OpenStreetMap Nominatim (place search) | Map tile requests and the place names you search for; your IP address is visible to them. |
 | Git Remote, WebDAV or Dropbox sync | The service you configure | Your library. The new sync engine encrypts it by default; the classic one (git and folders) does not. |
 | Shared cookbooks | The storage the cookbook lives on, and its members | The recipes you put in the cookbook, encrypted by default. |

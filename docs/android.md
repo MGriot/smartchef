@@ -95,6 +95,14 @@ Once logged in, the phone keeps a local cache (SQLite) of the whole library (rec
 
 ---
 
+## Using an Ollama on your home network
+
+In **Account → AI provider**, choose Ollama and enter the computer's address, for example `http://192.168.1.10:11434`. On that computer, Ollama must listen on the network and not only on itself: set `OLLAMA_HOST=0.0.0.0` (add `:<port>` for another port) and let the port through its firewall, for private networks only.
+
+`http://` is unencrypted, so the app accepts it only for local addresses (including Tailscale's `100.64.0.0/10`), never sends a password or key over it, and does not follow redirects from it. Everything else needs `https://`.
+
+---
+
 ## Building the app
 
 You need Node 22, JDK 21 and the Android SDK.

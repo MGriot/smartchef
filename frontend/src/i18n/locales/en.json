@@ -2099,7 +2099,7 @@
       "removeKey": "Remove",
       "ollamaUrl": "Ollama URL",
       "ollamaUrlPlaceholder": "http://localhost:11434 (default — leave blank unless Ollama runs elsewhere)",
-      "ollamaUrlHint": "Only needed if Ollama runs on a different host or port — e.g. another machine on your network.",
+      "ollamaUrlHint": "Only needed if Ollama runs on another host or port. From a phone, enter the computer’s address, for example http://192.168.1.10:11434, and set OLLAMA_HOST=0.0.0.0 on that computer. Over http, text and answers cross your network unencrypted.",
       "couldNotLoad": "Could not load the provider settings",
       "model": "Model (optional)",
       "modelPlaceholder": "Leave empty for the default",

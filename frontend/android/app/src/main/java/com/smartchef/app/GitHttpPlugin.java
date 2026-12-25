@@ -208,6 +208,15 @@ public class GitHttpPlugin extends Plugin {
         }
     }
 
+    /** The headers this app puts a password, token or API key in. */
+    private static boolean carriesCredentials(JSObject headers) {
+        for (Iterator<String> keys = headers.keys(); keys.hasNext();) {
+            String key = keys.next().toLowerCase(java.util.Locale.ROOT);
+            if (key.equals("authorization") || key.equals("cookie") || key.contains("api-key") || key.contains("token")) return true;
+        }
+        return false;
+    }
+
     @PluginMethod
     public void request(PluginCall call) {
         HttpURLConnection conn = null;
@@ -217,9 +226,12 @@ public class GitHttpPlugin extends Plugin {
             sweepStaleSpills(dir);
 
             URL url = new URL(call.getString("url"));
+            JSObject headers = call.getObject("headers", new JSObject());
+            LocalHttp.check(url, carriesCredentials(headers));
             conn = (HttpURLConnection) url.openConnection();
             setMethod(conn, call.getString("method", "GET"));
-            conn.setInstanceFollowRedirects(true);
+            // A redirect from plain http could lead anywhere, unchecked.
+            conn.setInstanceFollowRedirects(!"http".equalsIgnoreCase(url.getProtocol()));
             conn.setConnectTimeout(30000);
             // A caller may raise the read ceiling: an AI call that rewrites a
             // whole recipe can take minutes, and a fixed 60s ended it with a
@@ -227,7 +239,6 @@ public class GitHttpPlugin extends Plugin {
             // ignores a JS number that arrives as an Integer.
             conn.setReadTimeout((int) Math.max(1000, Math.min(Integer.MAX_VALUE, call.getData().optLong("timeoutMs", 60000))));
 
-            JSObject headers = call.getObject("headers", new JSObject());
             Iterator<String> keys = headers.keys();
             while (keys.hasNext()) {
                 String key = keys.next();
