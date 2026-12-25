@@ -209,7 +209,7 @@ export default function MenuAssistant({ menuId, lang, onClose, onSaved }: {
       footer={
         <div className="flex w-full flex-col gap-3">
           {!applied && (
-            <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (!locked) void send(message); }}>
+            <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (!locked) void send(message); }}>
               <textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
@@ -219,8 +219,9 @@ export default function MenuAssistant({ menuId, lang, onClose, onSaved }: {
                 rows={2}
                 placeholder={t(menuId ? 'planner.assistant.placeholderEdit' : 'planner.assistant.placeholder')}
                 aria-label={t(menuId ? 'planner.assistant.placeholderEdit' : 'planner.assistant.placeholder')}
-                className="sc-field max-h-32 min-w-0 flex-1 resize-none"
+                className="sc-field max-h-32 w-full resize-none"
               />
+              <div className="flex flex-wrap items-center gap-2">
               <VoiceButton
                 canSend={voice !== null} language={lang} disabled={locked}
                 onClip={(clip) => void sendClip(clip)}
@@ -229,10 +230,11 @@ export default function MenuAssistant({ menuId, lang, onClose, onSaved }: {
               />
               <button
                 type="submit" disabled={locked || !message.trim()} aria-label={t('planner.assistant.send')}
-                className="shrink-0 inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary text-white disabled:opacity-40"
+                className="ml-auto shrink-0 inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary text-white disabled:opacity-40"
               >
                 <span className="material-symbols-outlined text-[20px]">send</span>
               </button>
+              </div>
             </form>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">

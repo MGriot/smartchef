@@ -779,6 +779,13 @@ const RecipeDetail: React.FC = () => {
     })();
   }, [id, recipe?.id, recipe?.servings, isStandalone]);
 
+  // The same recipe reached again without leaving the page, from a menu or
+  // not: its servings follow the way it was opened.
+  useEffect(() => {
+    if (recipe) setServings(menuServings ?? recipe.servings);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuServings]);
+
   // Twelve, unless the menu or the recipe itself asks for more.
   const sliderMax = Math.max(12, menuServings ?? 0, recipe?.servings ?? 0);
 

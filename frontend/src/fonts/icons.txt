@@ -190,7 +190,6 @@ key
 keyboard
 keyboard_arrow_down
 keyboard_arrow_up
-keyboard_voice
 kitchen
 label
 lan

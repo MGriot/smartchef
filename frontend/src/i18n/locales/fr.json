@@ -1463,7 +1463,7 @@
     "prep": {
       "open": "Schedule",
       "openDay": "Schedule for {{day}}",
-      "title": "Preparation schedule",
+      "title": "Schedule",
       "startAt": "Start at {{time}}",
       "servedAt": "{{meal}} on the table at",
       "onlyThisDay": "Only for this day",
@@ -1500,8 +1500,8 @@
     "assistant": {
       "create": "Create with AI",
       "edit": "Change with AI",
-      "createTitle": "Create a menu with AI",
-      "editTitle": "Change the menu with AI",
+      "createTitle": "Create with AI",
+      "editTitle": "Change with AI",
       "subtitle": "It uses only the recipes in your library. Nothing is saved until you press Apply.",
       "chatTab": "Conversation",
       "previewTab": "Menu",
@@ -2629,12 +2629,13 @@
     "recording": "Listening…",
     "cancel": "Discard the recording",
     "transcribing": "Transcribing…",
-    "dictate": "Dictate with the phone",
+    "dictate": "Dictate text",
     "dictateHint": "Use Windows voice typing: click the field and press Win+H.",
     "denied": "The microphone is not allowed. Allow it in the device settings and try again.",
     "noMicrophone": "No microphone found.",
     "failed": "The recording failed.",
     "nothingHeard": "Nothing was heard. Try again.",
-    "unsupported": "The chosen AI service takes no audio. Use the system dictation, or choose Gemini, OpenAI or an Ollama model that listens (such as Gemma 4)."
+    "unsupported": "The chosen AI service takes no audio. Use the system dictation, or choose Gemini, OpenAI or an Ollama model that listens (such as Gemma 4).",
+    "dictateTitle": "Use the phone’s dictation: you can correct the text before sending it"
   }
 }

@@ -74,7 +74,7 @@ export default function PrepSchedule({
           const res = await apiFetch(`/api/recipes/${id}/cook-sequence${contentLang ? `?lang=${contentLang}` : ''}`);
           const json = await res.json();
           if (!res.ok) throw new Error(typeof json.error === 'string' ? json.error : t('planner.prep.loadFailed'));
-          return [id, readSections(json.data ?? [])] as const;
+          return [id, readSections(json.data?.sections ?? [])] as const;
         }));
         if (!stale) setSections(new Map(loaded));
       } catch (err) {
@@ -221,9 +221,9 @@ export default function PrepSchedule({
         size="lg"
         title={t('planner.prep.title')}
         subtitle={[menu.name, dateLabel(0)].join(' · ')}
-        footer={<ModalCancelButton onClick={onClose}>{t('common.close')}</ModalCancelButton>}
       >
-        <div className="space-y-5">
+        {/* Room at the end for the running timers, which sit over the dialog. */}
+        <div className="space-y-5 pb-20">
           {schedule.startAt !== null && (
             <div>
               <p className="font-headline text-3xl font-extrabold tabular-nums text-zinc-900 dark:text-zinc-100">

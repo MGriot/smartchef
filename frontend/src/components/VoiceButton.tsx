@@ -86,26 +86,29 @@ export default function VoiceButton({ canSend, language, disabled, onClip, onTex
         <button type="button" onClick={() => void stop()} aria-label={t('voice.stop')} title={t('voice.stop')} className={`${ROUND} animate-pulse bg-red-600 text-white`}>
           <span className="material-symbols-outlined text-[20px]">stop</span>
         </button>
-        <span role="status" className="sr-only">{t('voice.recording')}</span>
+        <span role="status" className="text-xs font-bold text-red-600 dark:text-red-400">{t('voice.recording')}</span>
       </>
     );
   }
-  const quiet = `${ROUND} bg-primary/10 text-primary hover:bg-primary/20`;
+  const quiet = 'inline-flex h-11 items-center gap-1.5 rounded-full bg-primary/10 px-4 text-xs font-bold text-primary transition-colors hover:bg-primary/20 disabled:opacity-40';
   return (
     <>
       {canSend && canRecord() && (
-        <button type="button" onClick={() => void start()} disabled={disabled || starting} aria-label={t('voice.record')} title={t('voice.record')} className={quiet}>
+        <button type="button" onClick={() => void start()} disabled={disabled || starting} className={quiet}>
           <span className="material-symbols-outlined text-[20px]">mic</span>
+          {t('voice.record')}
         </button>
       )}
       {dictation && (
-        <button type="button" onClick={() => void useDictation()} disabled={disabled} aria-label={t('voice.dictate')} title={t('voice.dictate')} className={quiet}>
-          <span className="material-symbols-outlined text-[20px]">keyboard_voice</span>
+        <button type="button" onClick={() => void useDictation()} disabled={disabled} title={t('voice.dictateTitle')} className={quiet}>
+          <span className="material-symbols-outlined text-[20px]">keyboard</span>
+          {t('voice.dictate')}
         </button>
       )}
       {!canSend && !dictation && isElectron() && (
-        <button type="button" onClick={() => onError(t('voice.dictateHint'))} disabled={disabled} aria-label={t('voice.record')} title={t('voice.dictateHint')} className={quiet}>
+        <button type="button" onClick={() => onError(t('voice.dictateHint'))} disabled={disabled} title={t('voice.dictateHint')} className={quiet}>
           <span className="material-symbols-outlined text-[20px]">mic</span>
+          {t('voice.record')}
         </button>
       )}
     </>
