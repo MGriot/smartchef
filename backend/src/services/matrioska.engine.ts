@@ -62,6 +62,8 @@ export interface CookSequenceSection {
   cookTimeMin: number | null;
   restTimeMin: number | null;
   isMain: boolean;
+  /** The recipes this one is part of, outermost first; empty for the main one. */
+  via: UUID[];
   steps: CookSequenceStep[];
   ingredients: CookSequenceIngredientRef[];
   tools: CookSequenceToolRef[];
@@ -159,6 +161,8 @@ async function resolveCookSequenceRecursive(
   lang?: string
 ): Promise<CookSequenceSection[]> {
   if (depth > MAX_DEPTH || visited.has(recipeId)) return [];
+  // Every branch gets its own copy, so this is exactly the chain above.
+  const via = [...visited];
   visited.add(recipeId);
 
   const [subRefs, recipeRow] = await Promise.all([
@@ -198,6 +202,7 @@ async function resolveCookSequenceRecursive(
     cookTimeMin: recipeRow[0]?.cook_time_min ?? null,
     restTimeMin: recipeRow[0]?.rest_time_min ?? null,
     isMain,
+    via,
     steps,
     ingredients,
     tools,
@@ -286,7 +291,8 @@ async function resolveIngredients(
   baseServings: number,
   chain: string[],
   depth: number,
-  visited: Set<UUID>
+  visited: Set<UUID>,
+  ready?: string[] | null
 ): Promise<{ ingredients: ResolvedIngredient[]; warnings: string[] }> {
   if (depth > MAX_DEPTH) {
     return {
@@ -310,6 +316,7 @@ async function resolveIngredients(
   const warnings: string[] = [];
 
   for (const row of rows) {
+    if (row.sub_recipe_id && ready?.includes(row.sub_recipe_id)) continue;
     // ── Ingrediente semplice ────────────────────────────────────────────
     if (row.ingredient_id) {
       if (row.quantity == null && !row.quantity_text) {
@@ -400,7 +407,8 @@ async function resolveIngredients(
         subBaseServings,
         [...chain, subTitle],
         depth + 1,
-        new Set(visited) // clone per evitare falsi positivi tra rami paralleli
+        new Set(visited), // clone per evitare falsi positivi tra rami paralleli
+        ready
       );
 
       resolved.push(...sub.ingredients);
@@ -444,7 +452,9 @@ function aggregateIngredients(
  */
 export async function calculatePortions(
   recipeId: UUID,
-  requestedServings: number
+  requestedServings: number,
+  /** Sub-recipes that are ready already: nothing of theirs is needed. */
+  ready?: string[] | null
 ): Promise<PortionCalculationResult> {
   // Recupera info base della ricetta
   const recipeRows = await query<{ title: string; servings: number }>(
@@ -464,7 +474,8 @@ export async function calculatePortions(
     baseServings,
     [title],
     0,
-    new Set()
+    new Set(),
+    ready
   );
 
   const aggregated = aggregateIngredients(ingredients);

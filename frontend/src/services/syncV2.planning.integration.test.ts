@@ -112,6 +112,32 @@ beforeEach(() => {
 });
 
 describe('planning data on sync v2', () => {
+  it('carries what is ready already, and changing it back, without a conflict', async () => {
+    let m = await on(A);
+    const recipeId = await seedRecipe(m);
+    const menu = await m.menus.createMenu({ name: 'Cena', weekStart: '2026-12-14' });
+    const item = (await m.menus.addMenuItem(menu.id, { recipeId, servings: 2 }))!;
+    const ready = async () => (await m.menus.getMenu(menu.id))!.items[0].readyRecipeIds;
+    await m.sync();
+
+    m = await on(B);
+    await m.sync();
+    expect(await ready()).toBeNull();
+    await m.menus.updateMenuItem(menu.id, item.id, { readyRecipeIds: ['sugo'] });
+    await m.sync();
+
+    m = await on(A);
+    await m.sync();
+    expect(await ready()).toEqual(['sugo']);
+    await m.menus.updateMenuItem(menu.id, item.id, { readyRecipeIds: [] });
+    await m.sync();
+
+    m = await on(B);
+    await m.sync();
+    expect(await ready()).toEqual([]);
+    expect(await m.db.query('SELECT * FROM sync_conflicts')).toEqual([]);
+  });
+
   it('carries a menu, a shopping list, the pantry, a collection and the cook log to the other device', async () => {
     let m = await on(A);
     const recipeId = await seedRecipe(m);

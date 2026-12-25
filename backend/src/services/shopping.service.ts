@@ -19,6 +19,7 @@ interface RecipeServingsRow {
   recipe_id: UUID;
   recipe_title: string;
   servings: number;
+  ready_recipe_ids?: UUID[] | null;
 }
 
 export type ShoppingListSource =
@@ -36,7 +37,7 @@ async function neededFor(source: ShoppingListSource): Promise<Map<UUID, NeededLi
   let menuItems: RecipeServingsRow[];
   if ("menuId" in source) {
     menuItems = await query<RecipeServingsRow>(
-      `SELECT mi.recipe_id, r.title AS recipe_title, mi.servings
+      `SELECT mi.recipe_id, r.title AS recipe_title, mi.servings, mi.ready_recipe_ids
        FROM menu_items mi
        JOIN recipes r ON r.id = mi.recipe_id
        WHERE mi.menu_id = $1
@@ -64,7 +65,7 @@ async function neededFor(source: ShoppingListSource): Promise<Map<UUID, NeededLi
   const needed = new Map<UUID, NeededLine<ShoppingListItemSource>[]>();
 
   for (const item of menuItems) {
-    const result = await calculatePortions(item.recipe_id, item.servings);
+    const result = await calculatePortions(item.recipe_id, item.servings, item.ready_recipe_ids);
 
     for (const ing of result.resolvedIngredients) {
       const source: ShoppingListItemSource = {

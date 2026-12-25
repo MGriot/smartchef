@@ -83,7 +83,7 @@ describe('menu assistant', () => {
   it('changes a menu keeping the dishes that stay, and undo puts it back exactly', async () => {
     const { ids, post, menuOf } = await setup();
     const { id } = (await post('', { name: 'Cena', weekStart: '2026-12-31', kind: 'event', guests: 4, courses: [{ id: 'first', name: 'Primi' }] })).data as any;
-    for (const recipeId of [ids[0], ids[2]]) await post(`/${id}/items`, { recipeId, courseId: 'first', servings: 4 });
+    for (const recipeId of [ids[0], ids[2]]) await post(`/${id}/items`, { recipeId, courseId: 'first', servings: 4, readyRecipeIds: ['brodo'] });
     const before = await menuOf(id);
     const { sessionId } = (await post('/assistant', { menuId: id, lang: 'it' })).data as any;
     answer = () => dinner([{ ref: 'D1', recipe: 'R1', servings: 4 }, { ref: null, recipe: 'R2', servings: 4 }]);
@@ -92,6 +92,8 @@ describe('menu assistant', () => {
     const after = await menuOf(id);
     expect(after.items.map((i: any) => i.recipeId)).toEqual([ids[0], ids[1]]);
     expect(after.items[0].id).toBe(before.items[0].id);
+    // The answer stays with the dish that stays, and is not guessed for the new one.
+    expect(after.items.map((i: any) => i.readyRecipeIds)).toEqual([['brodo'], null]);
 
     await post('/assistant/undo', { sessionId });
     const { updated_at: _a, ...restored } = await menuOf(id);

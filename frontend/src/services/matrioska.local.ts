@@ -104,6 +104,8 @@ export interface CookSequenceSection {
   cookTimeMin: number | null;
   restTimeMin: number | null;
   isMain: boolean;
+  /** The recipes this one is part of, outermost first; empty for the main one. */
+  via: UUID[];
   steps: CookSequenceStep[];
   ingredients: CookSequenceIngredientRef[];
   tools: CookSequenceToolRef[];
@@ -271,6 +273,8 @@ async function resolveCookSequenceRecursive(
   lang?: string
 ): Promise<CookSequenceSection[]> {
   if (depth > MAX_DEPTH || visited.has(recipeId)) return [];
+  // Every branch gets its own copy, so this is exactly the chain above.
+  const via = [...visited];
   visited.add(recipeId);
 
   const [subRefs, recipeRow] = await Promise.all([
@@ -311,6 +315,7 @@ async function resolveCookSequenceRecursive(
     cookTimeMin: recipeRow[0]?.cook_time_min ?? null,
     restTimeMin: recipeRow[0]?.rest_time_min ?? null,
     isMain,
+    via,
     steps,
     ingredients,
     tools,
@@ -471,7 +476,8 @@ async function resolveIngredients(
   chain: string[],
   depth: number,
   visited: Set<UUID>,
-  preload?: MatrioskaPreload
+  preload?: MatrioskaPreload,
+  ready?: string[] | null
 ): Promise<{ ingredients: ResolvedIngredient[]; warnings: string[] }> {
   if (depth > MAX_DEPTH) {
     return {
@@ -495,6 +501,7 @@ async function resolveIngredients(
   const warnings: string[] = [];
 
   for (const row of rows) {
+    if (row.sub_recipe_id && ready?.includes(row.sub_recipe_id)) continue;
     // ── Ingrediente semplice ────────────────────────────────────────────
     if (row.ingredient_id) {
       if (row.quantity == null && !row.quantity_text) {
@@ -574,7 +581,8 @@ async function resolveIngredients(
         [...chain, subTitle],
         depth + 1,
         new Set(visited),
-        preload
+        preload,
+        ready
       );
 
       resolved.push(...sub.ingredients);
@@ -621,7 +629,9 @@ export async function calculatePortions(
   requestedServings: number,
   /** Optional rows for the whole library — see preloadMatrioska(). Omit it
    *  when resolving one recipe; pass it when resolving many. */
-  preload?: MatrioskaPreload
+  preload?: MatrioskaPreload,
+  /** Sub-recipes that are ready already: nothing of theirs is needed. */
+  ready?: string[] | null
 ): Promise<PortionCalculationResult> {
   const recipeRow = preload
     ? preload.recipes.get(recipeId)
@@ -643,7 +653,8 @@ export async function calculatePortions(
     [title],
     0,
     new Set(),
-    preload
+    preload,
+    ready
   );
 
   const scaleFactor = baseServings > 0 ? requestedServings / baseServings : 1;

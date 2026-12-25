@@ -44,6 +44,8 @@ export interface MenuItem {
   notes: string | null;
   courseId?: string | null;
   sortOrder?: number;
+  /** Recipes inside this one that are ready already; null = not asked. */
+  readyRecipeIds?: string[] | null;
 }
 
 export interface MenuDetail extends MenuSummary {

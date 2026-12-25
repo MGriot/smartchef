@@ -24,6 +24,8 @@ export interface MenuDraftItem {
   servings: number;
   notes: string | null;
   sortOrder: number;
+  /** See lib/subRecipes.ts. */
+  readyRecipeIds?: string[] | null;
 }
 
 export interface MenuDraft {
@@ -254,6 +256,8 @@ export function interpretAnswer(parsed: any, ctx: {
       servings: count(d.servings) ?? row?.servings ?? guests ?? 4,
       notes: d.notes === undefined ? row?.notes ?? null : text(d.notes, 500),
       sortOrder: items.filter((i) => i.courseId === place.courseId && i.dayOfWeek === place.dayOfWeek).length,
+      // An answer about one recipe says nothing about another.
+      readyRecipeIds: row?.recipeId === recipeId ? row.readyRecipeIds ?? null : null,
     });
   };
 
@@ -331,6 +335,6 @@ export function menuFingerprint(draft: MenuDraft): string {
     draft.courses.map((c) => [c.id, c.name, c.mealType, c.drink, c.drinkNote]),
     draft.prepSettings.courseGapMin, Object.entries(draft.prepSettings.serve).sort(),
     [...draft.items].sort((a, b) => ((a.itemId ?? '') < (b.itemId ?? '') ? -1 : 1))
-      .map((i) => [i.itemId, i.recipeId, i.courseId, i.dayOfWeek, i.mealType, i.servings, i.notes, i.sortOrder]),
+      .map((i) => [i.itemId, i.recipeId, i.courseId, i.dayOfWeek, i.mealType, i.servings, i.notes, i.sortOrder, i.readyRecipeIds ?? null]),
   ]);
 }

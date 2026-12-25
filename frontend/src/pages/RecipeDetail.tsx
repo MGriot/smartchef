@@ -8,6 +8,9 @@ import { totalStepMinutes } from '../lib/recipeTimes';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { pendingRecipe, readRecipe, recipeDetailPath, writeRecipe } from '../lib/recipeCache';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import Modal, { ModalSubmitButton } from '../components/Modal';
+import { SubRecipeChoice } from '../components/SubRecipeChoice';
+import { readyFromParam, readyToParam, sectionsToCook, subRecipesToAsk } from '../lib/subRecipes';
 import AddToCollectionPicker from '../components/AddToCollectionPicker';
 import { useTranslation } from 'react-i18next';
 import i18n from '../i18n';
@@ -403,7 +406,15 @@ const RecipeDetail: React.FC = () => {
   const menuServings = servingsFromMenu(searchParams.get('servings'));
   const menuServingsNow = useRef(menuServings);
   menuServingsNow.current = menuServings;
-  const setMode = (m: PageMode) => setSearchParams(menuServings ? { mode: m, servings: String(menuServings) } : { mode: m });
+  // Which recipes inside this one are ready already. In the address, like
+  // the servings: planned in the menu, or answered on entering kitchen mode
+  // — and then forgotten on the way out, so the next cook asks again.
+  const readyParam = searchParams.get('ready');
+  const readyRecipes = readyFromParam(readyParam);
+  const setMode = (m: PageMode) => setSearchParams({
+    mode: m,
+    ...(menuServings ? { servings: String(menuServings), ...(readyParam ? { ready: readyParam } : {}) } : {}),
+  });
 
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [loading, setLoading] = useState(true);
@@ -424,6 +435,9 @@ const RecipeDetail: React.FC = () => {
     try { localStorage.setItem('smartchef.displaySystem', displaySystem); } catch { /* ignore */ }
   }, [displaySystem]);
   const [showConverter, setShowConverter] = useState(false);
+  // The answer being given, until it is confirmed.
+  const [readyChoice, setReadyChoice] = useState<string[] | null>(null);
+  const [changingReady, setChangingReady] = useState(false);
   const [completedSteps, setCompletedSteps] = useState<Set<string>>(new Set());
   // Kitchen mode's per-ingredient ticks, keyed `<recipeId>:<stepNumber>#<ingredient sortOrder>`.
   // Same reasoning as completedSteps below: where you are in tonight's
@@ -844,8 +858,9 @@ const RecipeDetail: React.FC = () => {
   /* ── Toggle step complete (cooking mode) ────────────────────────── */
   // Same count both cook-mode branches show: every section's steps when the
   // recipe has sub-recipes, the recipe's own otherwise.
-  const cookStepTotal = cookSequence && cookSequence.length > 1
-    ? cookSequence.reduce((n, section) => n + section.steps.length, 0)
+  const cookSections = cookSequence && sectionsToCook(cookSequence, readyRecipes);
+  const cookStepTotal = cookSections && cookSections.length > 1
+    ? cookSections.reduce((n, section) => n + section.steps.length, 0)
     : (recipe?.steps?.length ?? 0);
   // Ticking the last step logs the cook. Progress survives leaving cook
   // mode (see the localStorage effects above), so this remembers the cook
@@ -1090,13 +1105,48 @@ const RecipeDetail: React.FC = () => {
   /* ═════════════════════════════════════════════════════════════════
      COOKING MODE
      ═════════════════════════════════════════════════════════════════ */
-  if (mode === 'cook' && cookSequence && cookSequence.length > 1) {
+  const nestedRecipes = mode === 'cook' && cookSequence ? subRecipesToAsk(cookSequence, null) : [];
+  const askReady = nestedRecipes.length > 0 && (readyRecipes === null || changingReady);
+  const confirmReady = () => {
+    const ready = readyChoice ?? readyRecipes ?? [];
+    // Steps ticked in a recipe now left out must not count as progress.
+    const kept = new Set(sectionsToCook(cookSequence!, ready).map((s) => s.recipeId));
+    setCompletedSteps((done) => new Set([...done].filter((key) => kept.has(key.slice(0, key.lastIndexOf(':'))))));
+    setChangingReady(false);
+    setReadyChoice(null);
+    const next = new URLSearchParams(searchParams);
+    next.set('ready', readyToParam(ready));
+    setSearchParams(next, { replace: true });
+  };
+  const readyDialog = (
+    <Modal
+      open={askReady}
+      onClose={() => { setReadyChoice(null); if (changingReady) setChangingReady(false); else setMode('view'); }}
+      closeOnBackdrop={false}
+      size="sm"
+      title={t('subRecipes.kitchenTitle')}
+      subtitle={t('subRecipes.kitchenHint')}
+      onSubmit={confirmReady}
+      footer={<ModalSubmitButton>{t(changingReady ? 'common.save' : 'subRecipes.start')}</ModalSubmitButton>}
+    >
+      <SubRecipeChoice sections={cookSequence ?? []} ready={readyChoice ?? readyRecipes} onChange={setReadyChoice} />
+    </Modal>
+  );
+  const readyNames = nestedRecipes.filter((s) => readyRecipes?.includes(s.recipeId)).map((s) => s.recipeTitle).join(', ');
+  const readyNote = nestedRecipes.length > 0 && readyRecipes !== null && (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl bg-zinc-800/50 px-4 py-3 text-sm text-zinc-300">
+      <span className="min-w-0 break-words">{readyNames ? t('subRecipes.readyNow', { titles: readyNames }) : t('subRecipes.cookingAll')}</span>
+      <button type="button" onClick={() => setChangingReady(true)} className="font-bold text-primary hover:underline">{t('subRecipes.change')}</button>
+    </div>
+  );
+
+  if (mode === 'cook' && cookSections && cookSections.length > 1) {
     // Recipe has sub-recipe ingredients (Matrioska): flatten into one
     // continuous step list, sub-recipes first, main recipe last, with a
     // section header whenever the source recipe changes.
     type FlatCookStep = { key: string; section: CookSequenceSection; step: CookSequenceStep; isFirstOfSection: boolean };
     const flatSteps: FlatCookStep[] = [];
-    for (const section of cookSequence) {
+    for (const section of cookSections) {
       const sorted = [...section.steps].sort((a, b) => a.stepNumber - b.stepNumber);
       sorted.forEach((step, i) => flatSteps.push({ key: `${section.recipeId}:${step.stepNumber}`, section, step, isFirstOfSection: i === 0 }));
     }
@@ -1117,7 +1167,9 @@ const RecipeDetail: React.FC = () => {
           <div className="h-full bg-primary transition-all duration-500 ease-out" style={{ width: `${progress}%` }} />
         </div>
 
+        {readyDialog}
         <main className="max-w-3xl mx-auto px-6 py-10 space-y-8">
+          {readyNote}
           {flatSteps.map(({ key, section, step, isFirstOfSection }) => {
             const done = completedSteps.has(key);
             // How much of each ingredient this step takes, and what the
@@ -1362,7 +1414,9 @@ const RecipeDetail: React.FC = () => {
         </div>
 
         {/* Steps */}
+        {readyDialog}
         <main className="max-w-3xl mx-auto px-6 py-10 space-y-8">
+          {readyNote}
           {sortedSteps.map((step) => {
             const stepKey = `${recipe.id}:${step.stepNumber}`;
             const done = completedSteps.has(stepKey);

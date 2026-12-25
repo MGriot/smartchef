@@ -67,7 +67,7 @@ export function toDraft(menu: MenuDetail): MenuDraft {
     courses: menu.courses, prepSettings: menu.prep_settings,
     items: menu.items.map((i) => ({
       itemId: i.id, recipeId: i.recipeId, courseId: i.courseId, dayOfWeek: i.dayOfWeek, mealType: i.mealType as EventMealType,
-      servings: i.servings, notes: i.notes, sortOrder: i.sortOrder,
+      servings: i.servings, notes: i.notes, sortOrder: i.sortOrder, readyRecipeIds: i.readyRecipeIds,
     })),
   };
 }

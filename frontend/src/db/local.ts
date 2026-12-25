@@ -753,7 +753,8 @@ CREATE TABLE IF NOT EXISTS menu_items (
   servings     INTEGER NOT NULL DEFAULT 4,
   notes        TEXT,
   course_id    TEXT,
-  sort_order   INTEGER NOT NULL DEFAULT 0
+  sort_order   INTEGER NOT NULL DEFAULT 0,
+  ready_recipe_ids TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_menu_items_menu ON menu_items(menu_id);
 
@@ -1237,6 +1238,7 @@ export async function initLocalSchema(): Promise<void> {
     await addColumnIfMissing(db, 'menus', 'prep_settings', "TEXT NOT NULL DEFAULT '{}'");
     await addColumnIfMissing(db, 'menu_items', 'course_id', 'TEXT');
     await addColumnIfMissing(db, 'menu_items', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+    await addColumnIfMissing(db, 'menu_items', 'ready_recipe_ids', 'TEXT');
     // Planner, shopping lists, pantry and cook log joined sync (v1.20): a
     // deletion marker for the three that used to hard-delete, and an
     // created_at/updated_at for the cook log (reconciliation publishes a row

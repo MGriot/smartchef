@@ -2637,5 +2637,18 @@
     "nothingHeard": "Non ho sentito nulla. Riprova.",
     "unsupported": "Il servizio AI scelto non accetta audio. Usa la dettatura del sistema, oppure scegli Gemini, OpenAI o un modello Ollama che ascolta (per esempio Gemma 4).",
     "dictateTitle": "Usa la dettatura del telefono: puoi correggere il testo prima di inviarlo"
+  },
+  "subRecipes": {
+    "question": "C'è una ricetta nella ricetta: la cucini o è già pronta?",
+    "scheduleQuestion": "Ricette nelle ricette: le cucini o sono già pronte?",
+    "menuHint": "Quello che è già pronto non entra nella scaletta né nella lista della spesa.",
+    "kitchenHint": "Questa ricetta ne contiene altre. Quello che è già pronto non compare tra i passaggi.",
+    "cook": "La cucino",
+    "ready": "È già pronta",
+    "start": "Inizia a cucinare",
+    "readyNow": "Già pronto: {{titles}}",
+    "cookingAll": "Cucini anche le ricette incluse",
+    "change": "Cambia",
+    "kitchenTitle": "Cosa cucini?"
   }
 }

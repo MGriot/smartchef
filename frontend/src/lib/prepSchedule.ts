@@ -125,6 +125,8 @@ export interface PrepSection {
   cookTimeMin?: number | null;
   restTimeMin?: number | null;
   steps: PrepStep[];
+  /** See lib/subRecipes.ts. */
+  via?: string[];
 }
 
 export interface PrepDish {

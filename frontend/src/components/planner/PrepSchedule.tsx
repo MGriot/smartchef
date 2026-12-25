@@ -12,6 +12,8 @@ import {
   type PrepDish, type PrepSection, type PrepSettings, type PrepTask, type PrepWarning,
 } from '../../lib/prepSchedule';
 import { plainStepText, type CheckDraftIngredient } from '../../lib/recipeCheck';
+import { sectionsToCook, subRecipesToAsk } from '../../lib/subRecipes';
+import { SubRecipeChoice } from '../SubRecipeChoice';
 import { useStore } from '../../store/app.store';
 import type { CookSequenceSection } from '../../services/matrioska.local';
 import type { MenuDetail, RecipeOption } from './types';
@@ -29,7 +31,7 @@ function readSections(sections: CookSequenceSection[]): PrepSection[] {
     const ingredients: CheckDraftIngredient[] = [];
     for (const i of s.ingredients) ingredients[i.sortOrder] = { ingredientName: i.ingredientName } as CheckDraftIngredient;
     return {
-      recipeId: s.recipeId, title: s.recipeTitle, prepTimeMin: s.prepTimeMin, cookTimeMin: s.cookTimeMin, restTimeMin: s.restTimeMin,
+      recipeId: s.recipeId, title: s.recipeTitle, via: s.via, prepTimeMin: s.prepTimeMin, cookTimeMin: s.cookTimeMin, restTimeMin: s.restTimeMin,
       steps: s.steps.map((step) => ({
         id: step.id, title: step.translatedTitle ?? step.title, durationMin: step.durationMin,
         text: plainStepText(step.translatedDescription ?? step.description, ingredients, s),
@@ -118,19 +120,38 @@ export default function PrepSchedule({
     change({ ...settings, serve: value ? { ...rest, [key]: value } : rest });
   };
 
+  // ── Recipes inside a dish: cooked too, or ready already ───────────────
+  const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const saveReady = async (itemId: string, ready: string[]) => {
+    setAnswers((all) => ({ ...all, [itemId]: ready }));
+    try {
+      const res = await apiFetch(`/api/menus/${menu.id}/items/${itemId}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ readyRecipeIds: ready }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await onChanged();
+    } catch (err) {
+      console.error('Saving what is ready failed:', err);
+      setError(t('planner.event.saveFailed'));
+    }
+  };
+
   // ── The schedule ──────────────────────────────────────────────────────
   const serving = useMemo(() => dishServeTimes(
     { courses: menu.courses ?? [], mealType: menu.meal_type ?? null, items }, settings, day,
   ), [menu.courses, menu.meal_type, items, settings, day]);
   const meals = MEAL_ORDER.filter((m) => [...serving.values()].some((s) => s.meal === m));
-  const dishes = useMemo<PrepDish[]>(() => items.map((item) => {
+  const dishes = useMemo<Array<PrepDish & { all: PrepSection[]; ready: string[] | null }>>(() => items.map((item) => {
+    const all = sections?.get(item.recipeId) ?? [];
+    const ready = answers[item.id] ?? item.readyRecipeIds ?? null;
     const recipe = recipes.find((r) => r.id === item.recipeId);
     return {
       id: item.id, recipeId: item.recipeId, title: recipe?.translated_title || recipe?.title || item.recipe_title,
       servings: item.servings, baseServings: recipe?.servings ?? null, serveAt: serving.get(item.id)!.at,
-      sections: sections?.get(item.recipeId) ?? [],
+      sections: sectionsToCook(all, ready), all, ready,
     };
-  }), [items, recipes, serving, sections]);
+  }), [items, recipes, serving, sections, answers]);
+  const nested = dishes.filter((d) => subRecipesToAsk(d.all, null).length > 0);
   const schedule = useMemo(() => buildPrepSchedule(sections ? dishes : []), [dishes, sections]);
   const dishById = new Map(dishes.map((d) => [d.id, d]));
 
@@ -297,6 +318,25 @@ export default function PrepSchedule({
             </div>
           )}
 
+          {nested.length > 0 && (
+            <div className="space-y-3 rounded-2xl border border-zinc-200 dark:border-zinc-700 p-4">
+              <div>
+                <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">{t('subRecipes.scheduleQuestion')}</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('subRecipes.menuHint')}</p>
+              </div>
+              {nested.map((dish) => (
+                <div key={dish.id}>
+                  <p className="mb-1 text-xs font-bold text-primary break-words">{dish.title}</p>
+                  <SubRecipeChoice
+                    sections={dish.all.map((s) => ({ ...s, recipeTitle: s.title }))}
+                    ready={dish.ready}
+                    onChange={(ready) => void saveReady(dish.id, ready)}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
           {!sections && !error && (
             <div className="flex justify-center py-10">
               <div className="animate-spin rounded-full h-8 w-8 border-[3px] border-primary/20 border-t-primary" />
@@ -332,7 +372,7 @@ export default function PrepSchedule({
                         aria-label={t('planner.prep.markDone', { step: label })} className="accent-primary mt-1 h-5 w-5 shrink-0 cursor-pointer"
                       />
                       <div className="min-w-0 flex-1">
-                        <Link to={menuRecipePath(dish.recipeId, dish.servings)} className="text-xs font-bold text-primary hover:underline break-words">
+                        <Link to={menuRecipePath(dish.recipeId, dish.servings, dish.ready)} className="text-xs font-bold text-primary hover:underline break-words">
                           {task.recipeId === dish.recipeId ? dish.title : t('planner.prep.forDish', { recipe: task.recipeTitle, dish: dish.title })}
                         </Link>
                         {task.title && <p className={`text-sm font-bold text-zinc-800 dark:text-zinc-200 break-words ${ticked ? 'line-through' : ''}`}>{task.title}</p>}

@@ -1,3 +1,4 @@
+import { readyFromParam } from './subRecipes';
 import { describe, it, expect } from 'vitest';
 import { currentMeals, defaultCourses, groupDishesByCourse, mealsOf, menuRecipePath, moveCourse, moveCourseWithinMeal, moveDish, newCourseId, planMealChange, servingsFromMenu, type EventCourse } from './eventMenu';
 
@@ -12,6 +13,12 @@ describe('servings carried from a menu to the recipe page', () => {
   it('round-trips through the address', () => {
     const path = menuRecipePath('r1', 20);
     expect(servingsFromMenu(new URL(path, 'http://x').searchParams.get('servings'))).toBe(20);
+  });
+  it('carries what is ready already, once answered', () => {
+    const ready = (path: string) => new URL(path, 'http://x').searchParams.get('ready');
+    expect(ready(menuRecipePath('r1', 4, null))).toBeNull();
+    expect(readyFromParam(ready(menuRecipePath('r1', 4, [])))).toEqual([]);
+    expect(readyFromParam(ready(menuRecipePath('r1', 4, ['a', 'b'])))).toEqual(['a', 'b']);
   });
   it('ignores anything that is not a sane number of servings', () => {
     for (const raw of [null, '', '0', '-2', '2.5', 'abc', '501', '9999']) expect(servingsFromMenu(raw)).toBeNull();

@@ -11,6 +11,7 @@ import Autocomplete from '../components/Autocomplete';
 import { useStore } from '../store/app.store';
 import { apiFetch } from '../lib/api';
 import { useOnSynced } from '../hooks/useOnSynced';
+import SubRecipeField from '../components/SubRecipeChoice';
 import Modal, { ModalCancelButton, ModalSubmitButton } from '../components/Modal';
 import { Field } from '../components/Form';
 import EventMenu, { parseMenuDate, MEAL_BADGE, applyMealPlan } from '../components/planner/EventMenu';
@@ -89,7 +90,7 @@ function DraggableMeal({
         <span className={`inline-block px-2 py-0.5 rounded text-[9px] font-black uppercase mb-1 ${MEAL_TYPE_STYLE[item.mealType]}`}>
           {t(`planner.mealTypes.${item.mealType}`)}
         </span>
-        <Link to={menuRecipePath(item.recipeId, item.servings)} className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 hover:text-primary leading-tight pr-6">{item.recipe_title}</Link>
+        <Link to={menuRecipePath(item.recipeId, item.servings, item.readyRecipeIds)} className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 hover:text-primary leading-tight pr-6">{item.recipe_title}</Link>
         <p className="text-[11px] text-zinc-400 dark:text-zinc-500 font-medium mt-0.5">
           {t('planner.servingsCount', { count: item.servings })}
         </p>
@@ -258,6 +259,7 @@ export default function Planner() {
   const [addRecipeId, setAddRecipeId] = useState('');
   const [addMealType, setAddMealType] = useState<MenuItem['mealType']>('dinner');
   const [addServings, setAddServings] = useState(4);
+  const [addReady, setAddReady] = useState<string[] | null>(null);
   const [savingItem, setSavingItem] = useState(false);
 
   const fetchMenus = async () => {
@@ -442,6 +444,7 @@ export default function Planner() {
   const openAddModal = (dayIdx: number) => {
     setAddingForDay(dayIdx);
     setAddRecipeId('');
+    setAddReady(null);
     setAddMealType('dinner');
     setAddServings(4);
   };
@@ -459,6 +462,7 @@ export default function Planner() {
           dayOfWeek: addingForDay,
           mealType: addMealType,
           servings: addServings,
+          readyRecipeIds: addReady,
         }),
       });
       if (res.ok) {
@@ -918,8 +922,8 @@ export default function Planner() {
             <Autocomplete
               value={addRecipeId}
               options={allRecipes.map(r => ({ id: r.id, label: r.translated_title || r.title }))}
-              onSelect={(id) => setAddRecipeId(id)}
-              onClear={() => setAddRecipeId('')}
+              onSelect={(id) => { setAddRecipeId(id); setAddReady(null); }}
+              onClear={() => { setAddRecipeId(''); setAddReady(null); }}
               placeholder={t('planner.searchRecipes')}
               className="sc-field"
             />
@@ -942,6 +946,7 @@ export default function Planner() {
               />
             </Field>
           </div>
+          <SubRecipeField recipeId={addRecipeId} ready={addReady} onChange={setAddReady} />
         </div>
       </Modal>
 

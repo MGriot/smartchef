@@ -12,6 +12,8 @@
 //   - the sort_order writes that moving a dish up or down comes down to.
 // ════════════════════════════════════════════════════════════════════════
 
+import { readyToParam } from './subRecipes';
+
 export type EventMealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
 /** Serving order of a day's meals. */
@@ -26,8 +28,8 @@ export function parseMenuDate(value: string): Date {
 
 /** The recipe page opened from a menu: scaled to the servings planned there.
  *  Opened from anywhere else the page keeps the recipe's own servings. */
-export function menuRecipePath(recipeId: string, servings: number): string {
-  return `/recipe/${recipeId}?servings=${servings}`;
+export function menuRecipePath(recipeId: string, servings: number, ready?: string[] | null): string {
+  return `/recipe/${recipeId}?servings=${servings}${ready ? `&ready=${readyToParam(ready)}` : ''}`;
 }
 
 /** The `servings` a menu put in the recipe page's address, or null. */

@@ -2637,5 +2637,18 @@
     "nothingHeard": "Nothing was heard. Try again.",
     "unsupported": "The chosen AI service takes no audio. Use the system dictation, or choose Gemini, OpenAI or an Ollama model that listens (such as Gemma 4).",
     "dictateTitle": "Use the phone’s dictation: you can correct the text before sending it"
+  },
+  "subRecipes": {
+    "question": "There is a recipe inside this one: cook it too, or is it ready?",
+    "scheduleQuestion": "Recipes inside recipes: cook them too, or are they ready?",
+    "menuHint": "Whatever is ready is left out of the schedule and the shopping list.",
+    "kitchenHint": "This recipe contains others. Whatever is ready is left out of the steps.",
+    "cook": "Cook it",
+    "ready": "It's ready",
+    "start": "Start cooking",
+    "readyNow": "Ready already: {{titles}}",
+    "cookingAll": "Cooking the included recipes too",
+    "change": "Change",
+    "kitchenTitle": "What are you cooking?"
   }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiFetch } from '../lib/api';
+import SubRecipeField from './SubRecipeChoice';
 import { MEAL_TYPES, menuKind, type MealType, type MenuCourse, type MenuSummary } from './planner/types';
 
 /** Monday-first weekday names in the app's language — 2024-01-01 was a Monday. */
@@ -42,6 +43,7 @@ export default function AddToCollectionPicker({
   const [courseId, setCourseId] = useState('');
   const [mealType, setMealType] = useState<MealType>('dinner');
   const [count, setCount] = useState(servings);
+  const [ready, setReady] = useState<string[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [status, setStatus] = useState<'failed' | null>(null);
   /** What was just added and where; shown in place of the form. */
@@ -124,8 +126,8 @@ export default function AddToCollectionPicker({
     setStatus(null);
     try {
       const body = kind === 'event'
-        ? { recipeId, courseId, servings: count, mealType }
-        : { recipeId, dayOfWeek: day, mealType, servings: count };
+        ? { recipeId, courseId, servings: count, mealType, readyRecipeIds: ready }
+        : { recipeId, dayOfWeek: day, mealType, servings: count, readyRecipeIds: ready };
       const res = await apiFetch(`/api/menus/${menuId}/items`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -248,6 +250,7 @@ export default function AddToCollectionPicker({
                   </select>
                 )}
               </div>
+              <SubRecipeField recipeId={recipeId} ready={ready} onChange={setReady} />
               <div className="flex items-center gap-2">
                 <input
                   type="number"

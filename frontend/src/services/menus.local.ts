@@ -29,6 +29,7 @@ import { query, queryOne, withTransaction } from '../db/local';
 import { parsePrepSettings, type PrepSettings } from '../lib/prepSchedule';
 import type { MenuDraft } from '../lib/menuAssistant';
 import { calculatePortions } from './matrioska.local';
+import { parseReadyIds, storedReadyIds } from '../lib/subRecipes';
 
 export interface MenuItem {
   id: string;
@@ -40,6 +41,7 @@ export interface MenuItem {
   notes: string | null;
   courseId: string | null;
   sortOrder: number;
+  readyRecipeIds: string[] | null;
 }
 
 export interface MenuCourse {
@@ -134,10 +136,10 @@ export async function getMenu(id: string): Promise<MenuDetail | null> {
   const items = await query<{
     id: string; recipe_id: string; recipe_title: string | null;
     day_of_week: number; meal_type: string; servings: number; notes: string | null;
-    course_id: string | null; sort_order: number | null;
+    course_id: string | null; sort_order: number | null; ready_recipe_ids: string | null;
   }>(
     `SELECT mi.id, mi.recipe_id, r.title AS recipe_title, mi.day_of_week,
-            mi.meal_type, mi.servings, mi.notes, mi.course_id, mi.sort_order
+            mi.meal_type, mi.servings, mi.notes, mi.course_id, mi.sort_order, mi.ready_recipe_ids
        FROM menu_items mi
        LEFT JOIN recipes r ON r.id = mi.recipe_id
       WHERE mi.menu_id = $1
@@ -162,6 +164,7 @@ export async function getMenu(id: string): Promise<MenuDetail | null> {
       notes: i.notes,
       courseId: i.course_id ?? null,
       sortOrder: i.sort_order ?? 0,
+      readyRecipeIds: parseReadyIds(i.ready_recipe_ids),
     })),
   };
 }
@@ -226,7 +229,7 @@ export async function updateMenu(id: string, input: UpdateMenuInput): Promise<bo
 
 export async function addMenuItem(menuId: string, input: {
   recipeId: string; dayOfWeek?: number; mealType?: string; servings?: number; notes?: string | null;
-  courseId?: string | null; sortOrder?: number;
+  courseId?: string | null; sortOrder?: number; readyRecipeIds?: string[] | null;
 }): Promise<{ id: string } | null> {
   const menu = await queryOne<{ id: string }>('SELECT id FROM menus WHERE id=$1 AND deleted_at IS NULL', [menuId]);
   if (!menu) return null;
@@ -241,10 +244,10 @@ export async function addMenuItem(menuId: string, input: {
         [menuId, courseId],
       ))?.next ?? 0);
   await query(
-    `INSERT INTO menu_items (id, menu_id, recipe_id, day_of_week, meal_type, servings, notes, course_id, sort_order)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    `INSERT INTO menu_items (id, menu_id, recipe_id, day_of_week, meal_type, servings, notes, course_id, sort_order, ready_recipe_ids)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
     [id, menuId, input.recipeId, input.dayOfWeek ?? 0, input.mealType ?? 'dinner', input.servings ?? 4,
-     input.notes ?? null, courseId, sortOrder],
+     input.notes ?? null, courseId, sortOrder, storedReadyIds(input.readyRecipeIds)],
   );
   await query("UPDATE menus SET updated_at=CURRENT_TIMESTAMP WHERE id=$1", [menuId]);
   await syncMenu(menuId);
@@ -256,7 +259,7 @@ export async function addMenuItem(menuId: string, input: {
  *  not clobber the servings someone set. */
 export async function updateMenuItem(menuId: string, itemId: string, input: {
   dayOfWeek?: number; mealType?: string; servings?: number;
-  courseId?: string; sortOrder?: number; notes?: string | null;
+  courseId?: string; sortOrder?: number; notes?: string | null; readyRecipeIds?: string[] | null;
 }): Promise<boolean> {
   const existing = await queryOne<{ id: string }>(
     'SELECT id FROM menu_items WHERE id=$1 AND menu_id=$2', [itemId, menuId],
@@ -277,6 +280,9 @@ export async function updateMenuItem(menuId: string, itemId: string, input: {
   // which COALESCE cannot tell apart from "not sent".
   if (input.notes !== undefined) {
     await query('UPDATE menu_items SET notes=$1 WHERE id=$2 AND menu_id=$3', [input.notes, itemId, menuId]);
+  }
+  if (input.readyRecipeIds !== undefined) {
+    await query('UPDATE menu_items SET ready_recipe_ids=$1 WHERE id=$2 AND menu_id=$3', [storedReadyIds(input.readyRecipeIds), itemId, menuId]);
   }
   await query("UPDATE menus SET updated_at=CURRENT_TIMESTAMP WHERE id=$1", [menuId]);
   await syncMenu(menuId);
@@ -315,11 +321,12 @@ export async function applyMenuDraft(menuId: string | null, draft: MenuDraft): P
     const existing = new Set(rows.map((r) => r.id));
     const kept = new Set<string>();
     for (const item of draft.items) {
-      const values = [item.recipeId, item.dayOfWeek, item.mealType, item.servings, item.notes, item.courseId, item.sortOrder];
+      const values = [item.recipeId, item.dayOfWeek, item.mealType, item.servings, item.notes, item.courseId, item.sortOrder,
+        storedReadyIds(item.readyRecipeIds)];
       if (item.itemId && existing.has(item.itemId) && !kept.has(item.itemId)) {
         kept.add(item.itemId);
         await client.query(
-          `UPDATE menu_items SET recipe_id=$1, day_of_week=$2, meal_type=$3, servings=$4, notes=$5, course_id=$6, sort_order=$7 WHERE id=$8`,
+          `UPDATE menu_items SET recipe_id=$1, day_of_week=$2, meal_type=$3, servings=$4, notes=$5, course_id=$6, sort_order=$7, ready_recipe_ids=$8 WHERE id=$9`,
           [...values, item.itemId],
         );
       } else {
@@ -327,8 +334,8 @@ export async function applyMenuDraft(menuId: string | null, draft: MenuDraft): P
         const itemId = item.itemId && !kept.has(item.itemId) ? item.itemId : newId();
         kept.add(itemId);
         await client.query(
-          `INSERT INTO menu_items (recipe_id, day_of_week, meal_type, servings, notes, course_id, sort_order, id, menu_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          `INSERT INTO menu_items (recipe_id, day_of_week, meal_type, servings, notes, course_id, sort_order, ready_recipe_ids, id, menu_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
           [...values, itemId, id],
         );
       }
@@ -349,14 +356,14 @@ export async function deleteMenu(id: string): Promise<void> {
 /** Every recipe planned in a menu, in the shape generateShoppingList()
  *  wants — this is what makes the Shopping List page's "From a Menu" half
  *  work offline. */
-export async function menuRecipesForShopping(menuId: string): Promise<Array<{ recipeId: string; servings: number }>> {
-  const rows = await query<{ recipe_id: string; servings: number }>(
-    `SELECT recipe_id, servings FROM menu_items
+export async function menuRecipesForShopping(menuId: string): Promise<Array<{ recipeId: string; servings: number; readyRecipeIds: string[] | null }>> {
+  const rows = await query<{ recipe_id: string; servings: number; ready_recipe_ids: string | null }>(
+    `SELECT recipe_id, servings, ready_recipe_ids FROM menu_items
       WHERE menu_id=$1 AND EXISTS (SELECT 1 FROM menus WHERE id=$1 AND deleted_at IS NULL)
       ORDER BY day_of_week, meal_type`,
     [menuId],
   );
-  return rows.map((r) => ({ recipeId: r.recipe_id, servings: r.servings }));
+  return rows.map((r) => ({ recipeId: r.recipe_id, servings: r.servings, readyRecipeIds: parseReadyIds(r.ready_recipe_ids) }));
 }
 
 // ── Nutrition ───────────────────────────────────────────────────────────
